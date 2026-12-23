@@ -31,6 +31,11 @@ class El:
             "scroll_y": kw.get("scroll_y", 0.0),
             "cull": kw.get("cull", False),
             "tooltip": kw.get("tooltip"),
+            "wrap": kw.get("wrap", False),
+            "overlay": kw.get("overlay", False),
+            "anchor": kw.get("anchor"),
+            "min_width": kw.get("min_width"),
+            "max_width": kw.get("max_width"),
             "columns": kw.get("columns"),
             "children": [],
         }
@@ -95,6 +100,26 @@ def switch(key, label, checked=False, **kw):
 def grid(key="grid", columns=2, **kw):
     """Column laid out as a grid of `columns` equal-width cells per row."""
     return El(key, "column", columns=columns, **kw)
+
+
+def modal(key, *content, width=460, height=None, bg="#FFFFFF", backdrop=True, dim=0.55):
+    """Overlay modal: dimmed backdrop + centered dialog card. Returns a list of Els."""
+    out = []
+    if backdrop:
+        out.append(El(f"{key}_backdrop", "column", bg=[0.0, 0.0, 0.0, dim], overlay=True))
+    dlg = col(key, gap=12, padding=18, bg=hex_color(bg), radius=12,
+              width=width, height=height, overlay=True)
+    dlg.child(*content)
+    out.append(dlg)
+    return out
+
+
+def menu(key, *items, x=0, y=0, width=180, item_height=36, bg="#1A2130"):
+    """Anchored overlay menu (a popup list of buttons under a point)."""
+    box = col(key, gap=2, padding=4, bg=hex_color(bg), radius=8, overlay=True,
+              anchor=[x, y, width, item_height * len(items) + 8])
+    box.child(*items)
+    return box
 
 
 def slider(key, value=50, **kw):

@@ -15,6 +15,7 @@ use crate::model::{
 pub const KIND_ROUNDRECT: f32 = 0.0;
 pub const KIND_LINE: f32 = 1.0;
 pub const KIND_GLYPH: f32 = 2.0;
+pub const KIND_COLOR_GLYPH: f32 = 3.0;
 
 pub const ATLAS_SIZE: u32 = 1024;
 
@@ -61,9 +62,11 @@ impl Prim {
     }
 }
 
-/// R8 glyph atlas with shelf allocation and persistent cross-frame glyph caching.
+/// Glyph atlas with shelf allocation and persistent cross-frame glyph caching.
+/// One channel for R8 masks, four for RGBA color glyphs (emoji).
 pub struct Atlas {
     pub data: Vec<u8>,
+    pub channels: u32,
     pub map: HashMap<CacheKey, (u32, u32, u32, u32)>,
     cursor_x: u32,
     cursor_y: u32,
@@ -79,8 +82,18 @@ pub struct Atlas {
 
 impl Atlas {
     pub fn new() -> Self {
+        Self::with_channels(1)
+    }
+
+    /// RGBA atlas for color glyphs (emoji).
+    pub fn new_rgba() -> Self {
+        Self::with_channels(4)
+    }
+
+    fn with_channels(channels: u32) -> Self {
         Self {
-            data: vec![0u8; (ATLAS_SIZE * ATLAS_SIZE) as usize],
+            data: vec![0u8; (ATLAS_SIZE * ATLAS_SIZE * channels) as usize],
+            channels,
             map: HashMap::new(),
             cursor_x: 1,
             cursor_y: 1,
@@ -118,10 +131,13 @@ impl Atlas {
         self.dirty = Some([0, 0, ATLAS_SIZE, ATLAS_SIZE]);
     }
 
-    /// Allocate an R8 mask and copy its pixels; returns (ax, ay, width, height).
+    /// Allocate a glyph mask and copy its pixels; returns (ax, ay, width, height).
     pub fn alloc(&mut self, key: CacheKey, w: u32, h: u32, pixels: &[u8]) -> Option<(u32, u32, u32, u32)> {
         if let Some(hit) = self.map.get(&key) { return Some(*hit); }
-        if w == 0 || h == 0 || w + 2 > ATLAS_SIZE || h + 2 > ATLAS_SIZE || pixels.len() < (w * h) as usize {
+        let row_bytes = (w * self.channels) as usize;
+        if w == 0 || h == 0 || w + 2 > ATLAS_SIZE || h + 2 > ATLAS_SIZE
+            || pixels.len() < row_bytes * h as usize
+        {
             return None;
         }
         if self.exhausted { return None; }
@@ -137,11 +153,11 @@ impl Atlas {
         }
         let ax = self.cursor_x;
         let ay = self.cursor_y;
-        let stride = ATLAS_SIZE as usize;
+        let stride = ATLAS_SIZE as usize * self.channels as usize;
         for yy in 0..h as usize {
-            let dst = (ay as usize + yy) * stride + ax as usize;
-            let src = yy * w as usize;
-            self.data[dst..dst + w as usize].copy_from_slice(&pixels[src..src + w as usize]);
+            let dst = (ay as usize + yy) * stride + ax as usize * self.channels as usize;
+            let src = yy * row_bytes;
+            self.data[dst..dst + row_bytes].copy_from_slice(&pixels[src..src + row_bytes]);
         }
         self.mark_dirty(ax, ay, w, h);
         self.cursor_x += w + 2;
@@ -177,8 +193,8 @@ struct ShapeKey {
 /// A shaped text block plus its cached rasterized glyph quads.
 pub struct ShapedText {
     buffer: Buffer,
-    /// (atlas generation, glyph prims relative to the text origin)
-    glyphs: std::cell::RefCell<Option<(u64, Rc<Vec<Prim>>)>>,
+    /// ((mask atlas generation, color atlas generation), glyph prims relative to the text origin)
+    glyphs: std::cell::RefCell<Option<((u64, u64), Rc<Vec<Prim>>)>>,
 }
 
 impl std::ops::Deref for ShapedText {
@@ -187,10 +203,12 @@ impl std::ops::Deref for ShapedText {
 }
 
 impl ShapedText {
-    /// Glyph quads relative to the text origin, cached until the atlas is reset.
-    /// Reuses the same Swash/atlas path as before; color and origin are applied at emit.
-    pub fn glyphs(&self, atlas: &mut Atlas, sc: &mut SwashCache, fs: &mut FontSystem) -> Rc<Vec<Prim>> {
-        let generation = atlas.generation;
+    /// Glyph quads relative to the text origin, cached until an atlas is reset.
+    /// Mask glyphs go to the R8 atlas, color glyphs (emoji) to the RGBA atlas.
+    pub fn glyphs(
+        &self, atlas: &mut Atlas, color_atlas: &mut Atlas, sc: &mut SwashCache, fs: &mut FontSystem,
+    ) -> Rc<Vec<Prim>> {
+        let generation = (atlas.generation, color_atlas.generation);
         if let Some((g, prims)) = self.glyphs.borrow().as_ref() {
             if *g == generation { return prims.clone(); }
         }
@@ -200,9 +218,14 @@ impl ShapedText {
             for glyph in run.glyphs.iter() {
                 let pg = glyph.physical((0.0, 0.0), 1.0);
                 let Some(img) = sc.get_image(fs, pg.cache_key) else { continue };
-                if img.content != SwashContent::Mask || img.data.is_empty() { continue; }
+                if img.data.is_empty() { continue; }
+                let (kind, target) = match img.content {
+                    SwashContent::Mask => (KIND_GLYPH, &mut *atlas),
+                    SwashContent::Color => (KIND_COLOR_GLYPH, &mut *color_atlas),
+                    _ => continue,
+                };
                 let p = img.placement;
-                let Some((ax, ay, aw, ah)) = atlas.alloc(pg.cache_key, p.width, p.height, &img.data) else {
+                let Some((ax, ay, aw, ah)) = target.alloc(pg.cache_key, p.width, p.height, &img.data) else {
                     complete = false;
                     continue;
                 };
@@ -214,9 +237,9 @@ impl ShapedText {
                         ah as f32,
                     ],
                     color: [1.0; 4],
-                    params: [0.0, KIND_GLYPH, 0.0, 0.0],
+                    params: [0.0, kind, 0.0, 0.0],
                     seg: [ax as f32, ay as f32, 0.0, 0.0],
-                    uv: atlas.uv(ax, ay, aw, ah),
+                    uv: target.uv(ax, ay, aw, ah),
                 });
             }
         }
@@ -585,6 +608,7 @@ fn push_node(
     fs: &mut FontSystem,
     sc: &mut SwashCache,
     atlas: &mut Atlas,
+    color_atlas: &mut Atlas,
     cache: &mut ShapeCache,
     focus: Option<&str>,
     ime: Option<&ImeState>,
@@ -619,7 +643,7 @@ fn push_node(
             for r in &plan.highlights {
                 emit(out, Prim::quad(r[0], r[1], r[2], r[3], 2.0, [0.58, 0.76, 1.0, 0.65]), text_clip);
             }
-            let glyphs = plan.buffer.glyphs(atlas, sc, fs);
+            let glyphs = plan.buffer.glyphs(atlas, color_atlas, sc, fs);
             emit_glyphs(out, &glyphs, plan.x_origin, plan.y_origin, fg, text_clip);
             if let Some((px0, py0, px1)) = plan.underline {
                 emit(out, Prim::line(px0, py0, px1, py0, 1.5 * scale, [0.13, 0.43, 0.92, 1.0]), text_clip);
@@ -654,7 +678,7 @@ fn push_node(
                 _ => x + 10.0 * scale,
             };
             let y_origin = y + y_off;
-            let glyphs = buffer.glyphs(atlas, sc, fs);
+            let glyphs = buffer.glyphs(atlas, color_atlas, sc, fs);
             emit_glyphs(out, &glyphs, base_x, y_origin, fg, clip);
             if node.role == "link" {
                 let right = glyphs.iter().map(|p| p.rect[0] + p.rect[2]).fold(0.0, f32::max) + base_x;
@@ -677,13 +701,14 @@ fn push_node(
     };
     if node.role == "scroll" && child_clip.is_none() { return; }
     for c in &node.children {
+        if c.overlay { continue; } // drawn by push_overlays after all normal content
         if node.role == "scroll" {
             if let Some([x0, y0, x1, y1]) = child_clip {
                 let [cx, cy, cw, ch] = c.bounds;
                 if cx + cw <= x0 || cx >= x1 || cy + ch <= y0 || cy >= y1 { continue; }
             }
         }
-        push_node(c, scale, fs, sc, atlas, cache, focus, ime, hover, child_clip, out);
+        push_node(c, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, child_clip, out);
     }
 
     // Scrollbar overlays scrolled content, clipped only by ancestor viewports.
@@ -706,6 +731,7 @@ pub fn build_display_list(
     fs: &mut FontSystem,
     sc: &mut SwashCache,
     atlas: &mut Atlas,
+    color_atlas: &mut Atlas,
     cache: &mut ShapeCache,
     focus: Option<&str>,
     ime: Option<&ImeState>,
@@ -716,24 +742,52 @@ pub fn build_display_list(
     let h = h.max(1);
     layout(root, 0.0, 0.0, w as f32, h as f32, scale);
     atlas.begin_frame();
+    color_atlas.begin_frame();
     let bg = root.bg.unwrap_or([0.96, 0.97, 0.99, 1.0]);
     let mut prims = Vec::with_capacity(128);
-    push_node(root, scale, fs, sc, atlas, cache, focus, ime, hover, None, &mut prims);
+    push_node(root, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, None, &mut prims);
+    // Overlay layer: no clip, after all normal content, before the tooltip.
+    push_overlays(root, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, &mut prims);
     // Tooltip overlay: drawn above everything, unclipped.
     if let (Some(hid), Some((px, py))) = (hover, pointer) {
         if let Some(tip) = find(root, hid).and_then(|n| n.tooltip.clone()) {
-            draw_tooltip(&tip, px, py, w as f32, h as f32, scale, fs, sc, atlas, cache, &mut prims);
+            draw_tooltip(&tip, px, py, w as f32, h as f32, scale, fs, sc, atlas, color_atlas, cache, &mut prims);
         }
     }
     DisplayList { prims, bg }
+}
+
+/// Emit overlay subtrees after the normal content (later siblings on top).
+#[allow(clippy::too_many_arguments)]
+fn push_overlays(
+    node: &Node,
+    scale: f32,
+    fs: &mut FontSystem,
+    sc: &mut SwashCache,
+    atlas: &mut Atlas,
+    color_atlas: &mut Atlas,
+    cache: &mut ShapeCache,
+    focus: Option<&str>,
+    ime: Option<&ImeState>,
+    hover: Option<&str>,
+    out: &mut Vec<Prim>,
+) {
+    for c in &node.children {
+        if c.overlay {
+            push_node(c, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, None, out);
+            push_overlays(c, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, out);
+        } else {
+            push_overlays(c, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, out);
+        }
+    }
 }
 
 /// Floating tooltip box for the hovered node (opt-in via `tooltip`).
 #[allow(clippy::too_many_arguments)]
 fn draw_tooltip(
     text: &str, px: f32, py: f32, vw: f32, vh: f32, scale: f32,
-    fs: &mut FontSystem, sc: &mut SwashCache, atlas: &mut Atlas, cache: &mut ShapeCache,
-    out: &mut Vec<Prim>,
+    fs: &mut FontSystem, sc: &mut SwashCache, atlas: &mut Atlas, color_atlas: &mut Atlas,
+    cache: &mut ShapeCache, out: &mut Vec<Prim>,
 ) {
     let size = 12.0 * scale;
     let line_h = 16.0 * scale;
@@ -746,7 +800,7 @@ fn draw_tooltip(
     let x = (px + 14.0).min((vw - bw - 4.0).max(0.0)).max(0.0);
     let y = (py + 20.0).min((vh - bh - 4.0).max(0.0)).max(0.0);
     emit(out, Prim::quad(x, y, bw, bh, 6.0 * scale, [0.10, 0.13, 0.18, 0.95]), None);
-    let glyphs = buffer.glyphs(atlas, sc, fs);
+    let glyphs = buffer.glyphs(atlas, color_atlas, sc, fs);
     emit_glyphs(out, &glyphs, x + pad, y + pad, [1.0, 1.0, 1.0, 1.0], None);
 }
 
@@ -785,8 +839,31 @@ fn coverage(p: &Prim, px: f32, py: f32, atlas: &Atlas) -> f32 {
     (0.5 - d).clamp(0.0, 1.0)
 }
 
+/// RGBA texel of a color-glyph prim at a screen point, as unmultiplied [r, g, b, a].
+fn color_glyph_texel(p: &Prim, px: f32, py: f32, color_atlas: &Atlas) -> [f32; 4] {
+    let aw = p.rect[2] as usize;
+    let ah = p.rect[3] as usize;
+    let lx = (px - p.rect[0]).floor() as isize;
+    let ly = (py - p.rect[1]).floor() as isize;
+    if lx < 0 || ly < 0 || lx >= aw as isize || ly >= ah as isize {
+        return [0.0; 4];
+    }
+    let ax = p.seg[0] as usize + lx as usize;
+    let ay = p.seg[1] as usize + ly as usize;
+    let i = (ay * ATLAS_SIZE as usize + ax) * 4;
+    let d = &color_atlas.data[i..i + 4];
+    [
+        d[0] as f32 / 255.0,
+        d[1] as f32 / 255.0,
+        d[2] as f32 / 255.0,
+        d[3] as f32 / 255.0,
+    ]
+}
+
 /// Headless CPU rasterizer consuming the exact same display list as the GPU pass.
-pub fn rasterize_display_list(dl: &DisplayList, w: u32, h: u32, atlas: &Atlas) -> Vec<u8> {
+pub fn rasterize_display_list(
+    dl: &DisplayList, w: u32, h: u32, atlas: &Atlas, color_atlas: &Atlas,
+) -> Vec<u8> {
     let w = w.max(1) as usize;
     let h = h.max(1) as usize;
     let mut pixels = vec![0u8; w * h * 4];
@@ -799,15 +876,22 @@ pub fn rasterize_display_list(dl: &DisplayList, w: u32, h: u32, atlas: &Atlas) -
         let y1 = (y + rh).min(h as f32).ceil() as usize;
         for py in y0..y1 {
             for px in x0..x1 {
-                let cov = coverage(p, px as f32 + 0.5, py as f32 + 0.5, atlas);
-                if cov <= 0.0 { continue; }
-                let sa = p.color[3] * cov;
+                // Source color + alpha per pixel: solid prims use SDF coverage,
+                // color glyphs sample the RGBA atlas.
+                let (src_rgb, sa) = if p.params[1] == KIND_COLOR_GLYPH {
+                    let t = color_glyph_texel(p, px as f32 + 0.5, py as f32 + 0.5, color_atlas);
+                    ([t[0], t[1], t[2]], t[3] * p.color[3])
+                } else {
+                    let cov = coverage(p, px as f32 + 0.5, py as f32 + 0.5, atlas);
+                    ([p.color[0], p.color[1], p.color[2]], p.color[3] * cov)
+                };
+                if sa <= 0.0 { continue; }
                 let idx = (py * w + px) * 4;
                 let da = pixels[idx + 3] as f32 / 255.0;
                 let oa = sa + da * (1.0 - sa);
                 if oa <= 0.0 { continue; }
                 for c in 0..3 {
-                    let src = p.color[c] * 255.0;
+                    let src = src_rgb[c] * 255.0;
                     let dst = pixels[idx + c] as f32;
                     pixels[idx + c] = ((src * sa + dst * da * (1.0 - sa)) / oa) as u8;
                 }
@@ -816,4 +900,44 @@ pub fn rasterize_display_list(dl: &DisplayList, w: u32, h: u32, atlas: &Atlas) -
         }
     }
     pixels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intersect_clip_works() {
+        assert_eq!(intersect_clip(None, [0.0, 0.0, 10.0, 10.0]), Some([0.0, 0.0, 10.0, 10.0]));
+        assert_eq!(
+            intersect_clip(Some([5.0, 5.0, 20.0, 20.0]), [0.0, 0.0, 10.0, 10.0]),
+            Some([5.0, 5.0, 10.0, 10.0])
+        );
+        assert_eq!(intersect_clip(Some([50.0, 50.0, 60.0, 60.0]), [0.0, 0.0, 10.0, 10.0]), None);
+    }
+
+    #[test]
+    fn liang_barsky_clips() {
+        let c = [0.0, 0.0, 100.0, 100.0];
+        assert!(clip_segment(-10.0, 50.0, 10.0, 50.0, c).is_some());
+        assert!(clip_segment(-10.0, 50.0, -5.0, 50.0, c).is_none());
+        let (x0, _, x1, _) = clip_segment(-10.0, 50.0, 110.0, 50.0, c).unwrap();
+        assert_eq!((x0, x1), (0.0, 100.0));
+    }
+
+    #[test]
+    fn clip_prim_remaps_glyph_uv() {
+        let p = Prim {
+            rect: [10.0, 10.0, 8.0, 8.0],
+            color: [1.0; 4],
+            params: [0.0, KIND_GLYPH, 0.0, 0.0],
+            seg: [0.0, 0.0, 0.0, 0.0],
+            uv: [0.0, 0.0, 1.0, 1.0],
+        };
+        let out = clip_prim(&p, Some([12.0, 10.0, 18.0, 18.0])).unwrap();
+        assert_eq!(out.rect, [12.0, 10.0, 6.0, 8.0]);
+        assert!((out.uv[0] - 0.25).abs() < 1e-6, "u0 remapped to the surviving half");
+        assert!((out.uv[2] - 1.0).abs() < 1e-6);
+        assert!(clip_prim(&p, Some([50.0, 50.0, 60.0, 60.0])).is_none());
+    }
 }

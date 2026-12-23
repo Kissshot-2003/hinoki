@@ -8,8 +8,8 @@ import time
 import vela
 from vela_api import (
     badge, button, checkbox, col, divider, Dropdown, find_node, grid, hex_color,
-    input as inp, link, patch, progress, radio, row, scroll, slider, switch, Tabs,
-    text, textarea, Theme,
+    input as inp, link, menu, modal, patch, progress, radio, row, scroll, slider,
+    switch, Tabs, text, textarea, Theme,
 )
 
 
@@ -198,6 +198,20 @@ def main():
         tb.handle(tapp, ev)
     assert tb.active == 1
     print("[PASS] dropdown/tabs helpers: open/select/tab switch sync atomically")
+
+    # 5.8d wrapping row + min/max width constraints
+    wp = vela.App()
+    wp.set_tree(col("root", padding=10, gap=0, width=200)
+                .child(row("tags", wrap=True, gap=4, width=200)
+                       .child(*[button(f"tag{i}", f"T{i}", width=60, height=24) for i in range(5)])).to_json())
+    tg = {n["id"]: n for n in _flatten(json.loads(wp.dump_tree(False)))}
+    ys = [tg[f"tag{i}"]["bounds"][1] for i in range(5)]
+    assert ys[0] == ys[1] == ys[2], ys
+    assert ys[3] == ys[4] and ys[3] > ys[0], ys
+    wp.set_tree(col("root", width=300).child(button("mx", "X", width=500, max_width=120)).to_json())
+    mx = {n["id"]: n for n in _flatten(json.loads(wp.dump_tree(False)))}["mx"]
+    assert mx["bounds"][2] == 120.0, mx["bounds"]
+    print("[PASS] wrapping row + max_width constraint")
 
     # 5.9 Tab focus traversal (forward, wrap, shift reverse)
     nav = vela.App()
@@ -496,6 +510,49 @@ def main():
     assert set(ax_v) == set(sem_v), (set(ax_v) ^ set(sem_v))
     print("[PASS] node-level virtualization: culled subtrees pruned from semantic/AX + ensure_visible")
 
+    # 9.8 overlay layer: zero layout cost, centered/anchored placement, hit priority
+    ov = vela.App()
+    ov.set_tree(col("root", padding=10, gap=6)
+                .child(button("base", "底层按钮", width=200, height=32))
+                .child(*modal("dlg", text("dlg_title", "确认操作"), button("ok", "确定"),
+                              button("cancel", "取消"), width=300)).to_json())
+    sem = {n["id"]: n for n in _flatten(json.loads(ov.dump_tree(False)))}
+    assert sem["base"]["bounds"][1] == 10.0, sem["base"]["bounds"]
+    assert abs(sem["dlg"]["bounds"][0] - (960 - 300) / 2) < 0.6, sem["dlg"]["bounds"]
+    assert abs(sem["dlg"]["bounds"][1] - (640 - sem["dlg"]["bounds"][3]) / 2) < 0.6, sem["dlg"]["bounds"]
+    top = ov.hit_test(480, 320)
+    assert top not in (None, "base", "dlg_backdrop"), top
+    # The backdrop is a modal barrier: it intercepts everything behind the dialog.
+    assert ov.hit_test(100, 20) == "dlg_backdrop", ov.hit_test(100, 20)
+    assert ov.hit_test(900, 600) == "dlg_backdrop", ov.hit_test(900, 600)
+    nob = vela.App()
+    nob.set_tree(col("root", padding=10, gap=6)
+                 .child(button("base", "底层按钮", width=200, height=32))
+                 .child(*modal("dlg2", button("ok2", "确定"), width=300, backdrop=False)).to_json())
+    assert nob.hit_test(100, 20) == "base", nob.hit_test(100, 20)
+    ov2 = vela.App()
+    ov2.set_tree(col("root", padding=10)
+                 .child(menu("mnu", button("m1", "一"), button("m2", "二"),
+                             x=50, y=60, width=120)).to_json())
+    mn = {n["id"]: n for n in _flatten(json.loads(ov2.dump_tree(False)))}
+    assert mn["mnu"]["bounds"] == [50.0, 60.0, 120.0, 80.0], mn["mnu"]["bounds"]
+    assert ov2.hit_test(100, 70) == "m1", ov2.hit_test(100, 70)
+    print("[PASS] overlay layer: zero layout cost, centered/anchor placement, hit-test priority")
+
+    # 9.10 color emoji: RGBA glyph path renders actual colored pixels
+    em = vela.App()
+    em.set_tree(col("root", bg=hex_color("#FFFFFF"), padding=0)
+                .child(text("e", "😀 彩色", font_size=32, height=40)).to_json())
+    em.render_png("emoji_check.png", 220, 80)
+    from PIL import Image as _Img
+    _im = _Img.open("emoji_check.png").convert("RGB")
+    _px = _im.load()
+    colored = sum(1 for yy in range(80) for xx in range(220)
+                  if _px[xx, yy][0] != _px[xx, yy][1] or _px[xx, yy][1] != _px[xx, yy][2])
+    os.remove("emoji_check.png")
+    assert colored > 20, f"color glyph path produced too few colored pixels: {colored}"
+    print(f"[PASS] color emoji glyphs (RGBA atlas): {colored} colored pixels")
+
     # 10. trace replay determinism (includes ime_commit + AX-driven patches)
     app.stop_trace()
     expected = app.dump_tree(True)
@@ -505,80 +562,7 @@ def main():
     assert app2.dump_tree(True) == expected, "replay diverged"
     print(f"[PASS] trace replay determinism: applied={stats['applied']}, events={stats['events']}")
 
-    # 11. dirty-frame gating on live window
-    app.start()
-    for _ in range(40):  # wait for first GPU frame (WARP init can take ~1s)
-        if app.draw_count() > 0:
-            break
-        time.sleep(0.1)
-    c0 = app.draw_count()
-    assert c0 >= 1, "window never drew a frame"
-    prims = app.prim_count()
-    assert prims > 20, f"GPU SDF instanced pass not active: {prims} prims"
-    time.sleep(1.0)
-    c1 = app.draw_count()
-    assert c1 == c0, f"idle redraw: {c0} -> {c1}"
-    app.apply_patch(patch("t4", {"op": "set_label", "id": "title", "label": "按需重绘生效"}))
-    time.sleep(0.5)
-    c2 = app.draw_count()
-    assert c2 == c1 + 1, f"expected exactly 1 redraw: {c1} -> {c2}"
-    print(f"[PASS] GPU SDF instanced pass ({prims} prims) + dirty-frame gating: idle {c0}->{c1}, after patch {c1}->{c2}")
-
-    # 10. real Win32 IME enable/disable gating on the live window
-    import ctypes
-    from ctypes import wintypes
-    u32 = ctypes.windll.user32
-    u32.FindWindowW.restype = wintypes.HWND
-    u32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
-    u32.SendMessageW.restype = ctypes.c_ssize_t
-    u32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-    hwnd = 0
-    for _ in range(30):
-        hwnd = u32.FindWindowW(None, "Vela · Rust wgpu + Python")
-        if hwnd:
-            break
-        time.sleep(0.05)
-    assert hwnd, "window not found for IME check"
-    app.set_focus("username")
-    time.sleep(0.2)
-    u32.SendMessageW(hwnd, 0x010D, 0, 0)  # WM_IME_STARTCOMPOSITION
-    for _ in range(30):
-        if json.loads(app.ime_state())["active"]:
-            break
-        time.sleep(0.05)
-    assert json.loads(app.ime_state())["active"] is True, "IME was not enabled on focused input"
-    app.set_focus(None)
-    time.sleep(0.2)
-    assert json.loads(app.ime_state())["active"] is False, "IME was not disabled on focus loss"
-    print("[PASS] real Win32 IME enable/disable gating")
-
-    # 13. real Windows UIA provider registration + AccessKit activation
-    uia = ctypes.windll.uiautomationcore
-    uia.UiaHasServerSideProvider.restype = wintypes.BOOL
-    uia.UiaHasServerSideProvider.argtypes = [wintypes.HWND]
-    assert bool(uia.UiaHasServerSideProvider(hwnd)) is True, "no UIA server-side provider"
-    for _ in range(30):
-        if app.ax_active():
-            break
-        time.sleep(0.05)
-    assert app.ax_active() is True, "AccessKit tree was not activated by UIA"
-    assert len(json.loads(app.ax_tree())) >= 10
-    print("[PASS] real Windows UIA provider + AccessKit activated")
-
-    # 14. incremental AX push: one small patch sends a fraction of the tree
-    before = json.loads(app.ax_update_stats())
-    app.apply_patch(patch("ax-inc", {"op": "set_label", "id": "title", "label": "增量 AX 推送"}))
-    after = before
-    for _ in range(40):
-        after = json.loads(app.ax_update_stats())
-        if 1 <= after["sent_last"] < after["nodes"]:
-            break
-        time.sleep(0.05)
-    assert after["sent_total"] > before["sent_total"], (before, after)
-    assert 1 <= after["sent_last"] < after["nodes"], after
-    print(f"[PASS] incremental AX push: {after['sent_last']}/{after['nodes']} nodes after one patch")
-
-    # 15. MCP stdio server: initialize / tools/list / tools/call roundtrip
+    # 11. MCP stdio server: initialize / tools/list / tools/call roundtrip (headless)
     proc = subprocess.Popen(
         [sys.executable, "-u", "mcp_server.py"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -616,6 +600,83 @@ def main():
     proc.stdin.close()
     proc.wait(timeout=10)
     print("[PASS] MCP stdio server: initialize / tools/list / tools/call roundtrip")
+
+    if os.environ.get("VELA_HEADLESS_ONLY"):
+        print("\nALL PASS (headless groups; window/IME/UIA tests skipped)")
+        return
+
+    # 12. dirty-frame gating on live window
+    app.start()
+    for _ in range(40):  # wait for first GPU frame (WARP init can take ~1s)
+        if app.draw_count() > 0:
+            break
+        time.sleep(0.1)
+    c0 = app.draw_count()
+    assert c0 >= 1, "window never drew a frame"
+    prims = app.prim_count()
+    assert prims > 20, f"GPU SDF instanced pass not active: {prims} prims"
+    time.sleep(1.0)
+    c1 = app.draw_count()
+    assert c1 == c0, f"idle redraw: {c0} -> {c1}"
+    app.apply_patch(patch("t4", {"op": "set_label", "id": "title", "label": "按需重绘生效"}))
+    time.sleep(0.5)
+    c2 = app.draw_count()
+    assert c2 == c1 + 1, f"expected exactly 1 redraw: {c1} -> {c2}"
+    print(f"[PASS] GPU SDF instanced pass ({prims} prims) + dirty-frame gating: idle {c0}->{c1}, after patch {c1}->{c2}")
+
+    # 13. real Win32 IME enable/disable gating on the live window
+    import ctypes
+    from ctypes import wintypes
+    u32 = ctypes.windll.user32
+    u32.FindWindowW.restype = wintypes.HWND
+    u32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    u32.SendMessageW.restype = ctypes.c_ssize_t
+    u32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    hwnd = 0
+    for _ in range(30):
+        hwnd = u32.FindWindowW(None, "Vela · Rust wgpu + Python")
+        if hwnd:
+            break
+        time.sleep(0.05)
+    assert hwnd, "window not found for IME check"
+    app.set_focus("username")
+    time.sleep(0.2)
+    u32.SendMessageW(hwnd, 0x010D, 0, 0)  # WM_IME_STARTCOMPOSITION
+    for _ in range(30):
+        if json.loads(app.ime_state())["active"]:
+            break
+        time.sleep(0.05)
+    assert json.loads(app.ime_state())["active"] is True, "IME was not enabled on focused input"
+    app.set_focus(None)
+    time.sleep(0.2)
+    assert json.loads(app.ime_state())["active"] is False, "IME was not disabled on focus loss"
+    print("[PASS] real Win32 IME enable/disable gating")
+
+    # 14. real Windows UIA provider registration + AccessKit activation
+    uia = ctypes.windll.uiautomationcore
+    uia.UiaHasServerSideProvider.restype = wintypes.BOOL
+    uia.UiaHasServerSideProvider.argtypes = [wintypes.HWND]
+    assert bool(uia.UiaHasServerSideProvider(hwnd)) is True, "no UIA server-side provider"
+    for _ in range(30):
+        if app.ax_active():
+            break
+        time.sleep(0.05)
+    assert app.ax_active() is True, "AccessKit tree was not activated by UIA"
+    assert len(json.loads(app.ax_tree())) >= 10
+    print("[PASS] real Windows UIA provider + AccessKit activated")
+
+    # 15. incremental AX push: one small patch sends a fraction of the tree
+    before = json.loads(app.ax_update_stats())
+    app.apply_patch(patch("ax-inc", {"op": "set_label", "id": "title", "label": "增量 AX 推送"}))
+    after = before
+    for _ in range(40):
+        after = json.loads(app.ax_update_stats())
+        if 1 <= after["sent_last"] < after["nodes"]:
+            break
+        time.sleep(0.05)
+    assert after["sent_total"] > before["sent_total"], (before, after)
+    assert 1 <= after["sent_last"] < after["nodes"], after
+    print(f"[PASS] incremental AX push: {after['sent_last']}/{after['nodes']} nodes after one patch")
 
     app.stop()
     print("\nALL PASS")

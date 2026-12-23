@@ -24,10 +24,10 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 | 渲染内核 | 4 | 80B Prim、单 draw call SDF uber-quad、CPU 裁剪保持单 pass，设计优雅 |
 | 文本 / IME | 3.5 | preedit/commit 分离、UTF-8 边界严谨；缺字形簇、RTL 光标、emoji |
 | 无障碍 | 3.5 | AX 投影与语义树同构且有测试保证；角色集小、无增量更新 |
-| 布局 | 2.5 | 手写简化 flex，无约束/换行/基线，`measure_height` 重复递归 |
-| 控件与样式 | 3 | `Theme` token + 动画 + 基础控件集（link/switch/radio/progress/grid/Dropdown/Tabs/tooltip/Tab）；仍无完整控件库、图片 |
+| 布局 | 3.5 | flex + 换行 + 网格 + min/max 约束 + 弹层；仍无基线对齐/内在尺寸 |
+| 控件与样式 | 3.5 | `Theme` token + 动画 + 控件集 + 弹层组件；仍无完整控件库、图片 |
 | 性能工程 | 4 | 脏帧门控、shaping/字形缓存、布局 O(n)、原地 patch、可选虚拟化；同场景 CPU 帧构建约 egui 的 1/24 |
-| 工程化 | 2 | 16 组集成自测很扎实；但无 CI、无 Rust 单测、仓库以 base64 存文件 |
+| 工程化 | 3 | 29 组集成自测 + 14 个 Rust 单测 + CI；仍无 fuzz/发布流程 |
 
 ---
 
@@ -176,7 +176,9 @@ Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 
 
 （2026-12 第三轮追加：纯 Rust API（`python` feature 可关）、`link`/`switch` 控件、`grid(columns=N)` 网格布局、`Dropdown`/`Tabs` 组合控件、bidi 感知的光标定位。）
 
-仍缺：图片/图标、菜单/对话框/右键菜单、拖放、表格/绘图控件、布局换行/约束、emoji 彩色字形、完整 RTL 编辑、多窗口、Web 目标。
+（2026-12 第四轮追加：`wrap` 换行行、`min/max_width` 约束、弹层系统（overlay/modal/menu + `hit_test`）、彩色 emoji（RGBA 图集 + 双纹理着色）、Rust 单元测试与 GitHub Actions CI。）
+
+仍缺：图片/图标纹理、表格/绘图控件、右键菜单工作流、完整 RTL 编辑、富文本、多窗口、Web 目标。
 
 ### 工程
 

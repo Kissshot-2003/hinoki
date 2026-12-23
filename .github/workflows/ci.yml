@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Rust unit tests (pure Rust, no Python)
+        run: cargo test --release --no-default-features
+
+      - name: Pure-Rust example build
+        run: cargo build --release --example native --no-default-features
+
+      - name: Build Python extension
+        run: cargo build --release
+
+      - name: Python self-test (headless groups)
+        env:
+          VELA_HEADLESS_ONLY: "1"
+        run: |
+          Copy-Item target/release/vela.dll vela.pyd
+          python -m pip install --disable-pip-version-check pillow
+          python -u selftest.py

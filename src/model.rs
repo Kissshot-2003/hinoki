@@ -72,6 +72,21 @@ pub struct Node {
     /// their subtree is pruned from semantic/AX/display/hit-test and marked `culled`.
     #[serde(default)]
     pub cull: bool,
+    /// Row nodes only: wrap children onto new lines when the width is exceeded.
+    #[serde(default)]
+    pub wrap: bool,
+    /// Floats above all normal content: takes no layout space, paints last and
+    /// wins hit-testing. Positioned by `anchor` or centered by width/height.
+    #[serde(default)]
+    pub overlay: bool,
+    /// Explicit [x, y, w, h] for overlay nodes (e.g. an anchored menu).
+    #[serde(default)]
+    pub anchor: Option<[f32; 4]>,
+    /// Width constraints applied after flex/size resolution.
+    #[serde(default)]
+    pub min_width: Option<f32>,
+    #[serde(default)]
+    pub max_width: Option<f32>,
     /// Columns for grid layout on column nodes (>1 arranges children in rows of N).
     #[serde(default)]
     pub columns: Option<u32>,
@@ -243,15 +258,32 @@ fn leaf_height(node: &Node, scale: f32) -> f32 {
     }
 }
 
+/// Clamp a resolved child width by min_width/max_width.
+fn clamp_w(v: f32, min: Option<f32>, max: Option<f32>, scale: f32) -> f32 {
+    let lo = min.map(|m| m * scale).unwrap_or(0.0);
+    let hi = max.map(|m| m * scale).unwrap_or(f32::INFINITY);
+    v.clamp(lo, hi)
+}
+
+/// Width a child gets at layout time (used by measure so both passes agree).
+fn child_width(c: &Node, fallback: f32, scale: f32) -> f32 {
+    clamp_w(c.width.map(|v| v * scale).unwrap_or(fallback), c.min_width, c.max_width, scale)
+}
+
 /// Natural height of a subtree in one post-order pass, cached in `node.measured_h`
 /// so layout never re-measures the same subtree (was O(n·depth), now O(n)).
-fn measure(node: &mut Node, scale: f32) -> f32 {
+/// `avail_w` is the width the node will be laid out with (needed by wrapping rows).
+fn measure(node: &mut Node, scale: f32, avail_w: f32) -> f32 {
+    let pad = node.padding * scale;
+    let inner_w = (avail_w - pad * 2.0).max(0.0);
     // Always measure the subtree first: descendants of a fixed-height parent
     // still need their own measured_h for layout.
     let mut kids_sum = 0.0;
     let mut kids_max = 0.0f32;
     for c in &mut node.children {
-        let ch = measure(c, scale);
+        if c.overlay { continue; } // overlays take no flow space
+        let cw = child_width(c, inner_w, scale);
+        let ch = measure(c, scale, cw);
         kids_sum += ch;
         kids_max = kids_max.max(ch);
     }
@@ -259,37 +291,76 @@ fn measure(node: &mut Node, scale: f32) -> f32 {
         h * scale
     } else if node.children.is_empty() {
         leaf_height(node, scale)
-    } else {
-        let pad = node.padding * scale * 2.0;
-        if node.role == "row" {
-            kids_max
-        } else if let Some(cols) = node.columns.filter(|&c| c > 1) {
-            // Grid: rows of `cols`, height = sum of row maxima.
-            let cols = cols as usize;
-            let rows = node.children.len().div_ceil(cols);
-            let body: f32 = node.children.chunks(cols)
-                .map(|row| row.iter().map(|c| c.measured_h).fold(0.0, f32::max))
-                .sum();
-            body + pad + node.gap * scale * rows.saturating_sub(1) as f32
-        } else {
-            let gap = node.gap * scale * node.children.len().saturating_sub(1) as f32;
-            kids_sum + pad + gap
+    } else if node.role == "row" && node.wrap {
+        // Pack children into lines exactly like layout_inner does.
+        let gap = node.gap * scale;
+        let (mut cur, mut line_h, mut total, mut started) = (0.0f32, 0.0f32, 0.0f32, false);
+        for c in &node.children {
+            let cw = child_width(c, inner_w, scale);
+            if started && cur + cw > inner_w {
+                total += line_h + gap;
+                cur = 0.0;
+                line_h = 0.0;
+            }
+            cur += cw + gap;
+            line_h = line_h.max(c.measured_h);
+            started = true;
         }
+        total + line_h + pad * 2.0
+    } else if node.role == "row" {
+        kids_max
+    } else if let Some(cols) = node.columns.filter(|&c| c > 1) {
+        // Grid: rows of `cols`, height = sum of row maxima.
+        let cols = cols as usize;
+        let rows = node.children.len().div_ceil(cols);
+        let body: f32 = node.children.chunks(cols)
+            .map(|row| row.iter().map(|c| c.measured_h).fold(0.0, f32::max))
+            .sum();
+        body + pad * 2.0 + node.gap * scale * rows.saturating_sub(1) as f32
+    } else {
+        let gap = node.gap * scale * node.children.len().saturating_sub(1) as f32;
+        kids_sum + pad * 2.0 + gap
     };
     node.measured_h = h;
     h
 }
 
 pub fn layout(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32) {
-    measure(node, scale);
+    measure(node, scale, w);
     layout_inner(node, x, y, w, h, scale, false);
+    layout_overlays(node, w, h, scale);
 }
 
 /// Layout every subtree, ignoring scroll `cull` flags (used by ensure_visible,
 /// which needs real bounds of a possibly off-screen target).
 pub fn layout_all(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32) {
-    measure(node, scale);
+    measure(node, scale, w);
     layout_inner(node, x, y, w, h, scale, true);
+    layout_overlays(node, w, h, scale);
+}
+
+/// Overlay children take no space in the flow: anchor them explicitly, center
+/// them by width/height, or stretch them over the whole viewport.
+fn layout_overlays(node: &mut Node, vw: f32, vh: f32, scale: f32) {
+    for c in &mut node.children {
+        if !c.overlay {
+            layout_overlays(c, vw, vh, scale);
+            continue;
+        }
+        if let Some([ax, ay, aw, ah]) = c.anchor {
+            measure(c, scale, aw);
+            layout_inner(c, ax, ay, aw, ah, scale, true);
+        } else if c.width.is_none() && c.height.is_none() {
+            measure(c, scale, vw);
+            layout_inner(c, 0.0, 0.0, vw, vh, scale, true);
+        } else {
+            let w = c.width.map(|v| v * scale).unwrap_or(vw);
+            measure(c, scale, w);
+            let h = c.height.map(|v| v * scale).unwrap_or(c.measured_h.max(1.0));
+            layout_inner(c, (vw - w) * 0.5, (vh - h) * 0.5, w, h, scale, true);
+        }
+        layout_overlays(c, vw, vh, scale);
+    }
 }
 
 fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, force_all: bool) {
@@ -316,20 +387,34 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
         node.scroll_max = 0.0;
     }
     if node.role == "row" {
+        let wrap = node.wrap;
         let fixed: f32 = node.children.iter()
+            .filter(|c| !c.overlay)
             .filter_map(|c| c.width.map(|v| v * scale))
             .sum();
-        let flex_count = node.children.iter().filter(|c| c.width.is_none()).count();
+        // Wrapping rows do not flex: an unspecified width takes the full line.
+        let flex_count = if wrap { 0 } else {
+            node.children.iter().filter(|c| !c.overlay && c.width.is_none()).count()
+        };
         let mut cur_x = cx;
+        let mut cur_y = cy;
+        let mut line_h = 0.0f32;
         for c in &mut node.children {
-            let cw_i = match c.width {
+            if c.overlay { continue; }
+            let cw_i = clamp_w(match c.width {
                 Some(v) => v * scale,
                 None if flex_count > 0 => ((cw - fixed - gap * (count - 1) as f32) / flex_count as f32).max(0.0),
                 None => cw,
-            };
+            }, c.min_width, c.max_width, scale);
             let ch_i = c.measured_h;
-            layout_inner(c, cur_x, cy, cw_i, ch_i, scale, force_all);
+            if wrap && cur_x > cx && cur_x + cw_i > cx + cw {
+                cur_y += line_h + gap;
+                cur_x = cx;
+                line_h = 0.0;
+            }
+            layout_inner(c, cur_x, cur_y, cw_i, ch_i, scale, force_all);
             cur_x += cw_i + gap;
+            line_h = line_h.max(ch_i);
         }
     } else if let Some(cols) = grid_cols {
         let cell_w = ((cw - gap * (cols - 1) as f32) / cols as f32).max(0.0);
@@ -338,7 +423,8 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
             let end = (start + cols).min(node.children.len());
             let row_h = node.children[start..end].iter().map(|c| c.measured_h).fold(0.0, f32::max);
             for (j, c) in node.children[start..end].iter_mut().enumerate() {
-                let cw_i = c.width.map(|v| v * scale).unwrap_or(cell_w);
+                if c.overlay { continue; }
+                let cw_i = child_width(c, cell_w, scale);
                 layout_inner(c, cx + j as f32 * (cell_w + gap), cur_y, cw_i, row_h, scale, force_all);
             }
             cur_y += row_h + gap;
@@ -348,7 +434,8 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
         let cull_here = node.role == "scroll" && node.cull && !force_all;
         let iy1 = cy + (h - pad * 2.0).max(0.0);
         for c in &mut node.children {
-            let cw_i = c.width.map(|v| v * scale).unwrap_or(cw);
+            if c.overlay { continue; }
+            let cw_i = child_width(c, cw, scale);
             let ch_i = c.measured_h;
             if cull_here && (cur_y + ch_i <= cy || cur_y >= iy1) {
                 // Off-viewport: keep the node + outer bounds, skip its subtree.
@@ -392,6 +479,24 @@ pub fn set_prop(node: &mut Node, prop: &str, v: f32) -> bool {
 }
 
 pub fn hit_test(node: &Node, x: f32, y: f32) -> Option<String> {
+    // Overlays paint last, so they are hit first; the topmost (last) wins.
+    let mut overlay_hit = None;
+    collect_overlay_hits(node, x, y, &mut overlay_hit);
+    overlay_hit.or_else(|| hit_test_base(node, x, y))
+}
+
+fn collect_overlay_hits(node: &Node, x: f32, y: f32, out: &mut Option<String>) {
+    for c in &node.children {
+        if c.overlay {
+            if let Some(h) = hit_test_base(c, x, y) { *out = Some(h); }
+            collect_overlay_hits(c, x, y, out); // nested overlays sit above
+        } else {
+            collect_overlay_hits(c, x, y, out);
+        }
+    }
+}
+
+pub fn hit_test_base(node: &Node, x: f32, y: f32) -> Option<String> {
     let [nx, ny, nw, nh] = node.bounds;
     if x < nx || y < ny || x > nx + nw || y > ny + nh { return None; }
     // A culled subtree has stale descendant bounds: never descend into it.
@@ -403,7 +508,8 @@ pub fn hit_test(node: &Node, x: f32, y: f32) -> Option<String> {
     };
     if child_test_ok {
         for c in node.children.iter().rev() {
-            if let Some(hit) = hit_test(c, x, y) { return Some(hit); }
+            if c.overlay { continue; } // handled by collect_overlay_hits
+            if let Some(hit) = hit_test_base(c, x, y) { return Some(hit); }
         }
     }
     Some(node.id.clone())
@@ -711,6 +817,11 @@ pub fn default_tree() -> Node {
         scroll_y: 0.0,
         cull: false,
         tooltip: None,
+        wrap: false,
+        overlay: false,
+        anchor: None,
+        min_width: None,
+        max_width: None,
         columns: None,
         bounds: [0.0; 4],
         content_height: 0.0,
@@ -761,7 +872,8 @@ impl Default for Node {
             bg: None, fg: None,
             font_size: default_font_size(),
             radius: 0.0, enabled: true,
-            selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None, columns: None,
+            selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None,
+            wrap: false, overlay: false, anchor: None, min_width: None, max_width: None, columns: None,
             children: Vec::new(), bounds: [0.0; 4],
             content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,
         }
@@ -856,4 +968,168 @@ pub fn budget_tree(node: &Node, max_tokens: usize, max_depth: usize) -> (Value, 
     let view = build_budget(node, 0, max_tokens, max_depth, &mut truncated);
     let est = estimate_tokens(&view);
     (view, est, truncated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tree() -> Node {
+        Node {
+            id: "root".into(),
+            role: "column".into(),
+            padding: 10.0,
+            gap: 5.0,
+            children: vec![
+                Node { id: "a".into(), role: "button".into(), label: "A".into(), height: Some(30.0), ..Default::default() },
+                Node { id: "b".into(), role: "input".into(), value: "洛橙abc".into(), ..Default::default() },
+                Node {
+                    id: "s".into(), role: "scroll".into(), height: Some(60.0), gap: 2.0,
+                    children: (0..10).map(|i| Node { id: format!("i{i}"), role: "button".into(), height: Some(20.0), ..Default::default() }).collect(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn char_byte_roundtrip() {
+        let s = "a洛👨‍👩‍👧z";
+        for i in 0..=char_len(s) {
+            let b = char_to_byte(s, i);
+            assert_eq!(byte_to_char(s, b), i);
+        }
+        assert_eq!(char_to_byte(s, 999), s.len());
+        assert_eq!(byte_to_char("洛", 2), 0, "mid-codepoint floors to a boundary");
+    }
+
+    #[test]
+    fn line_mapping_roundtrip() {
+        let s = "第一行\nsecond\n\n四";
+        for i in 0..=char_len(s) {
+            let (l, c) = char_to_line_col(s, i);
+            assert_eq!(line_col_to_char(s, l, c), i, "char {i} -> ({l},{c})");
+        }
+    }
+
+    #[test]
+    fn selection_helpers() {
+        let mut n = Node { role: "input".into(), value: "a洛橙b".into(), ..Default::default() };
+        assert_eq!(effective_sel(&n), [4, 4]);
+        n.selection = Some([1, 3]);
+        assert_eq!(selected_bytes(&n), (1, 7));
+        n.selection = Some([99, 0]);
+        assert_eq!(effective_sel(&n), [4, 0], "selection clamps to value length");
+    }
+
+    #[test]
+    fn patch_rollback_restores_tree() {
+        let mut t = tree();
+        let before = serde_json::to_value(&t).unwrap();
+        let ops = vec![
+            PatchOp::SetLabel { id: "a".into(), label: "changed".into() },
+            PatchOp::SetValue { id: "b".into(), value: "new".into() },
+            PatchOp::SetLabel { id: "ghost".into(), label: "x".into() },
+        ];
+        let mut evs = Vec::new();
+        assert!(apply_ops(&mut t, &ops, &mut evs).is_err());
+        assert!(evs.is_empty(), "events of a rolled-back patch must be discarded");
+        assert_eq!(before, serde_json::to_value(&t).unwrap());
+    }
+
+    #[test]
+    fn patch_structural_rollback() {
+        let mut t = tree();
+        let before = serde_json::to_value(&t).unwrap();
+        let ops = vec![
+            PatchOp::Remove { id: "a".into() },
+            PatchOp::Insert { parent: "root".into(), index: Some(0), node: Node { id: "new".into(), role: "text".into(), ..Default::default() } },
+            PatchOp::SetLabel { id: "ghost".into(), label: "x".into() },
+        ];
+        let mut evs = Vec::new();
+        assert!(apply_ops(&mut t, &ops, &mut evs).is_err());
+        assert_eq!(before, serde_json::to_value(&t).unwrap(), "remove/insert must be undone too");
+    }
+
+    #[test]
+    fn grid_measure_and_layout() {
+        let mut n = Node {
+            id: "g".into(), role: "column".into(), columns: Some(2), gap: 4.0,
+            children: (0..3).map(|i| Node {
+                id: format!("c{i}"), role: "text".into(), height: Some(10.0 + i as f32),
+                ..Default::default()
+            }).collect(),
+            ..Default::default()
+        };
+        let h = measure(&mut n, 1.0, 200.0);
+        assert_eq!(h, 11.0 + 4.0 + 12.0);
+        layout(&mut n, 0.0, 0.0, 200.0, h, 1.0);
+        assert_eq!(n.children[0].bounds[1], n.children[1].bounds[1]);
+        assert!(n.children[2].bounds[1] > n.children[0].bounds[1]);
+    }
+
+    #[test]
+    fn wrap_row_measure() {
+        let mut r = Node {
+            id: "r".into(), role: "row".into(), wrap: true, gap: 4.0,
+            children: (0..5).map(|i| Node {
+                id: format!("t{i}"), role: "button".into(), width: Some(60.0), height: Some(24.0),
+                ..Default::default()
+            }).collect(),
+            ..Default::default()
+        };
+        // 3 x 60 + gaps fit in 200; 5 children -> 2 lines
+        assert_eq!(measure(&mut r, 1.0, 200.0), 24.0 * 2.0 + 4.0);
+    }
+
+    #[test]
+    fn scroll_clamp_and_geometry() {
+        let mut t = tree();
+        layout(&mut t, 0.0, 0.0, 300.0, 200.0, 1.0);
+        let s = find(&t, "s").unwrap();
+        // content = 10*20 + 9*2 = 218; inner h = 60 -> max 158
+        assert!((s.scroll_max - 158.0).abs() < 0.1, "{}", s.scroll_max);
+        assert!(scrollbar_geometry(s).is_some());
+    }
+
+    #[test]
+    fn hit_test_respects_scroll_clip() {
+        let mut t = tree();
+        layout(&mut t, 0.0, 0.0, 300.0, 200.0, 1.0);
+        let s = find(&t, "s").unwrap().bounds;
+        assert!(hit_test(&t, s[0] + 5.0, s[1] + 1.0).is_some());
+        assert_eq!(hit_test(&t, s[0] + 5.0, s[1] + s[3] + 5.0).unwrap(), "root");
+    }
+
+    #[test]
+    fn diff_roundtrip() {
+        let mut old = tree();
+        let mut new = tree();
+        find_mut(&mut new, "a").unwrap().label = "A2".into();
+        find_mut(&mut new, "b").unwrap().value = "新".into();
+        let ops = diff_nodes(&old, &new);
+        let req: PatchRequest =
+            serde_json::from_value(serde_json::json!({"tx": "d", "ops": ops})).unwrap();
+        let mut evs = Vec::new();
+        apply_ops(&mut old, &req.ops, &mut evs).unwrap();
+        assert_eq!(semantic_tree(&old, false), semantic_tree(&new, false));
+    }
+
+    #[test]
+    fn budget_tree_prioritizes_interactive() {
+        let mut t = Node { id: "root".into(), role: "column".into(), ..Default::default() };
+        for i in 0..20 {
+            t.children.push(Node {
+                id: format!("t{i}"), role: "text".into(), label: "some label text".into(),
+                ..Default::default()
+            });
+        }
+        t.children.push(Node { id: "inp".into(), role: "input".into(), value: "v".into(), ..Default::default() });
+        let (view, _est, truncated) = budget_tree(&t, 300, 6);
+        let ids: Vec<String> = view["children"].as_array().unwrap().iter()
+            .map(|c| c["id"].as_str().unwrap().to_owned()).collect();
+        assert!(ids.contains(&"inp".to_owned()), "interactive node kept first: {ids:?}");
+        assert!(truncated);
+    }
 }

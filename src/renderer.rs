@@ -970,6 +970,7 @@ pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Resu
     *state.viewport.write().unwrap() = (width, height);
     let mut sc = SwashCache::new();
     let mut atlas = Atlas::new();
+    let mut color_atlas = Atlas::new_rgba();
     let mut tree = state.tree.read().unwrap().clone();
     let focus = state.focus.lock().unwrap().clone();
     let ime = state.ime.lock().unwrap().clone();
@@ -977,10 +978,10 @@ pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Resu
         let mut guard = cell.borrow_mut();
         let (fs_slot, cache) = &mut *guard;
         let fs = fs_slot.get_or_insert_with(FontSystem::new);
-        build_display_list(&mut tree, width, height, 1.0, fs, &mut sc, &mut atlas, cache,
+        build_display_list(&mut tree, width, height, 1.0, fs, &mut sc, &mut atlas, &mut color_atlas, cache,
             focus.as_deref(), Some(&ime), None, None)
     });
-    let rgba = rasterize_display_list(&dl, width, height, &atlas);
+    let rgba = rasterize_display_list(&dl, width, height, &atlas, &color_atlas);
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
     let mut encoder = png::Encoder::new(file, width, height);
     encoder.set_color(png::ColorType::Rgba);
@@ -1006,6 +1007,8 @@ struct Uniforms {
 @group(0) @binding(0) var atlas_tex: texture_2d<f32>;
 @group(0) @binding(1) var atlas_samp: sampler;
 @group(0) @binding(2) var<uniform> u: Uniforms;
+@group(0) @binding(3) var color_tex: texture_2d<f32>;
+@group(0) @binding(4) var color_samp: sampler;
 
 struct VO {
   @builtin(position) pos: vec4<f32>,
@@ -1059,14 +1062,42 @@ struct VO {
     let t = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
     let d = length(pa - ba * t) - i.seg.z * 0.5;
     cov = clamp(0.5 - d, 0.0, 1.0);
-  } else {
+  } else if (kind < 2.5) {
     let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
     let uv = mix(i.uv.xy, i.uv.zw, t);
     cov = textureSample(atlas_tex, atlas_samp, uv).r;
+  } else {
+    let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
+    let uv = mix(i.uv.xy, i.uv.zw, t);
+    let c = textureSample(color_tex, color_samp, uv);
+    return vec4<f32>(c.rgb, c.a * i.color.a);
   }
   return vec4<f32>(i.color.rgb, cov * i.color.a);
 }
 "#;
+
+/// Upload the dirty texel region of an atlas (rows keep their full stride).
+fn upload_atlas(queue: &wgpu::Queue, texture: &wgpu::Texture, atlas: &mut Atlas) {
+    let Some([x0, y0, x1, y1]) = atlas.take_dirty() else { return };
+    let ch = atlas.channels as usize;
+    let stride = ATLAS_SIZE as usize * ch;
+    let offset = y0 as usize * stride + x0 as usize * ch;
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d { x: x0, y: y0, z: 0 },
+            aspect: wgpu::TextureAspect::All,
+        },
+        &atlas.data[offset..],
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(ATLAS_SIZE * atlas.channels),
+            rows_per_image: Some(ATLAS_SIZE),
+        },
+        wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 },
+    );
+}
 
 struct Gpu {
     window: Arc<Window>,
@@ -1077,6 +1108,8 @@ struct Gpu {
     pipeline: wgpu::RenderPipeline,
     atlas_texture: wgpu::Texture,
     atlas: Atlas,
+    color_texture: wgpu::Texture,
+    color_atlas: Atlas,
     instance_buffer: wgpu::Buffer,
     instance_capacity: usize,
     uniform_buffer: wgpu::Buffer,
@@ -1172,6 +1205,16 @@ impl Gpu {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
+        let color_texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("vela-color-atlas"),
+            size: wgpu::Extent3d { width: ATLAS_SIZE, height: ATLAS_SIZE, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("vela-atlas-sampler"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -1195,6 +1238,11 @@ impl Gpu {
                 },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
                 wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&color_texture.create_view(&wgpu::TextureViewDescriptor::default())),
+                },
+                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&sampler) },
             ],
         });
         let instance_capacity = 80 * 1024;
@@ -1206,7 +1254,9 @@ impl Gpu {
         });
         Ok(Self {
             window, device, queue, surface, config, pipeline,
-            atlas_texture, atlas: Atlas::new(), instance_buffer, instance_capacity,
+            atlas_texture, atlas: Atlas::new(),
+            color_texture, color_atlas: Atlas::new_rgba(),
+            instance_buffer, instance_capacity,
             uniform_buffer, bind_group,
             font_system: FontSystem::new(), swash_cache: SwashCache::new(),
             shape_cache: ShapeCache::new(),
@@ -1238,7 +1288,7 @@ impl Gpu {
             build_display_list(
                 &mut tree, self.width, self.height, scale,
                 &mut self.font_system, &mut self.swash_cache, &mut self.atlas,
-                &mut self.shape_cache,
+                &mut self.color_atlas, &mut self.shape_cache,
                 focus.as_deref(), Some(&ime),
                 hover, Some(pointer),
             )
@@ -1246,25 +1296,9 @@ impl Gpu {
         state.draw_count.fetch_add(1, Ordering::SeqCst);
         state.prim_count.store(dl.prims.len(), Ordering::SeqCst);
 
-        // Upload only the atlas region touched by new glyphs (full-stride rows).
-        if let Some([x0, y0, x1, y1]) = self.atlas.take_dirty() {
-            let offset = y0 as usize * ATLAS_SIZE as usize + x0 as usize;
-            self.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.atlas_texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d { x: x0, y: y0, z: 0 },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &self.atlas.data[offset..],
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(ATLAS_SIZE),
-                    rows_per_image: Some(ATLAS_SIZE),
-                },
-                wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 },
-            );
-        }
+        // Upload only the atlas regions touched by new glyphs (full-stride rows).
+        upload_atlas(&self.queue, &self.atlas_texture, &mut self.atlas);
+        upload_atlas(&self.queue, &self.color_texture, &mut self.color_atlas);
         self.queue.write_buffer(&self.uniform_buffer, 0,
             bytemuck::cast_slice(&[self.width as f32, self.height as f32, 0.0f32, 0.0f32]));
 

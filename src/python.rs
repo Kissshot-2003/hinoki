@@ -97,6 +97,14 @@ impl App {
         set_focus_inner(&self.state, id);
     }
 
+    /// What is under a point right now (overlays win): node id or None.
+    fn hit_test(&self, x: f32, y: f32) -> Option<String> {
+        let (w, h) = *self.state.viewport.read().unwrap();
+        let mut tree = self.state.tree.write().unwrap();
+        layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+        crate::model::hit_test(&tree, x, y)
+    }
+
     /// Set UTF-8-safe [anchor, focus] selection in char indices on an input and focus it.
     fn set_selection(&self, id: &str, anchor: usize, focus: usize) -> PyResult<()> {
         let is_input = find(&self.state.tree.read().unwrap(), id).map(|n| n.role == "input").unwrap_or(false);
@@ -242,11 +250,12 @@ impl App {
         let mut fs = cosmic_text::FontSystem::new();
         let mut sc = cosmic_text::SwashCache::new();
         let mut atlas = crate::display::Atlas::new();
+        let mut color_atlas = crate::display::Atlas::new_rgba();
         let mut cache = crate::display::ShapeCache::new();
         let mut run = |tree: &mut crate::model::Node| {
             crate::display::build_display_list(
-                tree, width, height, 1.0, &mut fs, &mut sc, &mut atlas, &mut cache,
-                None, None, None, None,
+                tree, width, height, 1.0, &mut fs, &mut sc, &mut atlas, &mut color_atlas,
+                &mut cache, None, None, None, None,
             );
         };
         for _ in 0..3 { run(&mut tree); }
