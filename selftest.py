@@ -682,6 +682,28 @@ def main():
     assert c2 == c1 + 1, f"expected exactly 1 redraw: {c1} -> {c2}"
     print(f"[PASS] GPU SDF instanced pass ({prims} prims) + dirty-frame gating: idle {c0}->{c1}, after patch {c1}->{c2}")
 
+    # 12.5 multiple windows share one event loop (winit allows one loop per process)
+    app2 = vela.App()
+    app2.set_tree(col("root2", padding=10, bg=hex_color("#E8F0E8"))
+                  .child(text("t2", "第二个窗口", font_size=20)).to_json())
+    app2.start()
+    for _ in range(40):
+        if app2.draw_count() > 0:
+            break
+        time.sleep(0.1)
+    assert app2.draw_count() > 0, "second window never drew"
+    app2.apply_patch(patch("t-2", {"op": "set_label", "id": "t2", "label": "第二窗口已更新"}))
+    time.sleep(0.5)
+    assert app2.draw_count() > 1, "second window did not redraw after patch"
+    app2.stop()
+    for _ in range(40):
+        if not app2.is_running():
+            break
+        time.sleep(0.05)
+    time.sleep(0.3)
+    assert app.is_running(), "first window must survive the second one closing"
+    print("[PASS] multi-window: 2 windows on one event loop, second closed cleanly")
+
     # 13. real Win32 IME enable/disable gating on the live window
     import ctypes
     from ctypes import wintypes

@@ -1352,9 +1352,11 @@ impl Gpu {
     }
 }
 
-struct AppHandler {
+/// One window: an app state plus its GPU surface and input state.
+struct WindowUnit {
     state: Arc<AppState>,
     gpu: Option<Gpu>,
+    window_id: Option<WindowId>,
     last_cursor: (f32, f32),
     last_hover: Option<String>,
     modifiers: ModifiersState,
@@ -1365,89 +1367,52 @@ struct AppHandler {
     last_click: Option<(std::time::Instant, f32, f32, u8)>,
 }
 
-impl AppHandler {
-    /// Push an incremental AX update; only called when AX is active and dirty.
-    fn push_ax_update(state: &Arc<AppState>, gpu: &mut Gpu) {
-        if !state.ax_active.load(Ordering::SeqCst) {
+impl WindowUnit {
+    fn new(state: Arc<AppState>) -> Self {
+        Self {
+            state, gpu: None, window_id: None,
+            last_cursor: (0.0, 0.0), last_hover: None,
+            modifiers: ModifiersState::empty(), drag_select: None, drag_scroll: None,
+            last_tick: std::time::Instant::now(), last_click: None,
+        }
+    }
+
+    /// Push an incremental AX update; only when AX is active.
+    fn push_ax_update(&mut self) {
+        let Some(gpu) = self.gpu.as_mut() else { return };
+        if !self.state.ax_active.load(Ordering::SeqCst) {
             return;
         }
-        let update = crate::access::build_incremental_tree_update(state);
+        let update = crate::access::build_incremental_tree_update(&self.state);
         gpu.ax.update_if_active(|| update);
     }
-}
 
-impl ApplicationHandler<AppEvent> for AppHandler {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.gpu.is_some() { return; }
-        // AccessKit requires the adapter to be created before the window is visible.
-        let window = Arc::new(
-            event_loop
-                .create_window(
-                    Window::default_attributes()
-                        .with_title("Vela · Rust wgpu + Python")
-                        .with_inner_size(LogicalSize::new(960.0, 640.0))
-                        .with_visible(false),
-                )
-                .expect("create window"),
-        );
-        let proxy = self.state.proxy.lock().unwrap().clone().expect("event loop proxy");
-        let ax = accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, proxy);
-        let gpu = pollster::block_on(Gpu::new(window, ax));
-        match gpu {
-            Ok(g) => {
-                *self.state.ax_scale.lock().unwrap() = g.window.scale_factor();
-                g.window.set_visible(true);
-                sync_ime(&self.state, Some(&g.window));
-                g.window.request_redraw();
-                self.gpu = Some(g);
-            }
-            Err(e) => { eprintln!("[vela] GPU init failed: {e}"); event_loop.exit(); }
+    fn wake(&mut self) {
+        if let Some(gpu) = self.gpu.as_mut() {
+            sync_ime(&self.state, Some(&gpu.window));
+        }
+        self.push_ax_update();
+        if let Some(gpu) = self.gpu.as_ref() {
+            gpu.window.request_redraw();
         }
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: AppEvent) {
-        if !self.state.running.load(Ordering::SeqCst) {
-            event_loop.exit();
-            return;
+    fn close(&mut self) {
+        if let Some(gpu) = self.gpu.take() {
+            gpu.window.set_visible(false);
         }
-        let Some(gpu) = self.gpu.as_mut() else { return };
-        match event {
-            AppEvent::Wake => {
-                sync_ime(&self.state, Some(&gpu.window));
-                Self::push_ax_update(&self.state, gpu);
-                gpu.window.request_redraw();
-            }
-            AppEvent::Ax(ax) => match ax.window_event {
-                AxWindowEvent::InitialTreeRequested => {
-                    self.state.ax_active.store(true, Ordering::SeqCst);
-                    // (Re)activation: the client has no tree, push everything.
-                    self.state.ax_last.lock().unwrap().clear();
-                    Self::push_ax_update(&self.state, gpu);
-                }
-                AxWindowEvent::ActionRequested(req) => {
-                    self.state.record_trace("ax_action", &json!({
-                        "action": format!("{:?}", req.action),
-                        "target": req.target_node.0,
-                    }));
-                    handle_ax_action(&self.state, &req, Some(&gpu.window));
-                    Self::push_ax_update(&self.state, gpu);
-                    gpu.window.request_redraw();
-                }
-                AxWindowEvent::AccessibilityDeactivated => {
-                    self.state.ax_active.store(false, Ordering::SeqCst);
-                }
-            },
-        }
+        self.window_id = None;
+        *self.state.proxy.lock().unwrap() = None;
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn handle_window_event(&mut self, _event_loop: &ActiveEventLoop, event: WindowEvent) {
         let Some(gpu) = self.gpu.as_mut() else { return };
         let mut need_sync = false;
         match event {
             WindowEvent::CloseRequested => {
+                // Only this window closes; the shared loop exits when it is empty.
                 self.state.running.store(false, Ordering::SeqCst);
                 *self.state.proxy.lock().unwrap() = None;
-                event_loop.exit();
             }
             WindowEvent::Resized(size) => {
                 gpu.resize(size.width, size.height);
@@ -1681,11 +1646,177 @@ impl ApplicationHandler<AppEvent> for AppHandler {
     }
 }
 
+struct AppHandler {
+    windows: Vec<WindowUnit>,
+    proxy: EventLoopProxy<AppEvent>,
+}
+
+impl AppHandler {
+    fn drain_pending(&mut self) {
+        let pending: Vec<_> = pending_queue().lock().unwrap().drain(..).collect();
+        for st in pending {
+            *st.proxy.lock().unwrap() = Some(self.proxy.clone());
+            self.windows.push(WindowUnit::new(st));
+        }
+    }
+
+    /// Create windows (and GPU surfaces) for units that do not have one yet.
+    /// AccessKit requires the adapter to be created before the window is visible.
+    fn ensure_windows(&mut self, event_loop: &ActiveEventLoop) {
+        for u in &mut self.windows {
+            if u.gpu.is_some() { continue; }
+            let window = Arc::new(
+                event_loop
+                    .create_window(
+                        Window::default_attributes()
+                            .with_title("Vela · Rust wgpu + Python")
+                            .with_inner_size(LogicalSize::new(960.0, 640.0))
+                            .with_visible(false),
+                    )
+                    .expect("create window"),
+            );
+            let proxy = u.state.proxy.lock().unwrap().clone().expect("event loop proxy");
+            let ax = accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, proxy);
+            match pollster::block_on(Gpu::new(window, ax)) {
+                Ok(g) => {
+                    *u.state.ax_scale.lock().unwrap() = g.window.scale_factor();
+                    u.window_id = Some(g.window.id());
+                    g.window.set_visible(true);
+                    sync_ime(&u.state, Some(&g.window));
+                    g.window.request_redraw();
+                    u.gpu = Some(g);
+                }
+                Err(e) => {
+                    eprintln!("[vela] GPU init failed: {e}");
+                    u.state.running.store(false, Ordering::SeqCst);
+                }
+            }
+        }
+    }
+}
+
+impl ApplicationHandler<AppEvent> for AppHandler {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.drain_pending();
+        self.ensure_windows(event_loop);
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: AppEvent) {
+        self.drain_pending();
+        match event {
+            AppEvent::Wake => {
+                // Close windows whose app was stopped, wake the rest.
+                let mut i = 0;
+                while i < self.windows.len() {
+                    if !self.windows[i].state.running.load(Ordering::SeqCst) {
+                        self.windows[i].close();
+                        self.windows.remove(i);
+                    } else {
+                        i += 1;
+                    }
+                }
+                self.ensure_windows(event_loop);
+                for u in &mut self.windows {
+                    u.wake();
+                }
+                if self.windows.is_empty() {
+                    event_loop.exit();
+                }
+            }
+            AppEvent::Ax(ax) => {
+                let Some(u) = self.windows.iter_mut().find(|u| u.window_id == Some(ax.window_id)) else {
+                    return;
+                };
+                match ax.window_event {
+                    AxWindowEvent::InitialTreeRequested => {
+                        u.state.ax_active.store(true, Ordering::SeqCst);
+                        // (Re)activation: the client has no tree, push everything.
+                        u.state.ax_last.lock().unwrap().clear();
+                        u.push_ax_update();
+                    }
+                    AxWindowEvent::ActionRequested(req) => {
+                        u.state.record_trace("ax_action", &json!({
+                            "action": format!("{:?}", req.action),
+                            "target": req.target_node.0,
+                        }));
+                        let window = u.gpu.as_ref().map(|g| &*g.window);
+                        handle_ax_action(&u.state, &req, window);
+                        u.push_ax_update();
+                        if let Some(g) = u.gpu.as_ref() {
+                            g.window.request_redraw();
+                        }
+                    }
+                    AxWindowEvent::AccessibilityDeactivated => {
+                        u.state.ax_active.store(false, Ordering::SeqCst);
+                    }
+                }
+            }
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let Some(pos) = self.windows.iter().position(|u| u.window_id == Some(id)) else {
+            return;
+        };
+        self.windows[pos].handle_window_event(event_loop, event);
+        // A closed window leaves the loop; exit when the last one is gone.
+        if !self.windows[pos].state.running.load(Ordering::SeqCst) {
+            self.windows[pos].close();
+            self.windows.remove(pos);
+            if self.windows.is_empty() {
+                event_loop.exit();
+            }
+        }
+    }
+}
+
 fn find_mut_in_tree<'a>(tree: &'a mut Node, id: &str) -> Option<&'a mut Node> {
     crate::model::find_mut(tree, id)
 }
 
-pub fn run_loop(state: Arc<AppState>) {
+fn pending_queue() -> &'static Mutex<Vec<Arc<AppState>>> {
+    static PENDING: OnceLock<Mutex<Vec<Arc<AppState>>>> = OnceLock::new();
+    PENDING.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn loop_proxy() -> &'static Mutex<Option<EventLoopProxy<AppEvent>>> {
+    static PROXY: OnceLock<Mutex<Option<EventLoopProxy<AppEvent>>>> = OnceLock::new();
+    PROXY.get_or_init(|| Mutex::new(None))
+}
+
+/// 0 = not started, 1 = starting/running, 2 = exited (winit forbids recreation).
+static LOOP_STATE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Open a window for `state`, sharing the process-wide event loop.
+/// winit allows only one EventLoop per process, so every window shares one loop.
+pub fn start_window(state: Arc<AppState>) {
+    state.running.store(true, Ordering::SeqCst);
+    loop {
+        match LOOP_STATE.load(Ordering::SeqCst) {
+            2 => {
+                eprintln!("[vela] event loop already exited; cannot open another window in this process");
+                state.running.store(false, Ordering::SeqCst);
+                return;
+            }
+            0 => {
+                if LOOP_STATE.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                    pending_queue().lock().unwrap().push(state);
+                    std::thread::spawn(run_multi_loop);
+                    return;
+                }
+            }
+            _ => {
+                pending_queue().lock().unwrap().push(state);
+                if let Some(p) = loop_proxy().lock().unwrap().as_ref() {
+                    let _ = p.send_event(AppEvent::Wake);
+                }
+                return;
+            }
+        }
+    }
+}
+
+fn run_multi_loop() {
     #[cfg(target_os = "windows")]
     let event_loop = {
         use winit::platform::windows::EventLoopBuilderExtWindows;
@@ -1693,14 +1824,25 @@ pub fn run_loop(state: Arc<AppState>) {
     };
     #[cfg(not(target_os = "windows"))]
     let event_loop = EventLoop::<AppEvent>::with_user_event().build().expect("event loop");
-    *state.proxy.lock().unwrap() = Some(event_loop.create_proxy());
-    state.running.store(true, Ordering::SeqCst);
-    let mut handler = AppHandler {
-        state, gpu: None, last_cursor: (0.0, 0.0), last_hover: None,
-        modifiers: ModifiersState::empty(), drag_select: None, drag_scroll: None,
-        last_tick: std::time::Instant::now(), last_click: None,
-    };
+    let proxy = event_loop.create_proxy();
+    *loop_proxy().lock().unwrap() = Some(proxy.clone());
+    let mut handler = AppHandler { windows: Vec::new(), proxy };
     if let Err(e) = event_loop.run_app(&mut handler) {
         eprintln!("[vela] event loop error: {e}");
+    }
+    // The loop is gone for good: winit cannot recreate it in this process.
+    for u in &mut handler.windows {
+        u.close();
+        u.state.running.store(false, Ordering::SeqCst);
+    }
+    *loop_proxy().lock().unwrap() = None;
+    LOOP_STATE.store(2, Ordering::SeqCst);
+}
+
+/// Blocking convenience for pure-Rust apps: open a window and wait until it closes.
+pub fn run_loop(state: Arc<AppState>) {
+    start_window(state.clone());
+    while state.running.load(Ordering::SeqCst) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }

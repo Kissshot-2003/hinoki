@@ -12,7 +12,7 @@ use crate::model::{
     PatchRequest,
 };
 use crate::renderer::{
-    commit_ime_text, commit_patch, handle_edit_key, handle_ime, render_png, run_loop,
+    commit_ime_text, commit_patch, handle_edit_key, handle_ime, render_png,
     set_focus_inner, AppState,
 };
 
@@ -337,9 +337,7 @@ impl App {
         // `start()` returns, otherwise callers race the event-loop thread.
         self.state.running.store(true, Ordering::SeqCst);
         let state = self.state.clone();
-        py.detach(move || {
-            std::thread::spawn(move || run_loop(state));
-        });
+        py.detach(move || crate::renderer::start_window(state));
     }
 
     fn stop(&self) {
