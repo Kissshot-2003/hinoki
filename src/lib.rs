@@ -35,6 +35,8 @@ impl App {
         let node: crate::model::Node = serde_json::from_str(tree_json)
             .map_err(|e| PyValueError::new_err(format!("invalid tree JSON: {e}")))?;
         self.state.record_trace("tree", &serde_json::to_value(&node).unwrap());
+        // Same commit lock as commit_patch so a concurrent patch cannot be lost.
+        let _commit = self.state.patch_lock.lock().unwrap();
         *self.state.tree.write().unwrap() = node;
         self.state.notify();
         Ok(())
@@ -209,6 +211,31 @@ impl App {
         self.state.ax_active.load(Ordering::SeqCst)
     }
 
+    /// Incremental AX push stats: {"sent_total", "sent_last", "nodes"}.
+    fn ax_update_stats(&self) -> String {
+        json!({
+            "sent_total": self.state.ax_sent_total.load(Ordering::SeqCst),
+            "sent_last": self.state.ax_sent_last.load(Ordering::SeqCst),
+            "nodes": self.state.ax_last.lock().unwrap().len(),
+        }).to_string()
+    }
+
+    /// Start/retarget a spring animation on a node property
+    /// (width/height/padding/gap/radius/font_size/scroll_y).
+    /// The window loop advances springs on the frame clock while they are active.
+    #[pyo3(signature = (id, prop, to, stiffness = 170.0, damping = 26.0))]
+    fn animate(&self, id: &str, prop: &str, to: f32, stiffness: f32, damping: f32) -> PyResult<()> {
+        crate::renderer::animate_prop(&self.state, id, prop, to, stiffness, damping)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Advance spring animations by `dt` seconds deterministically (the window loop
+    /// does this automatically; this entry is for headless tests and scripts).
+    /// Returns the number of springs still active.
+    fn tick_animations(&self, dt: f32) -> usize {
+        crate::renderer::tick_animations(&self.state, dt)
+    }
+
     /// Start JSONL trace recording (tree / patch / event).
     fn start_trace(&self, path: &str) -> PyResult<()> {
         let f = std::fs::File::create(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -248,7 +275,9 @@ impl App {
                     layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
                     *self.state.tree.write().unwrap() = candidate;
                     events += evs.len();
-                    self.state.events.lock().unwrap().extend(evs);
+                    for e in evs {
+                        self.state.push_event(e);
+                    }
                     applied += 1;
                 }
                 Some("focus") => {
@@ -275,6 +304,9 @@ impl App {
 
     /// Spawn the wgpu window on a dedicated thread, releasing the GIL.
     fn start(&self, py: Python<'_>) {
+        // Mark running before spawning: `is_running()` must be true as soon as
+        // `start()` returns, otherwise callers race the event-loop thread.
+        self.state.running.store(true, Ordering::SeqCst);
         let state = self.state.clone();
         py.detach(move || {
             std::thread::spawn(move || run_loop(state));

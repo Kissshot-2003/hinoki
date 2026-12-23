@@ -2,6 +2,7 @@
 //! Both the GPU pass and the headless CPU rasterizer consume the same `DisplayList`.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use bytemuck::{Pod, Zeroable};
 use cosmic_text::{Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent, Wrap};
@@ -67,7 +68,13 @@ pub struct Atlas {
     cursor_x: u32,
     cursor_y: u32,
     row_h: u32,
-    pub dirty: bool,
+    /// Texel region written since the last GPU upload: [x0, y0, x1, y1].
+    dirty: Option<[u32; 4]>,
+    /// Atlas ran out of space mid-frame; reset at the next frame boundary so
+    /// prims already emitted this frame keep valid atlas coordinates.
+    exhausted: bool,
+    /// Bumped on every reset; cached glyph prims with an older generation are stale.
+    pub generation: u64,
 }
 
 impl Atlas {
@@ -78,8 +85,37 @@ impl Atlas {
             cursor_x: 1,
             cursor_y: 1,
             row_h: 0,
-            dirty: true,
+            dirty: None,
+            exhausted: false,
+            generation: 0,
         }
+    }
+
+    fn mark_dirty(&mut self, x: u32, y: u32, w: u32, h: u32) {
+        let (x1, y1) = ((x + w).min(ATLAS_SIZE), (y + h).min(ATLAS_SIZE));
+        self.dirty = Some(match self.dirty {
+            Some([dx0, dy0, dx1, dy1]) => [dx0.min(x), dy0.min(y), dx1.max(x1), dy1.max(y1)],
+            None => [x, y, x1, y1],
+        });
+    }
+
+    /// Take the pending upload region (x0, y0, x1, y1), if any.
+    pub fn take_dirty(&mut self) -> Option<[u32; 4]> {
+        self.dirty.take()
+    }
+
+    /// Reset a full atlas at a frame boundary (never mid-frame).
+    pub fn begin_frame(&mut self) {
+        if !self.exhausted { return; }
+        self.data.fill(0);
+        self.map.clear();
+        self.cursor_x = 1;
+        self.cursor_y = 1;
+        self.row_h = 0;
+        self.exhausted = false;
+        self.generation += 1;
+        // Old texels must be cleared on the GPU too.
+        self.dirty = Some([0, 0, ATLAS_SIZE, ATLAS_SIZE]);
     }
 
     /// Allocate an R8 mask and copy its pixels; returns (ax, ay, width, height).
@@ -88,20 +124,17 @@ impl Atlas {
         if w == 0 || h == 0 || w + 2 > ATLAS_SIZE || h + 2 > ATLAS_SIZE || pixels.len() < (w * h) as usize {
             return None;
         }
+        if self.exhausted { return None; }
         if self.cursor_x + w + 2 > ATLAS_SIZE {
             self.cursor_x = 1;
             self.cursor_y += self.row_h + 2;
             self.row_h = 0;
         }
         if self.cursor_y + h + 2 > ATLAS_SIZE {
-            // Atlas exhausted: reset cache (rare; next frame repopulates only visible glyphs).
-            self.data.fill(0);
-            self.map.clear();
-            self.cursor_x = 1;
-            self.cursor_y = 1;
-            self.row_h = 0;
+            // Atlas full: defer the reset to begin_frame() (next frame repopulates).
+            self.exhausted = true;
+            return None;
         }
-        self.dirty = true;
         let ax = self.cursor_x;
         let ay = self.cursor_y;
         let stride = ATLAS_SIZE as usize;
@@ -110,6 +143,7 @@ impl Atlas {
             let src = yy * w as usize;
             self.data[dst..dst + w as usize].copy_from_slice(&pixels[src..src + w as usize]);
         }
+        self.mark_dirty(ax, ay, w, h);
         self.cursor_x += w + 2;
         self.row_h = self.row_h.max(h);
         let rect = (ax, ay, w, h);
@@ -127,6 +161,128 @@ impl Atlas {
 pub struct DisplayList {
     pub prims: Vec<Prim>,
     pub bg: [f32; 4],
+}
+
+/// Everything that influences shaped output. f32s are keyed by bit pattern.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct ShapeKey {
+    text: String,
+    size: u32,
+    line_h: u32,
+    width: Option<u32>,
+    height: Option<u32>,
+    wrap_none: bool,
+}
+
+/// A shaped text block plus its cached rasterized glyph quads.
+pub struct ShapedText {
+    buffer: Buffer,
+    /// (atlas generation, glyph prims relative to the text origin)
+    glyphs: std::cell::RefCell<Option<(u64, Rc<Vec<Prim>>)>>,
+}
+
+impl std::ops::Deref for ShapedText {
+    type Target = Buffer;
+    fn deref(&self) -> &Buffer { &self.buffer }
+}
+
+impl ShapedText {
+    /// Glyph quads relative to the text origin, cached until the atlas is reset.
+    /// Reuses the same Swash/atlas path as before; color and origin are applied at emit.
+    pub fn glyphs(&self, atlas: &mut Atlas, sc: &mut SwashCache, fs: &mut FontSystem) -> Rc<Vec<Prim>> {
+        let generation = atlas.generation;
+        if let Some((g, prims)) = self.glyphs.borrow().as_ref() {
+            if *g == generation { return prims.clone(); }
+        }
+        let mut out = Vec::new();
+        let mut complete = true;
+        for run in self.buffer.layout_runs() {
+            for glyph in run.glyphs.iter() {
+                let pg = glyph.physical((0.0, 0.0), 1.0);
+                let Some(img) = sc.get_image(fs, pg.cache_key) else { continue };
+                if img.content != SwashContent::Mask || img.data.is_empty() { continue; }
+                let p = img.placement;
+                let Some((ax, ay, aw, ah)) = atlas.alloc(pg.cache_key, p.width, p.height, &img.data) else {
+                    complete = false;
+                    continue;
+                };
+                out.push(Prim {
+                    rect: [
+                        pg.x as f32 + p.left as f32,
+                        run.line_y + pg.y as f32 - p.top as f32,
+                        aw as f32,
+                        ah as f32,
+                    ],
+                    color: [1.0; 4],
+                    params: [0.0, KIND_GLYPH, 0.0, 0.0],
+                    seg: [ax as f32, ay as f32, 0.0, 0.0],
+                    uv: atlas.uv(ax, ay, aw, ah),
+                });
+            }
+        }
+        let rc = Rc::new(out);
+        // Never cache an incomplete set (atlas exhausted mid-frame).
+        if complete { *self.glyphs.borrow_mut() = Some((generation, rc.clone())); }
+        rc
+    }
+}
+
+/// Cross-frame shaped-buffer cache: shaping (font lookup + shaping + line breaking)
+/// is the dominant per-frame text cost and only depends on the key above.
+pub struct ShapeCache {
+    map: HashMap<ShapeKey, Rc<ShapedText>>,
+    cap: usize,
+}
+
+impl ShapeCache {
+    pub fn new() -> Self {
+        Self { map: HashMap::new(), cap: 256 }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn shape(
+        &mut self,
+        fs: &mut FontSystem,
+        text: &str,
+        size: f32,
+        line_h: f32,
+        width: Option<f32>,
+        height: Option<f32>,
+        wrap_none: bool,
+    ) -> Rc<ShapedText> {
+        let key = ShapeKey {
+            text: text.to_owned(),
+            size: size.to_bits(),
+            line_h: line_h.to_bits(),
+            width: width.map(f32::to_bits),
+            height: height.map(f32::to_bits),
+            wrap_none,
+        };
+        if let Some(hit) = self.map.get(&key) { return hit.clone(); }
+        let mut buffer = Buffer::new_empty(Metrics::new(size, line_h));
+        {
+            let mut b = buffer.borrow_with(fs);
+            b.set_size(width, height);
+            if wrap_none { b.set_wrap(Wrap::None); }
+            b.set_text(text, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
+            b.shape_until_scroll(true);
+        }
+        if self.map.len() >= self.cap { self.map.clear(); }
+        let rc = Rc::new(ShapedText { buffer, glyphs: std::cell::RefCell::new(None) });
+        self.map.insert(key, rc.clone());
+        rc
+    }
+}
+
+/// Emit cached glyph prims at an absolute origin with a concrete color.
+fn emit_glyphs(out: &mut Vec<Prim>, glyphs: &[Prim], ox: f32, oy: f32, fg: [f32; 4], clip: Option<[f32; 4]>) {
+    for p in glyphs {
+        let mut q = *p;
+        q.rect[0] = (ox + p.rect[0]).round();
+        q.rect[1] = (oy + p.rect[1]).round();
+        q.color = fg;
+        emit(out, q, clip);
+    }
 }
 
 /// Intersect two clip rects (x0, y0, x1, y1). Returns None when disjoint.
@@ -287,7 +443,7 @@ fn highlight_rects(
 /// Shared text layout plan for `input` nodes so rendering, IME candidate placement and
 /// mouse hit-testing all read identical offsets.
 pub struct InputTextPlan {
-    pub buffer: Buffer,
+    pub buffer: Rc<ShapedText>,
     pub x_origin: f32,
     pub y_origin: f32,
     pub line_h: f32,
@@ -299,6 +455,7 @@ pub struct InputTextPlan {
 
 pub fn plan_input_text(
     node: &Node, focused: bool, ime: Option<&ImeState>, scale: f32, fs: &mut FontSystem,
+    cache: &mut ShapeCache,
 ) -> InputTextPlan {
     let [x, y, rw, rh] = node.bounds;
     let size = node.font_size * scale;
@@ -321,15 +478,11 @@ pub fn plan_input_text(
         (node.value.clone(), caret_vbyte, hl, None)
     };
 
-    let metrics = Metrics::new(size, line_h);
-    let mut buffer = Buffer::new_empty(metrics);
-    {
-        let mut b = buffer.borrow_with(fs);
-        b.set_size(Some((rw - x_off - 6.0 * scale).max(1.0)), Some(rh.max(1.0)));
-        if !node.multiline { b.set_wrap(Wrap::None); }
-        b.set_text(&display, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
-        b.shape_until_scroll(true);
-    }
+    let buffer = cache.shape(
+        fs, &display, size, line_h,
+        Some((rw - x_off - 6.0 * scale).max(1.0)), Some(rh.max(1.0)),
+        !node.multiline,
+    );
     let lines = buffer.layout_runs().count() as f32;
     let y_off = if !node.multiline { (rh - lines.max(1.0) * line_h).max(0.0) * 0.5 } else { 6.0 * scale };
     let (caret_rel_x, caret_rel_y) = caret_xy(&buffer, caret_byte, line_h);
@@ -360,8 +513,10 @@ pub fn plan_input_text(
 }
 
 /// Hit-test a screen point on an `input` to a char index in `node.value`.
-pub fn hit_input_char_index(node: &Node, px: f32, py: f32, scale: f32, fs: &mut FontSystem) -> usize {
-    let plan = plan_input_text(node, true, None, scale, fs);
+pub fn hit_input_char_index(
+    node: &Node, px: f32, py: f32, scale: f32, fs: &mut FontSystem, cache: &mut ShapeCache,
+) -> usize {
+    let plan = plan_input_text(node, true, None, scale, fs, cache);
     let lx = px - plan.x_origin;
     let ly = py - plan.y_origin;
     let Some(cur) = plan.buffer.hit(lx, ly) else {
@@ -376,12 +531,14 @@ pub fn hit_input_char_index(node: &Node, px: f32, py: f32, scale: f32, fs: &mut 
     byte_to_char(&node.value, global)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_node(
     node: &Node,
     scale: f32,
     fs: &mut FontSystem,
     sc: &mut SwashCache,
     atlas: &mut Atlas,
+    cache: &mut ShapeCache,
     focus: Option<&str>,
     ime: Option<&ImeState>,
     clip: Option<[f32; 4]>,
@@ -397,32 +554,17 @@ fn push_node(
     push_decoration(node, scale, focused, clip, out);
 
     if node.role == "input" {
-        if !node.value.is_empty() || (focused && ime.map(|i| !i.preedit.is_empty()).unwrap_or(false)) || focused {
-            let plan = plan_input_text(node, focused, ime, scale, fs);
+        // Preedit is only shown while focused, so "has value or focused" covers it.
+        if !node.value.is_empty() || focused {
+            let plan = plan_input_text(node, focused, ime, scale, fs, cache);
             let [bx, by, bw, bh] = node.bounds;
             let text_clip = intersect_clip(clip, [bx + 1.0, by + 1.0, bx + bw - 1.0, by + bh - 1.0]);
             let fg = node.fg.unwrap_or([0.08, 0.11, 0.16, 1.0]);
             for r in &plan.highlights {
                 emit(out, Prim::quad(r[0], r[1], r[2], r[3], 2.0, [0.58, 0.76, 1.0, 0.65]), text_clip);
             }
-            for run in plan.buffer.layout_runs() {
-                for glyph in run.glyphs.iter() {
-                    let pg = glyph.physical((0.0, 0.0), 1.0);
-                    let Some(img) = sc.get_image(fs, pg.cache_key) else { continue };
-                    if img.content != SwashContent::Mask || img.data.is_empty() { continue; }
-                    let p = img.placement;
-                    let Some((ax, ay, aw, ah)) = atlas.alloc(pg.cache_key, p.width, p.height, &img.data) else { continue };
-                    let gx = (plan.x_origin + pg.x as f32 + p.left as f32).round();
-                    let gy = (plan.y_origin + run.line_y + pg.y as f32 - p.top as f32).round();
-                    emit(out, Prim {
-                        rect: [gx, gy, aw as f32, ah as f32],
-                        color: fg,
-                        params: [0.0, KIND_GLYPH, 0.0, 0.0],
-                        seg: [ax as f32, ay as f32, 0.0, 0.0],
-                        uv: atlas.uv(ax, ay, aw, ah),
-                    }, text_clip);
-                }
-            }
+            let glyphs = plan.buffer.glyphs(atlas, sc, fs);
+            emit_glyphs(out, &glyphs, plan.x_origin, plan.y_origin, fg, text_clip);
             if let Some((px0, py0, px1)) = plan.underline {
                 emit(out, Prim::line(px0, py0, px1, py0, 1.5 * scale, [0.13, 0.43, 0.92, 1.0]), text_clip);
             }
@@ -438,41 +580,23 @@ fn push_node(
             let [x, y, rw, rh] = node.bounds;
             let size = node.font_size * scale;
             let line_h = size * 1.35;
-            let metrics = Metrics::new(size, line_h);
-            let mut buffer = Buffer::new_empty(metrics);
-            {
-                let mut b = buffer.borrow_with(fs);
-                b.set_size(Some((rw - 10.0 * scale).max(1.0)), Some(rh.max(1.0)));
-                b.set_text(text, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
-                b.shape_until_scroll(true);
-            }
+            let buffer = cache.shape(
+                fs, text, size, line_h,
+                Some((rw - 10.0 * scale).max(1.0)), Some(rh.max(1.0)), false,
+            );
             let fg = node.fg.unwrap_or([0.08, 0.11, 0.16, 1.0]);
             let lines = buffer.layout_runs().count() as f32;
             let centered = matches!(node.role.as_str(), "button" | "checkbox");
             let y_off = if centered { (rh - lines * line_h).max(0.0) * 0.5 } else { 1.0 * scale };
             let base_x = if node.role == "checkbox" { x + 26.0 * scale } else { x + 10.0 * scale };
             let y_origin = y + y_off;
-            for run in buffer.layout_runs() {
-                for glyph in run.glyphs.iter() {
-                    let pg = glyph.physical((0.0, 0.0), 1.0);
-                    let Some(img) = sc.get_image(fs, pg.cache_key) else { continue };
-                    if img.content != SwashContent::Mask || img.data.is_empty() { continue; }
-                    let p = img.placement;
-                    let Some((ax, ay, aw, ah)) = atlas.alloc(pg.cache_key, p.width, p.height, &img.data) else { continue };
-                    let gx = (base_x + pg.x as f32 + p.left as f32).round();
-                    let gy = (y_origin + run.line_y + pg.y as f32 - p.top as f32).round();
-                    emit(out, Prim {
-                        rect: [gx, gy, aw as f32, ah as f32],
-                        color: fg,
-                        params: [0.0, KIND_GLYPH, 0.0, 0.0],
-                        seg: [ax as f32, ay as f32, 0.0, 0.0],
-                        uv: atlas.uv(ax, ay, aw, ah),
-                    }, clip);
-                }
-            }
+            let glyphs = buffer.glyphs(atlas, sc, fs);
+            emit_glyphs(out, &glyphs, base_x, y_origin, fg, clip);
         }
     }
 
+    // Culled subtree: descendants were not laid out, nothing below is drawable.
+    if node.culled { return; }
     // Children: scroll containers clip and cull to their inner viewport.
     let child_clip = if node.role == "scroll" {
         let ib = inner_bounds(node);
@@ -488,7 +612,7 @@ fn push_node(
                 if cx + cw <= x0 || cx >= x1 || cy + ch <= y0 || cy >= y1 { continue; }
             }
         }
-        push_node(c, scale, fs, sc, atlas, focus, ime, child_clip, out);
+        push_node(c, scale, fs, sc, atlas, cache, focus, ime, child_clip, out);
     }
 
     // Scrollbar overlays scrolled content, clipped only by ancestor viewports.
@@ -502,6 +626,7 @@ fn push_node(
 }
 
 /// The single frame source: same prims feed the GPU pass and the headless CPU rasterizer.
+#[allow(clippy::too_many_arguments)]
 pub fn build_display_list(
     root: &mut Node,
     w: u32,
@@ -510,15 +635,17 @@ pub fn build_display_list(
     fs: &mut FontSystem,
     sc: &mut SwashCache,
     atlas: &mut Atlas,
+    cache: &mut ShapeCache,
     focus: Option<&str>,
     ime: Option<&ImeState>,
 ) -> DisplayList {
     let w = w.max(1);
     let h = h.max(1);
     layout(root, 0.0, 0.0, w as f32, h as f32, scale);
+    atlas.begin_frame();
     let bg = root.bg.unwrap_or([0.96, 0.97, 0.99, 1.0]);
     let mut prims = Vec::with_capacity(128);
-    push_node(root, scale, fs, sc, atlas, focus, ime, None, &mut prims);
+    push_node(root, scale, fs, sc, atlas, cache, focus, ime, None, &mut prims);
     DisplayList { prims, bg }
 }
 

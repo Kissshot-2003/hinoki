@@ -1,0 +1,234 @@
+# Vela 评审报告
+
+- **日期**：2026-12-23
+- **对象**：`Kissshot-2003/vela` @ `05b55be`（本地克隆；本轮优化未提交）
+- **方法**：通读全部源码（3,419 行 Rust + 555 行 Python）、本机编译、运行 16 组自测、微基准，并与同类框架的公开资料对照。
+- **数据说明**：未特别标注的数字均为本机（Windows 11 / WARP 软件适配器）实测，是单机结果，不是跨框架基准。
+
+---
+
+## 0. 摘要
+
+Vela 是一个「**单语义树 → 三投影**」的 GUI 框架原型：同一棵 `Node` 树同时生成
+GPU 显示列表、AI 语义树（token 预算 / 差分 / 事务 patch / 确定性回放）和
+AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
+
+一句话判断：**架构思想在同类中少见且自洽，渲染与文本内核扎实，工程成熟度仍是原型级。**
+
+### 评分（1–5，主观）
+
+| 维度 | 分 | 依据 |
+|---|---|---|
+| 架构清晰度 | 4.5 | 单树三投影、统一输入路径、事务化提交，没有任何第二套模型 |
+| AI 可操作接口 | 5 | `inspect`/`diff_tree`/`apply_patch`/`trace`/`replay`，同类项目几乎空白 |
+| 渲染内核 | 4 | 80B Prim、单 draw call SDF uber-quad、CPU 裁剪保持单 pass，设计优雅 |
+| 文本 / IME | 3.5 | preedit/commit 分离、UTF-8 边界严谨；缺字形簇、RTL 光标、emoji |
+| 无障碍 | 3.5 | AX 投影与语义树同构且有测试保证；角色集小、无增量更新 |
+| 布局 | 2.5 | 手写简化 flex，无约束/换行/基线，`measure_height` 重复递归 |
+| 控件与样式 | 2 | `Theme` token + 动画 + 少量控件；仍无完整控件库、图片 |
+| 性能工程 | 4 | 脏帧门控、shaping/字形缓存、布局 O(n)、原地 patch、可选虚拟化 |
+| 工程化 | 2 | 16 组集成自测很扎实；但无 CI、无 Rust 单测、仓库以 base64 存文件 |
+
+---
+
+## 1. 项目剖析
+
+### 1.1 结构
+
+| 层 | 文件 | 行数 | 职责 |
+|---|---|---|---|
+| 模型 | `src/model.rs` | 735 | `Node` 树、`PatchOp`、布局、滚动、语义树、差分 |
+| 显示 | `src/display.rs` | 680 | DisplayList、字形图集、shaping 缓存、headless 光栅化 |
+| 平台 | `src/renderer.rs` | 1393 | wgpu/winit 事件循环、输入、IME、AX 分发 |
+| 无障碍 | `src/access.rs` | 309 | AccessKit 树投影与动作回灌 |
+| 绑定 | `src/lib.rs` | 302 | PyO3 `App` 全部 Python API |
+| 脚本 | `*.py` | 555 | 声明式构造、demo、自测 |
+
+依赖面克制：`wgpu 30`、`winit 0.30`、`cosmic-text 0.12`、`accesskit 0.25`、`pyo3 0.29`（abi3-py39）、`arboard`、`png`、`serde`。**零 `unsafe`**。
+
+### 1.2 架构亮点
+
+1. **唯一事实源**：`Node` 树同时投影为三种消费视图；自测第 8 组断言 AX 投影的节点集合与 bounds 和语义树逐项相等——大多数框架的无障碍树与内部模型存在偏差，这里用测试钉死了同构性。
+2. **统一输入路径**：鼠标、键盘、IME、UIA 动作、AI patch 全部收敛到 `commit_patch` / `dispatch_action` / `set_focus_inner`，并统一写 JSONL trace；第 10 组验证回放后树完全一致。
+3. **事务化 patch**：本轮改为「原地应用 + 撤销日志」（失败反向回放），成功/失败都是原子语义，且无需整树克隆。
+4. **渲染极简主义**：矩形/线段/字形统一为 80B instanced Prim，单个 WGSL uber-quad，`draw(0..6, 0..N)` 一次 draw call；滚动裁剪在 CPU 完成以保持单 pass。
+5. **脏帧门控**：空闲时零 CPU/GPU 提交（`draw_count` 可验证），对桌面工具类应用是正确取向。
+6. **AI 原生协议**：token 预算的语义视图、语义差分、事务提交、确定性回放——这不是「给 UI 加个聊天框」，而是把 UI 运行时做成 agent 可读写的状态机。
+
+### 1.3 关键实现细节（值得保留的设计）
+
+- UTF-8：选区是 char 索引，所有字节切片都过边界钳制（`byte_to_char`/`char_to_byte`）；IME preedit 的 byte 选区独立 sanitize。
+- 输入法：preedit 只进显示串、不写 value；提交才写 value；候选窗跟随光标用 `set_ime_cursor_area`。
+- `hit()` 的 `Cursor.line` 是逻辑行号、`index` 是逻辑行内字节偏移，软换行下现有映射依然正确（已对照 cosmic-text 源码确认）。
+- PNG headless 与 GPU 同源 DisplayList：截图、UIA、AI 树、GPU 输出天然一致。
+
+---
+
+## 2. 同类框架对比
+
+### 2.1 全景矩阵
+
+| 框架 | 模式 | 渲染后端 | 文本 | 无障碍 | Python 绑定 | AI/自动化接口 | 成熟度 |
+|---|---|---|---|---|---|---|---|
+| **Vela** | 保留树 + 事务 patch | wgpu 自研 SDF | cosmic-text | AccessKit → UIA | **官方（PyO3/abi3）** | **一等公民**（inspect/diff/patch/replay） | 原型 |
+| egui | 即时模式 | 自研 tessellation（wgpu/glow） | 自研 epaint | AccessKit | 仅社区 | 无原生 | 成熟 |
+| iced | 保留 + Elm(MVU) | wgpu | cosmic-text | AccessKit | 无官方 | 无 | 成熟应用中 |
+| Slint | 声明式 DSL，编译 | femtovg / Skia / 软件 | 自研（嵌入导向） | AccessKit | **官方** | 无 | 商业稳定（1.16，2026） |
+| Xilem / Masonry | view-tree 反应式 | Vello（GPU compute） | parley | AccessKit | 无 | 无 | 实验 |
+| Floem | 细粒度信号 | wgpu + Vello | cosmic-text | AccessKit | 无 | 无 | 活跃小生态 |
+| gpui (Zed) | 保留 element 树 | 自研 GPU | 自研 | 部分 | 无 | 无 | 生产（Zed） |
+| Dioxus | React 式组件 | 多目标（WebView / Blitz 实验） | 多 | 部分 | 无 | 无 | 广泛应用 |
+| Makepad | 即时式 DSL | 自研 shader | 自研 | 弱 | 无 | 无 | 小众 |
+| Dear PyGui | 即时模式 | Dear ImGui（GPU） | Dear ImGui | 弱 | 官方（C++ 核心） | 无 | 成熟 |
+| PySide6 / Qt | 保留 + 原生控件 | Qt（RHI） | Qt | **完整** | 官方 | 无 | 工业级 |
+| Flet | 保留（客户端渲染） | Flutter | Flutter | 有 | 官方 | 无 | 活跃 |
+| Kivy | 保留，自绘 | OpenGL ES | 自研 | 弱 | 官方 | 无 | 成熟 |
+| Tkinter | 保留，原生控件 | 系统 | 系统 | 系统 | 标准库 | 无 | 经典 |
+| Toga | 保留，原生控件 | 系统 | 系统 | 系统 | 官方 | 无 | 成长中 |
+
+> 表格为架构层面的定性比较；各框架版本迭代快，具体版本号以官方发布为准。
+
+### 2.2 与 Rust 原生框架的差异
+
+- **对 egui**：egui 是即时模式，每帧重建控件树并 tessellate 成三角形批次。Vela 是保留模式 + patch，天然支持「空闲零工作」和增量提交；代价是状态与子树的同步复杂度。egui 的生态与控件丰富度领先一个量级。文本上 egui 用自己的 epaint/galley，Vela 用 cosmic-text，二者都做 shaping 缓存（egui 的 `Galley` 缓存与本轮的 `ShapeCache` 是同一类优化）。
+- **对 iced**：iced 用 Elm 架构（Message → update → view），应用最清晰，但没有官方 Python 绑定和 AI 协议；文本同样用 cosmic-text。Vela 的 patch 协议可以看作「跨进程/跨语言的 update 消息」，但以 JSON 为协议而非 Rust 类型。
+- **对 Slint**：Slint 用声明式 DSL 在编译期生成高效 IR，嵌入导向、内存小、多语言绑定齐全（含 Python），是无障碍与商业支持最完整的 Rust 方案之一。Vela 走运行时数据树路线，换来 AI 可读写与热检查，牺牲了编译期优化与控件生态。
+- **对 Xilem/Masonry**：同为「树」的思路但 Xilem 是类型化 view tree + 反应式重建，渲染走 Vello（GPU compute 路径）。Xilem 的性能模型与 Vela 的 instanced SDF 不同：前者精确路径光栅化，后者靠 SDF 近似 + 单 pass。
+- **对 Floem**：细粒度信号驱动，适合编辑器类复杂 UI；Vela 的信号机制是 patch/事件，粒度更粗，但对 AI 更友好（全部是序列化数据）。
+- **对 gpui**：Zed 的生产级引擎，证明「自研 GPU 保留模式」可行；但它是 Rust-only、无 AI 协议，架构封闭度高。
+- **对 Dioxus**：React 式组件 + WebView 路线，生态大；Vela 是自绘 GPU，不共享 HTML/CSS 生态，换来像素级一致与单树语义。
+- **对 Makepad**：同样自研 shader 驱动与 live design；Makepad 的 DSL 更激进，Vela 的 Python 声明层更平易。
+
+### 2.3 与 Python GUI 生态的差异
+
+- **PySide6 / Qt**：工业级控件、无障碍、IME、打印、多窗口一应俱全，但重、启动慢、样式体系复杂。Vela 目前的定位更像「AI 可编程的轻量自绘面板」，短期无法替代 Qt。
+- **Dear PyGui**：同为 GPU 即时模式、Python 官方绑定，速度快；但无障碍与中文 IME 是弱项，没有语义树。Vela 的 16 组自测覆盖真实 Win32 IME 与 UIA provider，这在 Python GUI 里并不常见。
+- **Tkinter / Toga / Kivy / Flet**：分别在原生控件、跨平台原生、自绘移动端、Web 渲染方向上成熟；Vela 的差异化只有两点：**AccessKit 真无障碍** 与 **AI 协议**。
+- 共同短板：Vela 没有控件库、样式系统、图片、动画、多窗口、菜单、对话框、打印、富文本。作为「框架」它现在更接近「可编程渲染 + 语义运行时」。
+
+### 2.4 AI/自动化接口维度（Vela 的主场）
+
+现行 agent 操作 UI 的主流路径：
+
+1. **无障碍/语义树**：Windows UIA、macOS AX、Linux AT-SPI、Android/iOS 的语义节点、Flutter semantics、Web 的 ARIA/DOM。成熟但面向人的辅助技术设计，token 成本高、语义不稳定。
+2. **浏览器自动化**：Playwright/CDP、WebDriver。生态最成熟，只覆盖 Web 与 Web 壳。
+3. **视觉/坐标**：截图 + 视觉模型 + 鼠标坐标。通用但慢且脆。
+
+Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 预算树）、写入（语义 patch）、审计（事件/trace）、复现（确定性回放）直接做进运行时**。同类框架里没有可直接对标的项目；最接近的思想源头是 Rune 的「一切皆数据」和 Flutter 的语义树，但都未把「AI 可读写」作为一等目标。生成式 UI 生态（React/CopilotKit 等）解决的是「AI 产出界面」，不是「AI 检查与操作界面」，两者互补。
+
+---
+
+## 3. 性能
+
+### 3.1 本机实测（Windows 11，220 节点树，WARP）
+
+| 指标 | 数值 | 说明 |
+|---|---|---|
+| 冷渲染 960×640 PNG | 135–143 ms | 首次：字体扫描 + 全量 shaping + CPU 光栅 |
+| 热渲染同树 PNG | **24–26 ms**（初轮优化后 35–36 ms） | shaping 与字形 Prim 全命中；剩余主要是 CPU 光栅化 |
+| 300 次 patch（改标签） | **3.0 ms**（优化前 11.5 ms） | 原地应用 + 撤销日志，无整树克隆 |
+| 200 次按键输入（1800 字符 textarea） | 2.1 ms | 每次约 10 µs |
+| 100 次布局（300 节点、30 层嵌套） | 54 ms | 每帧约 0.54 ms；测量缓存后 O(n) |
+
+### 3.2 横向定性比较
+
+- **空闲成本**：Vela 与保留模式框架（iced、Slint、gpui）相当，空闲零提交；egui/Dear PyGui 这类即时模式框架默认持续重绘，需要手动节流。
+- **交互帧成本**：Vela 每帧全量布局 O(n·depth)（`measure_height` 在布局中重复递归）是主要 CPU 成本；egui 每帧全量重建 widget 树；iced/Slint 增量。大树深树下 Vela 的布局会成为瓶颈，且没有节点级虚拟化。
+- **GPU**：单 draw call 对大量矩形/线段友好；SDF uber-quad 的代价是 overdraw 与复杂形状近似。Vello（Xilem/Floem）走 GPU compute 路径，适合矢量图形；gpui/egui 是多批次三角网格。
+- **文本**：cosmic-text 在 Rust GUI 中已是一线选择（iced、Floem 均用）；本轮加入的跨帧 shaping 缓存消除了重复整形。
+- **诚实声明**：没有共享基准（同一场景、同一机器、各框架官方示例）就不存在跨框架可比性。以上只是架构层面的推断，不是测量结论。
+
+---
+
+## 4. 优势
+
+1. **三投影同构**：语义树 = 无障碍树 = 渲染源，且有测试保证；这是本项目最核心、最值得保留的架构纪律。
+2. **AI 协议完整**：读（inspect）、写（patch）、审计（events/trace）、复现（replay）闭环，在同类中罕见。
+3. **确定性与可测试性**：headless PNG 与窗口同源；IME/AX/鼠标键盘全部有可脚本化入口；16 组自测覆盖到真实 Win32 IME 和真实 UIA provider。
+4. **渲染内核小而完整**：单 pass、单 draw call、80B 实例、图集 shelf 分配、脏区域上传，代码量可控。
+5. **Python 集成质量高**：abi3-py39 兼容广，API 面完整，声明式 DSL 简洁。
+6. **零 unsafe、依赖克制的 10.6 MB 产物**。
+
+## 5. 短板与风险
+
+### 正确性 / 架构
+
+- **布局**：无 min/max 约束、无换行、无基线对齐、无内在尺寸；多行输入高度按 `\n` 计数而非排版结果。（原 `measure_height` 重复递归已在后续优化中改为 O(n) 后序测量缓存。）
+- **文本编辑**：按 char 而非字形簇（emoji ZWJ、组合音标会被拆开）；无 RTL 光标逻辑；无 undo/redo 历史；无富文本。
+- **单窗口**：每个 `App` 自带事件循环线程，`EventLoop` 每线程一个，多窗口/多实例无定义行为。
+- **平台**：仅在 Windows 实测；macOS/Linux 未经 CI 验证（代码本身相对可移植）。
+- **AX 全量重建**：每次更新重建整棵 AccessKit 树，无增量。
+- **锁与毒化**：约 100 处 `unwrap()`（多为锁），任一线程 panic 会毒化；锁顺序已修正主要路径，但多点持锁仍是长期风险。
+
+### 功能缺口
+
+（2026-12 优化后已补齐：弹簧动画、`Theme` 样式 token、`scroll(cull=True)` 节点级虚拟化、AX 增量推送、MCP 服务器。）
+
+仍缺：图片/图标、菜单/对话框/右键菜单、拖放、完整控件库（仅 text/button/input/checkbox/slider/scroll/divider）、emoji 彩色字形、字形簇级编辑、RTL 光标、文本 undo/redo、多窗口、Web 目标。
+
+### 工程
+
+- 仓库以 base64 存储除 README 外的所有文件（本次已在本地解码）——这是上传/提交管线的问题，会破坏 `git diff`、代码审查与协作。
+- 无 CI、无 Rust 单元测试、无 fuzz；`renderer.rs` 1393 行单文件，可拆分为输入/IME/GPU/窗口四个模块。
+- 错误类型为 `String` → `ValueError`，缺少结构化错误码。
+- 无版本发布、无 changelog、无 API 文档（README 是唯一文档）。
+
+## 6. 建议路线图
+
+**P0（工程地基，先做）**
+1. 修复仓库存储（明文源码入库），加 `.editorconfig`。
+2. GitHub Actions：Windows 构建 + `selftest.py` + `cargo fmt/clippy`。
+3. 拆 `renderer.rs`，补 Rust 单元测试（model 的 char/byte 映射、裁剪、差分是纯函数，好测）。
+
+**P1（性能与规模）** ✅ 已完成
+4. ~~布局测量缓存~~ ✅（O(n) 后序测量）；~~滚动容器节点级虚拟化~~ ✅（`cull=True`，语义/AX/绘制/命中统一剪枝）。
+5. ~~字形 → Prim 缓存~~ ✅（按图集代际失效）。
+6. ~~AX 增量更新~~ ✅（只发变化节点，`ax_update_stats` 可观测）。
+
+**P2（能力）**
+7. ~~动画系统~~ ✅（弹簧 + 帧调度 + 无窗口确定性步进）。
+8. ~~样式系统~~ ✅ 基础版（`Theme` token 解析为节点数据）；控件库仍需扩展；图片/图标未做。
+9. 文本：字形簇编辑、undo/redo、emoji。
+10. 跨平台验证（macOS/Linux CI）。
+
+**P3（差异化）**
+11. ~~MCP server 封装~~ ✅（`mcp_server.py`，11 个工具）；agent SDK 未做。
+12. 基准套件（自建、可回归），并发布与 egui/iced/Slint 同场景的可比数据。
+
+---
+
+## 7. 结语
+
+Vela 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent 可读写、可审计、可复现的状态机**这条主线：三投影同构、统一输入路径、事务 patch、确定性回放，每一项在成熟框架里都有人做过，但组合起来并把 AI 接口做成一等公民的项目几乎不存在。
+
+相反，它离「框架」还差控件库、样式、动画、虚拟化、跨平台与工程化这些「无聊但必要」的部分。性能已不再是短板（本轮优化后 patch 成本从 O(树) 降到 O(操作)），规模与生态才是。
+
+一句话：**思想在正确的方向上，接下来需要的是把原型的锐度变成产品的厚度。**
+
+---
+
+## 8. 实用性评价（2026-12-23 追加，优化后）
+
+**问题**：现在的 Vela 能不能做出一个「真实的应用」？
+**方法**：用 Vela 写了一个任务清单应用（`demo_app.py`：深色主题、输入 + 提交、勾选、全选、长列表虚拟化滚动、动画、状态栏），用 `practicality_test.py` 以 headless 方式驱动完整交互链路，并做了窗口模式冒烟。
+
+| 检查项 | 结果 |
+|---|---|
+| 真实编辑路径：聚焦 / 键入中文 / Enter 提交 | ✅ 值写入、输入框清空 |
+| 鼠标点击路径（click 事件 → 应用逻辑 → patch） | ✅ 空输入不产生任务 |
+| 勾选 → change 事件 → 状态栏同步 | ✅ 「已完成 N」实时更新 |
+| 64 项长列表 + `cull=True` | ✅ 59 行被虚拟化；滚到底后窗口切换正确 |
+| Ctrl+Z / Ctrl+Y | ✅ 值恢复且可重放 |
+| 弹簧动画推进与收敛 | ✅ 有限 tick 内收敛 |
+| 960×640 截图 | ✅ `demo_app.png` |
+| AX 投影（TextInput / CheckBox 角色、剪枝一致） | ✅ 79 节点 |
+| 窗口模式运行 | ✅ 4 秒冒烟稳定，无崩溃无 stderr |
+| MCP 工具往返（agent 视角） | ✅（selftest 第 21 组） |
+
+**过程中发现并修复的真实问题**：`App.start()` 存在竞态——`is_running()` 在事件循环线程置位前返回 False，导致「start 后立刻轮询」的应用秒退（旧 demo 用 `sleep` 掩盖了它）。现在 `start()` 在派生线程前同步置位。
+
+**结论：通过。** 判定标准是「能构建一个具备真实交互（输入 / IME / 点击 / 滚动 / 无障碍 / 自动化）且不崩溃的应用」——已满足。
+
+- **适合**：AI 可编程的轻量桌面工具、开发者面板、agent 可操作的原生 UI、原型与演示。
+- **暂不适合**：复杂业务桌面应用——控件库、图片、菜单、多窗口、富文本、跨平台验证仍然缺失。
+- **关键风险**：控件生态与跨平台，而不是性能。

@@ -33,7 +33,7 @@ ui = (
     .child(button("btn_hello", "点击我", width=180, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8))
     .child(
         row("bottom_row", gap=16)
-        .child(scroll("task_list", height=150, width=300, padding=8, gap=6, bg=hex_color("#FFFFFF"), radius=8)
+        .child(scroll("task_list", height=150, width=300, padding=8, gap=6, bg=hex_color("#FFFFFF"), radius=8, cull=True)
                .child(*task_items))
         .child(textarea("notes", "多行文本：支持选区、Shift 扩展、Ctrl+A/C/X/V\n点击拖选或直接用键盘编辑", height=150, width=320, fg=hex_color("#141E33")))
     )
@@ -44,6 +44,9 @@ app.start_trace("trace.jsonl")
 app.set_tree(ui.to_json())
 app.start()
 time.sleep(0.6)
+
+print("=== 弹簧动画：按钮宽度 180 -> 260 ===")
+app.animate("btn_hello", "width", 260)
 
 print("=== AI 读取：token 预算视图 (inspect) ===")
 print(app.inspect(320, 5))

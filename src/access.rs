@@ -85,11 +85,14 @@ fn visit(
 
     let next_in_scroll = in_scroll || node.role == "scroll";
     let mut children = Vec::with_capacity(node.children.len() + 1);
-    for c in &node.children {
-        if c.role == "divider" {
-            continue;
+    // Culled subtrees have stale descendant bounds; keep the node, prune below it.
+    if !node.culled {
+        for c in &node.children {
+            if c.role == "divider" {
+                continue;
+            }
+            children.push(NodeId(visit(c, false, next_in_scroll, ids, rev, out, focus, scale)));
         }
-        children.push(NodeId(visit(c, false, next_in_scroll, ids, rev, out, focus, scale)));
     }
 
     match node.role.as_str() {
@@ -200,6 +203,30 @@ pub fn build_tree_update(state: &AppState) -> TreeUpdate {
         tree_id: TreeId::ROOT,
         focus: NodeId(focus_raw),
     }
+}
+
+/// Incremental AX push: only nodes whose projection changed since the last push.
+/// AccessKit clients keep the rest of the tree, so typing in a large UI sends one
+/// or two nodes instead of rebuilding everything.
+pub fn build_incremental_tree_update(state: &AppState) -> TreeUpdate {
+    use std::sync::atomic::Ordering;
+    let full = build_tree_update(state);
+    let TreeUpdate { nodes: all_nodes, tree, tree_id, focus } = full;
+    let mut last = state.ax_last.lock().unwrap();
+    let mut nodes = Vec::new();
+    let mut seen = std::collections::HashSet::with_capacity(all_nodes.len());
+    for (id, n) in all_nodes {
+        seen.insert(id.0);
+        let repr = serde_json::to_value(&n).unwrap_or(serde_json::Value::Null);
+        if last.get(&id.0) != Some(&repr) {
+            last.insert(id.0, repr);
+            nodes.push((id, n));
+        }
+    }
+    last.retain(|k, _| seen.contains(k));
+    state.ax_sent_total.fetch_add(nodes.len(), Ordering::SeqCst);
+    state.ax_sent_last.store(nodes.len(), Ordering::SeqCst);
+    TreeUpdate { nodes, tree, tree_id, focus }
 }
 
 /// JSON view of the AccessKit projection (excluding internal TextRun leaf nodes so it

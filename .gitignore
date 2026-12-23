@@ -5,3 +5,5 @@ vela.pyd
 __pycache__/
 *.pyc
 trace*.jsonl
+demo_app.png
+bench.png

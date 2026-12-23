@@ -10,9 +10,13 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **统一输入路径**：AI patch、鼠标、键盘、IME、AccessKit 动作全部汇入 `commit_patch` / `dispatch_action` / `set_focus_inner`。
 - **中文输入（IME）**：Windows IMM/TSF 组合串（preedit）与提交串（commit）分离渲染，preedit 下划线、候选窗跟随光标（`set_ime_cursor_area`），IME 激活时屏蔽重复键盘文本。
 - **无障碍（AccessKit → Windows UIA）**：`TextInput/Label/CheckBox/Slider/Button/Group/ScrollView` 角色映射，`TextRun` 子节点与 `character_lengths`，支持 `SetValue/ReplaceSelectedText/SetTextSelection/Click/Focus/Scroll*` 等动作回灌输入路径。
-- **文本编辑与选区**：多行 `textarea` / 单行 `input`（Enter 提交）、Shift 扩选、Ctrl 词跳转、Ctrl+A/C/X/V（arboard 剪贴板 + 内存 fallback）、软换行感知的光标移动（line_starts）。
-- **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**。
-- **低占用**：`AppState.dirty` 脏帧门控，空闲零 CPU/GPU 提交（`draw_count` 可验证）；AX 树仅在 `ax_active` 且有唤醒时推送。
+- **文本编辑与选区**：多行 `textarea` / 单行 `input`（Enter 提交）、Shift 扩选、Ctrl 词跳转、Ctrl+A/C/X/V（arboard 剪贴板 + 内存 fallback）、Ctrl+Z/Y 撤销重做、字形簇（grapheme）感知的光标移动与删除（emoji/组合字符整体处理）、软换行感知的光标移动（line_starts）。
+- **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**；`cull=True` 时启用**节点级虚拟化**（视口外子树跳过布局，语义/AX/绘制/命中统一剪枝并标记 `culled`）。
+- **弹簧动画**：`animate(id, prop, to, stiffness, damping)`，可动画 `width/height/padding/gap/radius/font_size/scroll_y`；窗口循环按帧钟推进并在动画期间持续请求帧，`tick_animations(dt)` 可无窗口确定性步进。
+- **样式与主题**：`Theme` 设计 token（内置 `LIGHT_THEME`/`DARK_THEME`），在构造时解析为具体节点字段——样式保持为数据，AI/AX 看到的就是实际渲染的值；新增 `divider/spacer/badge` 等控件。
+- **MCP 服务器**：`mcp_server.py` 以 stdio JSON-RPC 暴露 `set_tree/patch/inspect/dump_tree/events/ax_tree/screenshot/focus/edit_key/scroll/animate`，agent 可直接构建、检查、操作并截图 UI。
+- **低占用**：`AppState.dirty` 脏帧门控，空闲零 CPU/GPU 提交（`draw_count` 可验证）；AX 树仅在 `ax_active` 且有唤醒时推送，且**增量推送**（只发送变化的节点，`ax_update_stats` 可验证）。
+- **性能细节**：跨帧文本 shaping 缓存（同树重复渲染约 6× 提速；拖选/IME 不再每次重新排版）、字形→Prim 缓存（按图集代际失效，重复帧零字形查找）、布局测量后序一遍缓存（O(n·depth)→O(n)）、R8 图集脏区域增量上传（打字不再整张 1MB 上传）、atlas 耗尽延迟到帧边界重置（不破坏同帧已生成图元）、patch 原地应用 + 撤销日志（失败原子回滚，不再整树克隆）、事件队列 1024 上限、整树提交互斥锁防并发丢更新、headless PNG 复用 FontSystem。
 
 ## 目录结构
 
@@ -23,9 +27,13 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 | `src/renderer.rs` | wgpu + winit 事件循环、IME、键盘/鼠标编辑、滚动、AccessKit Adapter 与动作分发 |
 | `src/access.rs` | AccessKit `TreeUpdate` 构建与无障碍树 JSON 投影 |
 | `src/lib.rs` | PyO3 `App` 绑定（全部 Python API） |
-| `vela_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch` 等） |
-| `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表） |
-| `selftest.py` | 15 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测） |
+| `vela_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme` 等） |
+| `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
+| `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |
+| `selftest.py` | 21 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返） |
+| `practicality_test.py` | 实用性评价：headless 驱动 `demo_app` 全交互链路并截图 |
+| `mcp_server.py` | MCP stdio 服务器：把 App 的 AI 接口暴露为 agent 可调用的工具 |
+| `REVIEW.md` | 项目评审、同类框架对比与实用性评价 |
 | `run.bat` | 一键编译 + 拷贝 `vela.pyd` + 运行 demo；`run.bat selftest` 跑自测 |
 
 ## 构建与运行（Windows）
@@ -34,7 +42,17 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 
 ```bat
 run.bat            :: 编译并启动 demo
-run.bat selftest   :: 编译并运行 15 组自测
+run.bat selftest   :: 编译并运行 21 组自测
+```
+
+接入 MCP（agent 可通过工具直接读写 UI）：
+
+```json
+{
+  "mcpServers": {
+    "vela": { "command": "python", "args": ["mcp_server.py", "--window"], "cwd": "<repo>" }
+  }
+}
 ```
 
 默认启用 `abi3-py39` + PyO3 extension-module，编译产物 `target/release/vela.dll` 复制为 `vela.pyd` 即可被 `import vela` 加载。
@@ -55,7 +73,7 @@ run.bat selftest   :: 编译并运行 15 组自测
 
 ## 后续候选方向
 
-- 长列表节点级虚拟化（当前仅绘制层剔除，节点仍在树中）
 - 彩色 emoji / 位图字形渲染
-- 弹簧动画 / 过渡动画系统
+- 字形簇（grapheme）级编辑与 RTL 光标、文本 undo/redo
+- 控件库扩展（进度条、下拉、标签页）与更完整的样式系统
 - 接入真实微软拼音人工实测（自动化注入受 IMM 上下文限制，已用合成 preedit/commit 覆盖逻辑）

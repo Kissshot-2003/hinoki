@@ -12,6 +12,7 @@ use std::{
 use accesskit::{Action, ActionData};
 use accesskit_winit::{Event as AxEvent, WindowEvent as AxWindowEvent};
 use cosmic_text::{FontSystem, SwashCache};
+use unicode_segmentation::UnicodeSegmentation;
 use serde_json::{json, Value};
 use winit::{
     application::ApplicationHandler,
@@ -24,12 +25,12 @@ use winit::{
 
 use crate::display::{
     build_display_list, hit_input_char_index, rasterize_display_list,
-    Atlas, Prim, ATLAS_SIZE,
+    Atlas, Prim, ShapeCache, ATLAS_SIZE,
 };
 use crate::model::{
     apply_ops, byte_to_char, char_len, char_to_byte, char_to_line_col, default_tree,
-    effective_sel, find, hit_test, layout, line_col_to_char, line_starts,
-    max_input_chars, scrollbar_geometry, scroll_ancestor_of, semantic_tree,
+    effective_sel, find, find_mut, get_prop, hit_test, layout, line_col_to_char, line_starts,
+    max_input_chars, scrollbar_geometry, scroll_ancestor_of, semantic_tree, set_prop,
     ImeState, Node, PatchOp, PatchRequest,
 };
 
@@ -65,9 +66,14 @@ impl From<AxEvent> for AppEvent {
     }
 }
 
+/// Cap on queued UI events so an unconsumed stream cannot grow without bound.
+const EVENT_CAP: usize = 1024;
+
 pub struct AppState {
     pub tree: RwLock<Node>,
     pub events: Mutex<Vec<Value>>,
+    /// Serializes whole-tree commits (clone -> apply -> swap) across threads.
+    pub patch_lock: Mutex<()>,
     pub proxy: Mutex<Option<EventLoopProxy<AppEvent>>>,
     pub running: AtomicBool,
     pub viewport: RwLock<(u32, u32)>,
@@ -84,6 +90,85 @@ pub struct AppState {
     pub ax_rev: Mutex<HashMap<u64, String>>,
     pub ax_scale: Mutex<f64>,
     pub ax_active: AtomicBool,
+    /// Last AX projection pushed to the adapter, per raw node id (incremental diffing).
+    pub ax_last: Mutex<HashMap<u64, Value>>,
+    /// Observability for incremental AX pushes: (nodes sent total, nodes in last push).
+    pub ax_sent_total: AtomicUsize,
+    pub ax_sent_last: AtomicUsize,
+    /// Active spring animations keyed by (node id, property name).
+    pub anims: Mutex<HashMap<(String, String), Spring>>,
+    /// Text-edit history for Ctrl+Z / Ctrl+Y.
+    pub undo: Mutex<Vec<EditSnapshot>>,
+    pub redo: Mutex<Vec<EditSnapshot>>,
+}
+
+/// Pre-edit state of one input, for undo/redo.
+#[derive(Clone)]
+pub struct EditSnapshot {
+    pub id: String,
+    pub value: String,
+    pub selection: Option<[usize; 2]>,
+}
+
+/// Damped spring state for one animated property.
+#[derive(Clone, Copy)]
+pub struct Spring {
+    pub value: f32,
+    pub velocity: f32,
+    pub target: f32,
+    pub stiffness: f32,
+    pub damping: f32,
+}
+
+/// Start or retarget a spring animation from the property's current value.
+pub fn animate_prop(
+    state: &AppState, id: &str, prop: &str, to: f32, stiffness: f32, damping: f32,
+) -> Result<(), String> {
+    let current = {
+        let tree = state.tree.read().unwrap();
+        let n = find(&tree, id).ok_or_else(|| format!("missing node: {id}"))?;
+        get_prop(n, prop).ok_or_else(|| format!("not an animatable property: {prop}"))?
+    };
+    let mut anims = state.anims.lock().unwrap();
+    let s = anims
+        .entry((id.to_owned(), prop.to_owned()))
+        .or_insert(Spring { value: current, velocity: 0.0, target: to, stiffness, damping });
+    s.target = to;
+    s.stiffness = stiffness;
+    s.damping = damping;
+    Ok(())
+}
+
+/// Advance active springs by `dt` seconds (substepped semi-implicit Euler) and
+/// write the values into the tree. Returns the number of springs still active.
+pub fn tick_animations(state: &AppState, dt: f32) -> usize {
+    let dt = dt.clamp(0.0, 0.1);
+    let mut anims = state.anims.lock().unwrap();
+    if anims.is_empty() { return 0; }
+    let mut updates: Vec<(String, String, f32)> = Vec::with_capacity(anims.len());
+    anims.retain(|(id, prop), s| {
+        let steps = ((dt / 0.008).ceil() as usize).clamp(1, 8);
+        let h = dt / steps as f32;
+        for _ in 0..steps {
+            let accel = -s.stiffness * (s.value - s.target) - s.damping * s.velocity;
+            s.velocity += accel * h;
+            s.value += s.velocity * h;
+        }
+        let settled = (s.value - s.target).abs() < 0.01 && s.velocity.abs() < 0.01;
+        if settled { s.value = s.target; }
+        updates.push((id.clone(), prop.clone(), s.value));
+        !settled
+    });
+    let active = anims.len();
+    drop(anims);
+    {
+        let mut tree = state.tree.write().unwrap();
+        for (id, prop, v) in updates {
+            if let Some(n) = find_mut(&mut tree, &id) { set_prop(n, &prop, v); }
+        }
+    }
+    state.notify();
+    active
 }
 
 impl AppState {
@@ -91,6 +176,7 @@ impl AppState {
         Self {
             tree: RwLock::new(default_tree()),
             events: Mutex::new(Vec::new()),
+            patch_lock: Mutex::new(()),
             proxy: Mutex::new(None),
             running: AtomicBool::new(false),
             viewport: RwLock::new((960, 640)),
@@ -106,6 +192,12 @@ impl AppState {
             ax_rev: Mutex::new(HashMap::new()),
             ax_scale: Mutex::new(1.0),
             ax_active: AtomicBool::new(false),
+            ax_last: Mutex::new(HashMap::new()),
+            ax_sent_total: AtomicUsize::new(0),
+            ax_sent_last: AtomicUsize::new(0),
+            anims: Mutex::new(HashMap::new()),
+            undo: Mutex::new(Vec::new()),
+            redo: Mutex::new(Vec::new()),
         }
     }
 
@@ -126,12 +218,14 @@ impl AppState {
     }
 
     pub fn dump_tree(&self, compact: bool) -> Value {
+        // Clone focus/ime before touching the tree: the draw path holds
+        // focus/ime first and then the tree, so the reverse order can deadlock.
+        let focus = self.focus.lock().unwrap().clone();
+        let ime = self.ime.lock().unwrap().clone();
         let (w, h) = *self.viewport.read().unwrap();
         let mut tree = self.tree.write().unwrap();
         crate::model::layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
         let mut out = semantic_tree(&tree, compact);
-        let focus = self.focus.lock().unwrap().clone();
-        let ime = self.ime.lock().unwrap().clone();
         if let Some(id) = focus {
             attach_ime(&mut out, &id, &ime);
         }
@@ -141,6 +235,16 @@ impl AppState {
     pub fn take_events(&self) -> Vec<Value> {
         std::mem::take(&mut *self.events.lock().unwrap())
     }
+
+    /// Queue an event, dropping the oldest entries past `EVENT_CAP`.
+    pub fn push_event(&self, ev: Value) {
+        let mut q = self.events.lock().unwrap();
+        if q.len() >= EVENT_CAP {
+            let excess = q.len() - EVENT_CAP + 1;
+            q.drain(..excess);
+        }
+        q.push(ev);
+    }
 }
 
 /// Single transactional commit path for AI patches, mouse/keyboard and AccessKit actions.
@@ -149,14 +253,24 @@ pub fn commit_patch(state: &AppState, req: &PatchRequest) -> Result<Vec<Value>, 
 }
 
 fn commit_patch_inner(state: &AppState, req: &PatchRequest, record: bool) -> Result<Vec<Value>, String> {
+    // Serialize commits: concurrent producers (AI thread, window thread)
+    // must not interleave partial tree mutations.
+    let _commit = state.patch_lock.lock().unwrap();
     let (w, h) = *state.viewport.read().unwrap();
-    let mut candidate = state.tree.read().unwrap().clone();
-    layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
     let mut events = Vec::new();
-    apply_ops(&mut candidate, &req.ops, &mut events)?;
-    layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
-    *state.tree.write().unwrap() = candidate;
-    state.events.lock().unwrap().extend(events.iter().cloned());
+    {
+        let mut tree = state.tree.write().unwrap();
+        // Ops that need bounds (scroll/ensure_visible) lay out internally; giving
+        // the root its viewport here avoids a full redundant pre-layout pass.
+        tree.bounds = [0.0, 0.0, w as f32, h as f32];
+        // apply_ops journals its mutations and rolls back on failure, so this is
+        // atomic without cloning the whole tree first.
+        apply_ops(&mut tree, &req.ops, &mut events)?;
+        layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+    }
+    for e in &events {
+        state.push_event(e.clone());
+    }
     if record {
         state.record_trace("patch", &serde_json::to_value(req).unwrap());
     }
@@ -418,6 +532,11 @@ pub fn commit_ime_text(state: &AppState, s: &str) -> (String, bool) {
     let Some(id) = focus else { return (String::new(), false) };
     let is_input = find(&state.tree.read().unwrap(), &id).map(|n| n.role == "input").unwrap_or(false);
     if !is_input { return (String::new(), false); }
+    let snap = {
+        let tree = state.tree.read().unwrap();
+        find(&tree, &id).map(|n| (n.value.clone(), n.selection))
+    };
+    if let Some((v, sel)) = snap { push_undo(state, &id, &v, sel); }
     let req = PatchRequest {
         tx: Some("ime-commit".into()),
         ops: vec![PatchOp::ReplaceSelection { id: id.clone(), text: s.to_owned() }],
@@ -462,7 +581,7 @@ pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
     }
     if let Some(e) = ev {
         state.record_trace("event", &e);
-        state.events.lock().unwrap().push(e);
+        state.push_event(e);
     }
     state.notify();
     sync_ime(state, window);
@@ -491,19 +610,79 @@ fn delete_char_range(value: &str, from_char: usize, to_char: usize) -> String {
     format!("{}{}", &value[..b0], &value[b1..])
 }
 
+/// Char index of the previous word boundary (allocation-free).
 fn word_prev_char(s: &str, pos: usize) -> usize {
-    let chars: Vec<char> = s.chars().collect();
-    let mut i = pos.min(chars.len());
-    while i > 0 && chars[i - 1].is_whitespace() { i -= 1; }
-    while i > 0 && !chars[i - 1].is_whitespace() { i -= 1; }
+    let byte = char_to_byte(s, pos);
+    let mut i = s[..byte].chars().count();
+    let mut it = s[..byte].chars().rev().peekable();
+    while it.peek().is_some_and(|c| c.is_whitespace()) { it.next(); i -= 1; }
+    while it.peek().is_some_and(|c| !c.is_whitespace()) { it.next(); i -= 1; }
     i
 }
 
+/// Char index of the previous grapheme-cluster boundary (emoji/combining marks
+/// move and delete as one unit).
+fn prev_grapheme_char(s: &str, pos: usize) -> usize {
+    let byte = char_to_byte(s, pos);
+    let mut prev = 0;
+    for (b, _) in s.grapheme_indices(true) {
+        if b >= byte { break; }
+        prev = b;
+    }
+    byte_to_char(s, prev)
+}
+
+/// Char index of the next grapheme-cluster boundary.
+fn next_grapheme_char(s: &str, pos: usize) -> usize {
+    let byte = char_to_byte(s, pos);
+    for (b, _) in s.grapheme_indices(true) {
+        if b > byte { return byte_to_char(s, b); }
+    }
+    char_len(s)
+}
+
+/// Record the pre-edit state of an input for Ctrl+Z (and clear redo).
+fn push_undo(state: &AppState, id: &str, value: &str, selection: Option<[usize; 2]>) {
+    let mut undo = state.undo.lock().unwrap();
+    if undo.len() >= 200 { undo.remove(0); }
+    undo.push(EditSnapshot { id: id.to_owned(), value: value.to_owned(), selection });
+    state.redo.lock().unwrap().clear();
+}
+
+fn restore_snapshot(state: &AppState, e: EditSnapshot, to: &Mutex<Vec<EditSnapshot>>) {
+    if let Some((v, s)) = {
+        let tree = state.tree.read().unwrap();
+        find(&tree, &e.id).map(|n| (n.value.clone(), n.selection))
+    } {
+        to.lock().unwrap().push(EditSnapshot { id: e.id.clone(), value: v, selection: s });
+    }
+    let sel = e.selection.unwrap_or_else(|| { let l = char_len(&e.value); [l, l] });
+    let req = PatchRequest {
+        tx: Some("undo".into()),
+        ops: vec![PatchOp::SetText { id: e.id, value: e.value, selection: Some(sel) }],
+    };
+    let _ = commit_patch(state, &req);
+}
+
+fn do_undo(state: &AppState, window: Option<&Window>) {
+    let entry = state.undo.lock().unwrap().pop();
+    if let Some(e) = entry { restore_snapshot(state, e, &state.redo); }
+    sync_ime(state, window);
+}
+
+fn do_redo(state: &AppState, window: Option<&Window>) {
+    let entry = state.redo.lock().unwrap().pop();
+    if let Some(e) = entry { restore_snapshot(state, e, &state.undo); }
+    sync_ime(state, window);
+}
+
+/// Char index of the next word boundary (allocation-free).
 fn word_next_char(s: &str, pos: usize) -> usize {
-    let chars: Vec<char> = s.chars().collect();
-    let mut i = pos.min(chars.len());
-    while i < chars.len() && !chars[i].is_whitespace() { i += 1; }
-    while i < chars.len() && chars[i].is_whitespace() { i += 1; }
+    let byte = char_to_byte(s, pos);
+    let mut i = s[..byte].chars().count();
+    let mut it = s[byte..].chars().peekable();
+    while it.peek().is_some_and(|c| !c.is_whitespace()) { it.next(); i += 1; }
+    while it.peek().is_some_and(|c| c.is_whitespace()) { it.next(); i += 1; }
     i
 }
 
@@ -536,6 +715,14 @@ pub fn handle_edit_key(
             sync_ime(state, window);
             return true;
         }
+        "z" if ctrl => {
+            if shift { do_redo(state, window) } else { do_undo(state, window) }
+            return true;
+        }
+        "y" if ctrl => {
+            do_redo(state, window);
+            return true;
+        }
         "a" if ctrl => {
             let req = PatchRequest {
                 tx: Some("select-all".into()),
@@ -556,6 +743,7 @@ pub fn handle_edit_key(
             if lo != hi {
                 let s: String = value.chars().skip(lo).take(hi - lo).collect();
                 clipboard_write(&s);
+                push_undo(state, &id, &value, Some(sel));
                 let next = delete_char_range(&value, lo, hi);
                 let req = PatchRequest {
                     tx: Some("cut".into()),
@@ -570,6 +758,7 @@ pub fn handle_edit_key(
             let clip = clipboard_read();
             if !clip.is_empty() {
                 let (next, caret) = insert_at_selection(&value, sel, &clip, multiline);
+                push_undo(state, &id, &value, Some(sel));
                 let req = PatchRequest {
                     tx: Some("paste".into()),
                     ops: vec![PatchOp::SetText { id, value: next, selection: Some([caret, caret]) }],
@@ -584,6 +773,7 @@ pub fn handle_edit_key(
             if let Some(t) = text {
                 let (next, caret) = insert_at_selection(&value, sel, t, multiline);
                 if next != value {
+                    push_undo(state, &id, &value, Some(sel));
                     let req = PatchRequest {
                         tx: Some("type".into()),
                         ops: vec![PatchOp::SetText { id, value: next, selection: Some([caret, caret]) }],
@@ -599,12 +789,15 @@ pub fn handle_edit_key(
             let (next, caret) = if lo != hi {
                 (delete_char_range(&value, lo, hi), lo)
             } else if is_bs && focus > 0 {
-                (delete_char_range(&value, focus - 1, focus), focus - 1)
+                let p = prev_grapheme_char(&value, focus);
+                (delete_char_range(&value, p, focus), p)
             } else if !is_bs && focus < len {
-                (delete_char_range(&value, focus, focus + 1), focus)
+                let p = next_grapheme_char(&value, focus);
+                (delete_char_range(&value, focus, p), focus)
             } else {
                 return true;
             };
+            push_undo(state, &id, &value, Some(sel));
             let req = PatchRequest {
                 tx: Some("key".into()),
                 ops: vec![PatchOp::SetText { id, value: next, selection: Some([caret, caret]) }],
@@ -616,6 +809,7 @@ pub fn handle_edit_key(
         "enter" => {
             if multiline {
                 let (next, caret) = insert_at_selection(&value, sel, "\n", true);
+                push_undo(state, &id, &value, Some(sel));
                 let req = PatchRequest {
                     tx: Some("key".into()),
                     ops: vec![PatchOp::SetText { id, value: next, selection: Some([caret, caret]) }],
@@ -624,7 +818,7 @@ pub fn handle_edit_key(
             } else {
                 let ev = json!({"type": "submit", "id": id, "value": value});
                 state.record_trace("event", &ev);
-                state.events.lock().unwrap().push(ev);
+                state.push_event(ev);
                 state.notify();
             }
             sync_ime(state, window);
@@ -635,12 +829,12 @@ pub fn handle_edit_key(
                 "left" => {
                     if !shift && lo != hi { lo }
                     else if ctrl { word_prev_char(&value, focus) }
-                    else { focus.saturating_sub(1) }
+                    else { prev_grapheme_char(&value, focus) }
                 }
                 "right" => {
                     if !shift && lo != hi { hi }
                     else if ctrl { word_next_char(&value, focus) }
-                    else { (focus + 1).min(len) }
+                    else { next_grapheme_char(&value, focus) }
                 }
                 "home" => {
                     let (line, _) = char_to_line_col(&value, focus);
@@ -696,16 +890,27 @@ fn scroll_offset_for_mouse(node: &Node, py: f32) -> f32 {
     (frac * node.scroll_max).clamp(0.0, node.scroll_max)
 }
 
+thread_local! {
+    /// FontSystem construction scans every system font and shaping is expensive;
+    /// keep both across headless renders on this thread.
+    static HEADLESS: std::cell::RefCell<(Option<FontSystem>, ShapeCache)> =
+        std::cell::RefCell::new((None, ShapeCache::new()));
+}
+
 pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Result<(), String> {
     *state.viewport.write().unwrap() = (width, height);
-    let mut fs = FontSystem::new();
     let mut sc = SwashCache::new();
     let mut atlas = Atlas::new();
     let mut tree = state.tree.read().unwrap().clone();
     let focus = state.focus.lock().unwrap().clone();
     let ime = state.ime.lock().unwrap().clone();
-    let dl = build_display_list(&mut tree, width, height, 1.0, &mut fs, &mut sc, &mut atlas,
-        focus.as_deref(), Some(&ime));
+    let dl = HEADLESS.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        let (fs_slot, cache) = &mut *guard;
+        let fs = fs_slot.get_or_insert_with(FontSystem::new);
+        build_display_list(&mut tree, width, height, 1.0, fs, &mut sc, &mut atlas, cache,
+            focus.as_deref(), Some(&ime))
+    });
     let rgba = rasterize_display_list(&dl, width, height, &atlas);
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
     let mut encoder = png::Encoder::new(file, width, height);
@@ -809,6 +1014,7 @@ struct Gpu {
     bind_group: wgpu::BindGroup,
     font_system: FontSystem,
     swash_cache: SwashCache,
+    shape_cache: ShapeCache,
     ax: accesskit_winit::Adapter,
     width: u32,
     height: u32,
@@ -934,6 +1140,7 @@ impl Gpu {
             atlas_texture, atlas: Atlas::new(), instance_buffer, instance_capacity,
             uniform_buffer, bind_group,
             font_system: FontSystem::new(), swash_cache: SwashCache::new(),
+            shape_cache: ShapeCache::new(),
             ax, width, height,
         })
     }
@@ -962,30 +1169,31 @@ impl Gpu {
             build_display_list(
                 &mut tree, self.width, self.height, scale,
                 &mut self.font_system, &mut self.swash_cache, &mut self.atlas,
+                &mut self.shape_cache,
                 focus.as_deref(), Some(&ime),
             )
         };
         state.draw_count.fetch_add(1, Ordering::SeqCst);
         state.prim_count.store(dl.prims.len(), Ordering::SeqCst);
 
-        // Upload the R8 glyph atlas only when new glyphs were rasterized.
-        if self.atlas.dirty {
+        // Upload only the atlas region touched by new glyphs (full-stride rows).
+        if let Some([x0, y0, x1, y1]) = self.atlas.take_dirty() {
+            let offset = y0 as usize * ATLAS_SIZE as usize + x0 as usize;
             self.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &self.atlas_texture,
                     mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
+                    origin: wgpu::Origin3d { x: x0, y: y0, z: 0 },
                     aspect: wgpu::TextureAspect::All,
                 },
-                &self.atlas.data,
+                &self.atlas.data[offset..],
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(ATLAS_SIZE),
                     rows_per_image: Some(ATLAS_SIZE),
                 },
-                wgpu::Extent3d { width: ATLAS_SIZE, height: ATLAS_SIZE, depth_or_array_layers: 1 },
+                wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 },
             );
-            self.atlas.dirty = false;
         }
         self.queue.write_buffer(&self.uniform_buffer, 0,
             bytemuck::cast_slice(&[self.width as f32, self.height as f32, 0.0f32, 0.0f32]));
@@ -1048,15 +1256,16 @@ struct AppHandler {
     modifiers: ModifiersState,
     drag_select: Option<(String, usize)>,
     drag_scroll: Option<String>,
+    last_tick: std::time::Instant,
 }
 
 impl AppHandler {
-    /// Push a full-tree update into AccessKit; only called when AX is active and dirty.
+    /// Push an incremental AX update; only called when AX is active and dirty.
     fn push_ax_update(state: &Arc<AppState>, gpu: &mut Gpu) {
         if !state.ax_active.load(Ordering::SeqCst) {
             return;
         }
-        let update = crate::access::build_tree_update(state);
+        let update = crate::access::build_incremental_tree_update(state);
         gpu.ax.update_if_active(|| update);
     }
 }
@@ -1105,6 +1314,8 @@ impl ApplicationHandler<AppEvent> for AppHandler {
             AppEvent::Ax(ax) => match ax.window_event {
                 AxWindowEvent::InitialTreeRequested => {
                     self.state.ax_active.store(true, Ordering::SeqCst);
+                    // (Re)activation: the client has no tree, push everything.
+                    self.state.ax_last.lock().unwrap().clear();
                     Self::push_ax_update(&self.state, gpu);
                 }
                 AxWindowEvent::ActionRequested(req) => {
@@ -1138,7 +1349,15 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                 need_sync = true;
                 gpu.window.request_redraw();
             }
-            WindowEvent::RedrawRequested => gpu.draw(&self.state),
+            WindowEvent::RedrawRequested => {
+                // Advance springs on the frame clock; keep requesting frames until settled.
+                let dt = self.last_tick.elapsed().as_secs_f32();
+                self.last_tick = std::time::Instant::now();
+                if tick_animations(&self.state, dt) > 0 {
+                    gpu.window.request_redraw();
+                }
+                gpu.draw(&self.state);
+            }
             WindowEvent::ModifiersChanged(m) => {
                 self.modifiers = m.state();
             }
@@ -1165,7 +1384,7 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                     let next = {
                         let mut tree = self.state.tree.write().unwrap();
                         layout(&mut tree, 0.0, 0.0, gpu.width as f32 / scale.max(0.01), gpu.height as f32 / scale.max(0.01), scale);
-                        find(&tree, &id).map(|n| hit_input_char_index(n, px, py, scale, &mut gpu.font_system))
+                        find(&tree, &id).map(|n| hit_input_char_index(n, px, py, scale, &mut gpu.font_system, &mut gpu.shape_cache))
                     };
                     if let Some(f) = next {
                         let cur_sel = {
@@ -1186,7 +1405,7 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                 drop(tree);
                 if hit != self.last_hover {
                     self.last_hover = hit.clone();
-                    self.state.events.lock().unwrap().push(json!({
+                    self.state.push_event(json!({
                         "type": "hover", "id": hit, "x": px.round(), "y": py.round()
                     }));
                 }
@@ -1226,7 +1445,7 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                             let (c, anchor) = {
                                 let mut tree = self.state.tree.write().unwrap();
                                 let n = find_mut_in_tree(&mut tree, &id).unwrap();
-                                let c = hit_input_char_index(n, px, py, scale, &mut gpu.font_system);
+                                let c = hit_input_char_index(n, px, py, scale, &mut gpu.font_system, &mut gpu.shape_cache);
                                 let a = if self.modifiers.shift_key() { effective_sel(n)[0] } else { c };
                                 (c, a)
                             };
@@ -1340,6 +1559,7 @@ pub fn run_loop(state: Arc<AppState>) {
     let mut handler = AppHandler {
         state, gpu: None, last_cursor: (0.0, 0.0), last_hover: None,
         modifiers: ModifiersState::empty(), drag_select: None, drag_scroll: None,
+        last_tick: std::time::Instant::now(),
     };
     if let Err(e) = event_loop.run_app(&mut handler) {
         eprintln!("[vela] event loop error: {e}");

@@ -64,6 +64,11 @@ pub struct Node {
     pub multiline: bool,
     #[serde(default)]
     pub scroll_y: f32,
+    /// Scroll containers only: skip layout of off-viewport subtrees (node-level
+    /// virtualization). Off-screen children stay in the tree with outer bounds,
+    /// their subtree is pruned from semantic/AX/display/hit-test and marked `culled`.
+    #[serde(default)]
+    pub cull: bool,
     #[serde(default)]
     pub children: Vec<Node>,
     #[serde(skip)]
@@ -72,6 +77,12 @@ pub struct Node {
     pub content_height: f32,
     #[serde(skip)]
     pub scroll_max: f32,
+    /// Cached natural height from the last measure pass (post-order, O(n)).
+    #[serde(skip)]
+    pub measured_h: f32,
+    /// Set when an ancestor scroll container with `cull` skipped this subtree's layout.
+    #[serde(skip)]
+    pub culled: bool,
 }
 
 fn default_font_size() -> f32 { 14.0 }
@@ -223,21 +234,46 @@ fn leaf_height(node: &Node, scale: f32) -> f32 {
     }
 }
 
-/// Natural height of a node, recursively accounting for nested rows/columns.
-pub fn measure_height(node: &Node, scale: f32) -> f32 {
-    if let Some(h) = node.height { return h * scale; }
-    if node.children.is_empty() { return leaf_height(node, scale); }
-    let pad = node.padding * scale * 2.0;
-    let gap = node.gap * scale * (node.children.len().saturating_sub(1)) as f32;
-    if node.role == "row" {
-        node.children.iter().map(|c| measure_height(c, scale)).fold(0.0, f32::max)
-    } else {
-        node.children.iter().map(|c| measure_height(c, scale)).sum::<f32>() + pad + gap
+/// Natural height of a subtree in one post-order pass, cached in `node.measured_h`
+/// so layout never re-measures the same subtree (was O(n·depth), now O(n)).
+fn measure(node: &mut Node, scale: f32) -> f32 {
+    // Always measure the subtree first: descendants of a fixed-height parent
+    // still need their own measured_h for layout.
+    let mut kids_sum = 0.0;
+    let mut kids_max = 0.0f32;
+    for c in &mut node.children {
+        let ch = measure(c, scale);
+        kids_sum += ch;
+        kids_max = kids_max.max(ch);
     }
+    let h = if let Some(h) = node.height {
+        h * scale
+    } else if node.children.is_empty() {
+        leaf_height(node, scale)
+    } else {
+        let pad = node.padding * scale * 2.0;
+        let gap = node.gap * scale * (node.children.len().saturating_sub(1)) as f32;
+        if node.role == "row" { kids_max } else { kids_sum + pad + gap }
+    };
+    node.measured_h = h;
+    h
 }
 
 pub fn layout(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32) {
+    measure(node, scale);
+    layout_inner(node, x, y, w, h, scale, false);
+}
+
+/// Layout every subtree, ignoring scroll `cull` flags (used by ensure_visible,
+/// which needs real bounds of a possibly off-screen target).
+pub fn layout_all(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32) {
+    measure(node, scale);
+    layout_inner(node, x, y, w, h, scale, true);
+}
+
+fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, force_all: bool) {
     node.bounds = [x, y, w, h];
+    node.culled = false;
     let pad = node.padding * scale;
     let gap = node.gap * scale;
     let cx = x + pad;
@@ -248,7 +284,7 @@ pub fn layout(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32) {
 
     let count = node.children.len();
     if node.role == "scroll" {
-        let kids: f32 = node.children.iter().map(|c| measure_height(c, scale)).sum();
+        let kids: f32 = node.children.iter().map(|c| c.measured_h).sum();
         let gaps = gap * count.saturating_sub(1) as f32;
         node.content_height = kids + gaps;
         node.scroll_max = (node.content_height - (h - pad * 2.0).max(0.0)).max(0.0);
@@ -269,24 +305,63 @@ pub fn layout(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32) {
                 None if flex_count > 0 => ((cw - fixed - gap * (count - 1) as f32) / flex_count as f32).max(0.0),
                 None => cw,
             };
-            let ch_i = measure_height(c, scale);
-            layout(c, cur_x, cy, cw_i, ch_i, scale);
+            let ch_i = c.measured_h;
+            layout_inner(c, cur_x, cy, cw_i, ch_i, scale, force_all);
             cur_x += cw_i + gap;
         }
     } else {
         let mut cur_y = if node.role == "scroll" { cy - node.scroll_y } else { cy };
+        let cull_here = node.role == "scroll" && node.cull && !force_all;
+        let iy1 = cy + (h - pad * 2.0).max(0.0);
         for c in &mut node.children {
             let cw_i = c.width.map(|v| v * scale).unwrap_or(cw);
-            let ch_i = measure_height(c, scale);
-            layout(c, cx, cur_y, cw_i, ch_i, scale);
+            let ch_i = c.measured_h;
+            if cull_here && (cur_y + ch_i <= cy || cur_y >= iy1) {
+                // Off-viewport: keep the node + outer bounds, skip its subtree.
+                c.bounds = [cx, cur_y, cw_i, ch_i];
+                c.culled = true;
+            } else {
+                layout_inner(c, cx, cur_y, cw_i, ch_i, scale, force_all);
+            }
             cur_y += ch_i + gap;
         }
     }
 }
 
+/// Read an animatable numeric property (width/height fall back to laid-out bounds).
+pub fn get_prop(node: &Node, prop: &str) -> Option<f32> {
+    match prop {
+        "width" => Some(node.width.unwrap_or(node.bounds[2])),
+        "height" => Some(node.height.unwrap_or(node.bounds[3])),
+        "padding" => Some(node.padding),
+        "gap" => Some(node.gap),
+        "radius" => Some(node.radius),
+        "font_size" => Some(node.font_size),
+        "scroll_y" => Some(node.scroll_y),
+        _ => None,
+    }
+}
+
+/// Write an animatable numeric property. Returns false for unknown names.
+pub fn set_prop(node: &mut Node, prop: &str, v: f32) -> bool {
+    match prop {
+        "width" => node.width = Some(v),
+        "height" => node.height = Some(v),
+        "padding" => node.padding = v,
+        "gap" => node.gap = v,
+        "radius" => node.radius = v,
+        "font_size" => node.font_size = v,
+        "scroll_y" => node.scroll_y = v,
+        _ => return false,
+    }
+    true
+}
+
 pub fn hit_test(node: &Node, x: f32, y: f32) -> Option<String> {
     let [nx, ny, nw, nh] = node.bounds;
     if x < nx || y < ny || x > nx + nw || y > ny + nh { return None; }
+    // A culled subtree has stale descendant bounds: never descend into it.
+    if node.culled { return Some(node.id.clone()); }
     // Scroll containers clip child hit-testing to their inner viewport.
     let child_test_ok = node.role != "scroll" || {
         let p = node.padding;
@@ -341,6 +416,12 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
         out["scroll_max"] = json!(round1(node.scroll_max));
         out["content_height"] = json!(round1(node.content_height));
     }
+    if node.culled {
+        // Subtree was not laid out (off-viewport under a culling scroll).
+        // Outer bounds are valid; descendants are intentionally omitted.
+        out["culled"] = json!(true);
+        return out;
+    }
     let kids: Vec<Value> = node.children.iter()
         .filter(|c| !compact || interactive(&c.role) || !c.label.is_empty() || !c.value.is_empty() || !c.children.is_empty())
         .map(|c| semantic_tree(c, compact))
@@ -353,17 +434,90 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
 
 fn round1(v: f32) -> f32 { (v * 10.0).round() / 10.0 }
 
+/// Inverse of one mutating op, replayed in reverse order on failure so a
+/// rejected patch leaves the tree exactly as it was (no whole-tree clone).
+enum Undo {
+    Label { id: String, old: String },
+    Value { id: String, old_value: String, old_sel: Option<[usize; 2]> },
+    Selection { id: String, old: Option<[usize; 2]> },
+    Bg { id: String, old: Option<[f32; 4]> },
+    Enabled { id: String, old: bool },
+    Scroll { id: String, old: f32 },
+    Inserted { id: String },
+    Removed { parent: String, index: usize, node: Node },
+}
+
+fn parent_id_of(node: &Node, id: &str) -> Option<String> {
+    if node.children.iter().any(|c| c.id == id) { return Some(node.id.clone()); }
+    node.children.iter().find_map(|c| parent_id_of(c, id))
+}
+
+fn remove_child_at(node: &mut Node, id: &str) -> Option<(usize, Node)> {
+    if let Some(pos) = node.children.iter().position(|c| c.id == id) {
+        return Some((pos, node.children.remove(pos)));
+    }
+    for c in &mut node.children {
+        if let Some(found) = remove_child_at(c, id) { return Some(found); }
+    }
+    None
+}
+
+fn rollback(root: &mut Node, undo: Vec<Undo>) {
+    for u in undo.into_iter().rev() {
+        match u {
+            Undo::Label { id, old } => { if let Some(n) = find_mut(root, &id) { n.label = old; } }
+            Undo::Value { id, old_value, old_sel } => {
+                if let Some(n) = find_mut(root, &id) { n.value = old_value; n.selection = old_sel; }
+            }
+            Undo::Selection { id, old } => { if let Some(n) = find_mut(root, &id) { n.selection = old; } }
+            Undo::Bg { id, old } => { if let Some(n) = find_mut(root, &id) { n.bg = old; } }
+            Undo::Enabled { id, old } => { if let Some(n) = find_mut(root, &id) { n.enabled = old; } }
+            Undo::Scroll { id, old } => { if let Some(n) = find_mut(root, &id) { n.scroll_y = old; } }
+            Undo::Inserted { id } => { remove_child(root, &id); }
+            Undo::Removed { parent, index, node } => {
+                if let Some(p) = find_mut(root, &parent) {
+                    let idx = index.min(p.children.len());
+                    p.children.insert(idx, node);
+                }
+            }
+        }
+    }
+}
+
 pub fn apply_ops(root: &mut Node, ops: &[PatchOp], events: &mut Vec<Value>) -> Result<(), String> {
+    let mut undo: Vec<Undo> = Vec::with_capacity(ops.len());
+    let ev_mark = events.len();
+    let out = apply_ops_inner(root, ops, events, &mut undo);
+    if out.is_err() {
+        rollback(root, undo);
+        events.truncate(ev_mark);
+    }
+    out
+}
+
+fn apply_ops_inner(
+    root: &mut Node,
+    ops: &[PatchOp],
+    events: &mut Vec<Value>,
+    undo: &mut Vec<Undo>,
+) -> Result<(), String> {
     for op in ops {
         match op {
             PatchOp::SetLabel { id, label } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
+                undo.push(Undo::Label { id: id.clone(), old: n.label.clone() });
                 n.label = label.clone();
             }
             PatchOp::SetValue { id, value } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
+                undo.push(Undo::Value { id: id.clone(), old_value: n.value.clone(), old_sel: n.selection });
                 let cap = max_input_chars(n);
-                n.value = if n.role == "input" { value.chars().take(cap).collect() } else { value.clone() };
+                // Truncate only when over the cap: avoids reallocating every keystroke.
+                n.value = if n.role == "input" && char_len(value) > cap {
+                    value.chars().take(cap).collect()
+                } else {
+                    value.clone()
+                };
                 let end = char_len(&n.value);
                 n.selection = Some([end, end]);
                 if n.role == "input" {
@@ -375,8 +529,9 @@ pub fn apply_ops(root: &mut Node, ops: &[PatchOp], events: &mut Vec<Value>) -> R
             PatchOp::SetText { id, value, selection } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
                 if n.role != "input" { return Err(format!("not an input: {id}")); }
+                undo.push(Undo::Value { id: id.clone(), old_value: n.value.clone(), old_sel: n.selection });
                 let cap = max_input_chars(n);
-                n.value = value.chars().take(cap).collect();
+                n.value = if char_len(value) > cap { value.chars().take(cap).collect() } else { value.clone() };
                 let len = char_len(&n.value);
                 let sel = match selection {
                     Some([a, f]) => [(*a).min(len), (*f).min(len)],
@@ -388,6 +543,7 @@ pub fn apply_ops(root: &mut Node, ops: &[PatchOp], events: &mut Vec<Value>) -> R
             PatchOp::SetSelection { id, anchor, focus } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
                 if n.role != "input" { return Err(format!("not an input: {id}")); }
+                undo.push(Undo::Selection { id: id.clone(), old: n.selection });
                 let len = char_len(&n.value);
                 let sel = [(*anchor).min(len), (*focus).min(len)];
                 n.selection = Some(sel);
@@ -396,6 +552,7 @@ pub fn apply_ops(root: &mut Node, ops: &[PatchOp], events: &mut Vec<Value>) -> R
             PatchOp::ReplaceSelection { id, text } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
                 if n.role != "input" { return Err(format!("not an input: {id}")); }
+                undo.push(Undo::Value { id: id.clone(), old_value: n.value.clone(), old_sel: n.selection });
                 let (b0, b1) = selected_bytes(n);
                 let mut insert = String::new();
                 for c in text.chars() {
@@ -421,6 +578,7 @@ pub fn apply_ops(root: &mut Node, ops: &[PatchOp], events: &mut Vec<Value>) -> R
                 layout(root, 0.0, 0.0, w.max(1.0), h.max(1.0), 1.0);
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
                 if n.role != "scroll" { return Err(format!("not a scroll container: {id}")); }
+                undo.push(Undo::Scroll { id: id.clone(), old: n.scroll_y });
                 n.scroll_y = offset.clamp(0.0, n.scroll_max);
                 let off = n.scroll_y;
                 events.push(json!({"type": "scroll", "id": id, "offset": round1(off)}));
@@ -431,6 +589,7 @@ pub fn apply_ops(root: &mut Node, ops: &[PatchOp], events: &mut Vec<Value>) -> R
                 layout(root, 0.0, 0.0, w.max(1.0), h.max(1.0), 1.0);
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
                 if n.role != "scroll" { return Err(format!("not a scroll container: {id}")); }
+                undo.push(Undo::Scroll { id: id.clone(), old: n.scroll_y });
                 n.scroll_y = (n.scroll_y + delta).clamp(0.0, n.scroll_max);
                 let off = n.scroll_y;
                 events.push(json!({"type": "scroll", "id": id, "offset": round1(off)}));
@@ -438,7 +597,8 @@ pub fn apply_ops(root: &mut Node, ops: &[PatchOp], events: &mut Vec<Value>) -> R
             PatchOp::EnsureVisible { id } => {
                 let w = root.bounds[2];
                 let h = root.bounds[3];
-                layout(root, 0.0, 0.0, w.max(1.0), h.max(1.0), 1.0);
+                // Force a full pass: the target may sit in a culled subtree.
+                layout_all(root, 0.0, 0.0, w.max(1.0), h.max(1.0), 1.0);
                 find(root, id).ok_or_else(|| format!("missing node: {id}"))?;
                 let sid = scroll_ancestor_of(root, id)
                     .ok_or_else(|| format!("no scroll ancestor for: {id}"))?;
@@ -454,26 +614,37 @@ pub fn apply_ops(root: &mut Node, ops: &[PatchOp], events: &mut Vec<Value>) -> R
                     else if t_bot > bottom { o += t_bot - bottom; }
                     o.clamp(0.0, s.scroll_max)
                 };
-                find_mut(root, &sid).unwrap().scroll_y = off;
+                {
+                    let s = find_mut(root, &sid).unwrap();
+                    undo.push(Undo::Scroll { id: sid.clone(), old: s.scroll_y });
+                    s.scroll_y = off;
+                }
                 events.push(json!({"type": "scroll", "id": sid, "offset": round1(off), "reason": "ensure_visible", "target": id}));
             }
             PatchOp::SetBg { id, bg } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
+                undo.push(Undo::Bg { id: id.clone(), old: n.bg });
                 n.bg = Some(*bg);
             }
             PatchOp::SetEnabled { id, enabled } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
+                undo.push(Undo::Enabled { id: id.clone(), old: n.enabled });
                 n.enabled = *enabled;
             }
             PatchOp::Insert { parent, index, node } => {
                 let p = find_mut(root, parent).ok_or_else(|| format!("missing parent: {parent}"))?;
                 let idx = index.unwrap_or(p.children.len()).min(p.children.len());
                 p.children.insert(idx, node.clone());
+                undo.push(Undo::Inserted { id: node.id.clone() });
             }
             PatchOp::Remove { id } => {
-                if *id == root.id || !remove_child(root, id) {
+                if *id == root.id {
                     return Err(format!("cannot remove node: {id}"));
                 }
+                let parent = parent_id_of(root, id).ok_or_else(|| format!("cannot remove node: {id}"))?;
+                let (index, node) = remove_child_at(root, id)
+                    .ok_or_else(|| format!("cannot remove node: {id}"))?;
+                undo.push(Undo::Removed { parent, index, node });
             }
             PatchOp::Click { id } => {
                 let n = find(root, id).ok_or_else(|| format!("missing node: {id}"))?;
@@ -501,9 +672,12 @@ pub fn default_tree() -> Node {
         selection: None,
         multiline: false,
         scroll_y: 0.0,
+        cull: false,
         bounds: [0.0; 4],
         content_height: 0.0,
         scroll_max: 0.0,
+        measured_h: 0.0,
+        culled: false,
         children: vec![
             Node {
                 id: "title".into(), role: "text".into(),
@@ -548,9 +722,9 @@ impl Default for Node {
             bg: None, fg: None,
             font_size: default_font_size(),
             radius: 0.0, enabled: true,
-            selection: None, multiline: false, scroll_y: 0.0,
+            selection: None, multiline: false, scroll_y: 0.0, cull: false,
             children: Vec::new(), bounds: [0.0; 4],
-            content_height: 0.0, scroll_max: 0.0,
+            content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,
         }
     }
 }

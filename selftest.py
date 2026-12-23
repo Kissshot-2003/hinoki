@@ -1,11 +1,14 @@
 """Vela v2 self-test: AI protocol, diff, trace replay, controls, dirty-frame gating."""
 import json
 import os
+import subprocess
+import sys
 import time
 
 import vela
 from vela_api import (
-    button, checkbox, col, hex_color, input as inp, patch, row, scroll, slider, text, textarea,
+    badge, button, checkbox, col, divider, hex_color, input as inp, patch, row, scroll,
+    slider, text, textarea, Theme,
 )
 
 
@@ -97,6 +100,47 @@ def main():
     except ValueError:
         pass
     print("[PASS] controls + disabled guard + scripted events")
+
+    # 5.5 event queue stays bounded when the consumer never drains it
+    app.apply_patch(patch("cap", *[{"op": "click", "id": "btn_primary"}] * 1100))
+    capped = json.loads(app.events())
+    assert len(capped) == 1024, len(capped)
+    print("[PASS] event queue capped at 1024 (oldest dropped)")
+
+    # 5.6 spring animation: deterministic ticks, monotonic approach, auto-settle
+    an = vela.App()
+    an.set_tree(col("root", padding=10).child(button("a", "A", width=100, height=32)).to_json())
+    an.animate("a", "width", 200)
+    widths = []
+    active = 1
+    for _ in range(240):
+        active = an.tick_animations(1 / 60)
+        widths.append({n["id"]: n for n in _flatten(json.loads(an.dump_tree(True)))}["a"]["bounds"][2])
+        if active == 0:
+            break
+    assert active == 0, "spring never settled"
+    assert abs(widths[-1] - 200) < 0.5, widths[-1]
+    assert all(b >= a - 0.01 for a, b in zip(widths, widths[1:])), "not monotonic"
+    assert 100 < widths[0] < 200  # started from the old value, moved toward target
+    try:
+        an.animate("ghost", "width", 10)
+        raise AssertionError("should have failed")
+    except ValueError:
+        pass
+    print(f"[PASS] spring animation 100->200: {len(widths)} ticks, settled at {widths[-1]:.1f}")
+
+    # 5.7 theme tokens resolve into node data (styles stay data, visible to AI/AX)
+    th = Theme(primary="#FF0000", on_primary="#FFFFFF", radius_btn=4, fg="#111111", muted="#222222")
+    b = th.button("b", "B")
+    assert b.data["bg"] == hex_color("#FF0000") and b.data["radius"] == 4, b.data
+    assert b.data["fg"] == [1.0, 1.0, 1.0, 1.0]
+    thui = vela.App()
+    thui.set_tree(col("root").child(b).child(divider("d")).child(badge("bd", "NEW")).to_json())
+    sem = {n["id"]: n for n in _flatten(json.loads(thui.dump_tree(False)))}
+    assert sem["bd"]["bounds"][2] > 0 and sem["d"]["role"] == "divider", sem["bd"]
+    ax_ids = {n["id"] for n in json.loads(thui.ax_tree())}
+    assert "d" not in ax_ids and "bd" in ax_ids, ax_ids
+    print("[PASS] theme tokens -> node data + divider skipped in AX")
 
     # 6. headless PNG
     app.render_png("screenshot.png", 960, 640)
@@ -203,6 +247,31 @@ def main():
     ed.set_selection("name", 6, 6)
     ed.edit_key("backspace")
     assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "HelloelloRustRust"
+
+    # Grapheme clusters: emoji ZWJ sequences and combining marks move/delete as one unit
+    ed.apply_patch(patch("gr1", {"op": "set_text", "id": "name", "value": "x👨‍👩‍👧y", "selection": [6, 6]}))
+    ed.edit_key("backspace")
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "xy"
+    ed.apply_patch(patch("gr2", {"op": "set_text", "id": "name", "value": "e\u0301z", "selection": [2, 2]}))
+    ed.edit_key("left")
+    assert json.loads(ed.selection_state("name"))["focus"] == 0, "left must skip the whole é cluster"
+    ed.set_selection("name", 2, 2)
+    ed.edit_key("backspace")
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "z"
+
+    # Undo/redo: Ctrl+Z restores pre-edit value+selection, Ctrl+Y replays it
+    ed.apply_patch(patch("u0", {"op": "set_text", "id": "name", "value": "", "selection": [0, 0]}))
+    ed.edit_key("insert", "abc")
+    ed.edit_key("insert", "d")
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "abcd"
+    ed.edit_key("z", ctrl=True)
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "abc"
+    ed.edit_key("z", ctrl=True)
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == ""
+    ed.edit_key("y", ctrl=True)
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "abc"
+    ed.edit_key("y", ctrl=True)
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "abcd"
     # IME composition replaces an active selection
     ed.apply_patch(patch("sel-rep", {"op": "set_text", "id": "name", "value": "HelloWorld", "selection": [5, 10]}))
     ed.simulate_ime("enabled")
@@ -321,6 +390,36 @@ def main():
     assert json.loads(sc.dump_tree(True))["children"][0]["scroll_y"] > 500.0
     print("[PASS] scroll container layout/clamp/culling/ensure_visible + patch/AX scroll actions")
 
+    # 9.7 node-level virtualization: off-viewport subtrees are kept but not laid out
+    vz = vela.App()
+    rows_ui = [col(f"row_{i}", height=20).child(text(f"t_{i}", f"Item {i}")) for i in range(50)]
+    vz.set_tree(col("root", padding=10)
+                .child(scroll("list", height=100, width=300, cull=True).child(*rows_ui)).to_json())
+
+    def rows_of(sem):
+        return {c["id"]: c for c in sem["children"][0]["children"]}
+
+    sem = json.loads(vz.dump_tree(False))
+    rows = rows_of(sem)
+    assert "children" in rows["row_0"] and rows["row_0"].get("culled") is None, rows["row_0"]
+    assert rows["row_49"].get("culled") is True and "children" not in rows["row_49"], rows["row_49"]
+    assert rows["row_49"]["bounds"][1] > 100.0
+    # scroll to the end: tail un-culled, head culled
+    vz.scroll_to("list", 99999)
+    rows = rows_of(json.loads(vz.dump_tree(False)))
+    assert rows["row_0"].get("culled") is True, rows["row_0"]
+    assert "children" in rows["row_49"] and rows["row_49"].get("culled") is None
+    # ensure_visible forces a full pass so an off-screen target still works
+    vz.scroll_to("list", 0)
+    vz.ensure_visible("row_40")
+    rows = rows_of(json.loads(vz.dump_tree(False)))
+    assert "children" in rows["row_40"], rows["row_40"]
+    # AX projection prunes culled subtrees exactly like the semantic tree
+    ax_v = {n["id"]: n for n in json.loads(vz.ax_tree())}
+    sem_v = {n["id"]: n for n in _flatten(json.loads(vz.dump_tree(False)))}
+    assert set(ax_v) == set(sem_v), (set(ax_v) ^ set(sem_v))
+    print("[PASS] node-level virtualization: culled subtrees pruned from semantic/AX + ensure_visible")
+
     # 10. trace replay determinism (includes ime_commit + AX-driven patches)
     app.stop_trace()
     expected = app.dump_tree(True)
@@ -389,6 +488,58 @@ def main():
     assert app.ax_active() is True, "AccessKit tree was not activated by UIA"
     assert len(json.loads(app.ax_tree())) >= 10
     print("[PASS] real Windows UIA provider + AccessKit activated")
+
+    # 14. incremental AX push: one small patch sends a fraction of the tree
+    before = json.loads(app.ax_update_stats())
+    app.apply_patch(patch("ax-inc", {"op": "set_label", "id": "title", "label": "增量 AX 推送"}))
+    after = before
+    for _ in range(40):
+        after = json.loads(app.ax_update_stats())
+        if 1 <= after["sent_last"] < after["nodes"]:
+            break
+        time.sleep(0.05)
+    assert after["sent_total"] > before["sent_total"], (before, after)
+    assert 1 <= after["sent_last"] < after["nodes"], after
+    print(f"[PASS] incremental AX push: {after['sent_last']}/{after['nodes']} nodes after one patch")
+
+    # 15. MCP stdio server: initialize / tools/list / tools/call roundtrip
+    proc = subprocess.Popen(
+        [sys.executable, "-u", "mcp_server.py"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, encoding="utf-8",
+    )
+
+    def rpc(obj):
+        proc.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        proc.stdin.flush()
+        return json.loads(proc.stdout.readline())
+
+    init = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": {"protocolVersion": "2024-11-05", "capabilities": {},
+                           "clientInfo": {"name": "selftest", "version": "0"}}})
+    assert init["result"]["serverInfo"]["name"] == "vela", init
+    proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+    proc.stdin.flush()
+    tl = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    names = {t["name"] for t in tl["result"]["tools"]}
+    assert {"set_tree", "patch", "inspect", "screenshot"} <= names, names
+    tree = json.dumps({"id": "root", "role": "column",
+                       "children": [{"id": "hi", "role": "text", "label": "来自 MCP"}]},
+                      ensure_ascii=False)
+    call = rpc({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                "params": {"name": "set_tree", "arguments": {"tree": tree}}})
+    assert call["result"]["isError"] is False, call
+    call = rpc({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                "params": {"name": "inspect", "arguments": {"max_tokens": 200, "max_depth": 3}}})
+    assert "hi" in call["result"]["content"][0]["text"]
+    bad = rpc({"jsonrpc": "2.0", "id": 5, "method": "tools/call",
+               "params": {"name": "patch",
+                          "arguments": {"patch": json.dumps({"tx": "x", "ops": [
+                              {"op": "set_label", "id": "ghost", "label": "x"}]})}}})
+    assert bad["result"]["isError"] is True, bad
+    proc.stdin.close()
+    proc.wait(timeout=10)
+    print("[PASS] MCP stdio server: initialize / tools/list / tools/call roundtrip")
 
     app.stop()
     print("\nALL PASS")
