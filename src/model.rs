@@ -31,6 +31,18 @@ impl ImeState {
     }
 }
 
+/// A styled char range inside a text node's label. Indices are char-based
+/// (same unit as selections) and clamped at render time.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub struct TextSpan {
+    pub start: usize,
+    pub end: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fg: Option<[f32; 4]>,
+    #[serde(default)]
+    pub bold: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Node {
     pub id: String,
@@ -45,6 +57,9 @@ pub struct Node {
     /// Optional PNG path drawn stretched into the node bounds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Rich-text styling of `label` (char ranges with color/bold).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spans: Vec<TextSpan>,
     #[serde(default)]
     pub width: Option<f32>,
     #[serde(default)]
@@ -558,6 +573,9 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
     if let Some(p) = &node.image {
         out["image"] = json!(p);
     }
+    if !node.spans.is_empty() {
+        out["spans"] = json!(node.spans);
+    }
     if node.role == "input" {
         out["selection"] = json!(effective_sel(node));
         if node.multiline { out["multiline"] = json!(true); }
@@ -826,6 +844,7 @@ pub fn default_tree() -> Node {
         cull: false,
         tooltip: None,
         image: None,
+        spans: Vec::new(),
         wrap: false,
         overlay: false,
         anchor: None,
@@ -882,6 +901,7 @@ impl Default for Node {
             font_size: default_font_size(),
             radius: 0.0, enabled: true,
             selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None, image: None,
+            spans: Vec::new(),
             wrap: false, overlay: false, anchor: None, min_width: None, max_width: None, columns: None,
             children: Vec::new(), bounds: [0.0; 4],
             content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,

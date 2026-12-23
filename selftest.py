@@ -9,7 +9,7 @@ import vela
 from vela_api import (
     badge, button, checkbox, col, divider, Dropdown, find_node, grid, hex_color,
     img, input as inp, link, menu, modal, patch, progress, radio, row, scroll,
-    slider, sparkline, switch, table, Tabs, text, textarea, Theme,
+    slider, span, sparkline, switch, table, Tabs, text, textarea, Theme,
 )
 
 
@@ -610,6 +610,23 @@ def main():
     assert tnodes["tbl_r1"]["bounds"][1] > tnodes["tbl_r0"]["bounds"][1]
     assert tnodes["tbl_c0_1"]["bounds"][0] > tnodes["tbl_c0_0"]["bounds"][0]
     print("[PASS] table helper: header + rows layout")
+
+    # 9.15 rich text: per-span color and bold inside one shaped buffer
+    rtx = vela.App()
+    rtx.set_tree(col("root", bg=hex_color("#FFFFFF"), padding=4)
+                 .child(text("rt", "红色文字 RED", font_size=20,
+                             spans=[span(0, 4, "#FF0000")])).to_json())
+    sem_rt = {n["id"]: n for n in _flatten(json.loads(rtx.dump_tree(False)))}
+    assert sem_rt["rt"]["spans"][0]["fg"] is not None
+    rtx.render_png("rich_check.png", 300, 60)
+    _im = _Img.open("rich_check.png").convert("RGB")
+    _px = _im.load()
+    red = sum(1 for yy in range(60) for xx in range(300)
+              if _px[xx, yy][0] > 150 and _px[xx, yy][1] < 90)
+    dark = sum(1 for yy in range(60) for xx in range(300) if max(_px[xx, yy]) < 120)
+    os.remove("rich_check.png")
+    assert red > 20 and dark > 20, (red, dark)
+    print(f"[PASS] rich text spans: {red} red px, {dark} dark px")
 
     # 10. trace replay determinism (includes ime_commit + AX-driven patches)
     app.stop_trace()

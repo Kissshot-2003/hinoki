@@ -14,13 +14,14 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **键盘与悬停**：Tab / Shift+Tab 焦点遍历（含焦点环）、鼠标悬停高亮与 `tooltip` 悬浮提示（覆盖层，不裁剪）。
 - **控件**：`text/link/button/input/textarea/checkbox/switch/radio/slider/progress/image/spark/scroll/divider`，均有 AccessKit 角色与动作映射（`Link/Switch/RadioButton/ProgressIndicator/Image` 等）；`grid(columns=N)` 网格、`table()` 表格、`Dropdown`/`Tabs` 组合控件与 `sync_children` 原子子树同步。
 - **图片与图表**：PNG 图片解码一次后进入共享 RGBA 图集（`img()`）；`sparkline()` 折线图；右键 `context` 事件 + `menu()` 弹层构成完整右键菜单工作流。
+- **富文本**：`text(..., spans=[span(0, 4, "#F00", bold=True)])` 单节点多段样式（分段 attrs 整形、每字形颜色由 `color_opt` 烘焙），语义树可见 spans。
 - **纯 Rust API**：`python` 是可选 feature（`cargo build --release --no-default-features` 即纯 Rust 构建），`examples/native.rs` 直接驱动 `AppState` + `run_loop`，不需要 Python 解释器。
 - **多窗口**：多个 `App` 实例共享同一个进程级 winit 事件循环（winit 每进程仅允许一个 EventLoop），每个窗口独立的树、GPU 表面、IME 与无障碍适配器；关闭一个窗口不影响其他窗口。注意：事件循环退出后进程内不能再开新窗口（winit 限制）。
 - **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**；`cull=True` 时启用**节点级虚拟化**（视口外子树跳过布局，语义/AX/绘制/命中统一剪枝并标记 `culled`）。
 - **布局**：行/列 flex、`wrap=True` 自动换行、`grid(columns=N)` 等宽网格、`min_width/max_width` 约束、内边距/间距/滚动。
 - **弹层**：`overlay` 节点不占布局、最后绘制、命中优先（backdrop 天然拦截底层点击）；组件 `modal()`/`menu()`；`hit_test(x, y)` 可观测任意点的命中节点。
 - **彩色 emoji**：R8 遮罩图集 + RGBA 彩色图集双纹理，同一 SDF uber-quad 着色器按图元类型采样，headless 光栅化同源支持。
-- **弹簧动画**：`animate(id, prop, to, stiffness, damping)`，可动画 `width/height/padding/gap/radius/font_size/scroll_y`；窗口循环按帧钟推进并在动画期间持续请求帧，`tick_animations(dt)` 可无窗口确定性步进。
+- **弹簧动画**：`animate(id, prop, to, stiffness, damping)`，可动画 `width/height/padding/gap/radius/font_size/scroll_y`；窗口循环按帧钟推进并在动画期间持续请求帧，`tick_animations(dt)` 可无窗口确定性步进。动画是时间驱动的树变更，**不进入 trace/replay**（需要确定性时用 patch 设值）。
 - **样式与主题**：`Theme` 设计 token（内置 `LIGHT_THEME`/`DARK_THEME`），在构造时解析为具体节点字段——样式保持为数据，AI/AX 看到的就是实际渲染的值；新增 `divider/spacer/badge` 等控件。
 - **MCP 服务器**：`mcp_server.py` 以 stdio JSON-RPC 暴露 `set_tree/patch/inspect/dump_tree/events/ax_tree/screenshot/focus/edit_key/scroll/animate`，agent 可直接构建、检查、操作并截图 UI。
 - **低占用**：`AppState.dirty` 脏帧门控，空闲零 CPU/GPU 提交（`draw_count` 可验证）；AX 树仅在 `ax_active` 且有唤醒时推送，且**增量推送**（只发送变化的节点，`ax_update_stats` 可验证）。
@@ -40,7 +41,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 | `vela_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme` 等） |
 | `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
 | `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |
-| `selftest.py` | 33 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji） |
+| `selftest.py` | 34 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji、多窗口） |
 | `.github/workflows/ci.yml` | CI：纯 Rust 单测（14 个）+ 示例构建 + headless 自测 |
 | `practicality_test.py` | 实用性评价：headless 驱动 `demo_app` 全交互链路并截图 |
 | `mcp_server.py` | MCP stdio 服务器：把 App 的 AI 接口暴露为 agent 可调用的工具 |

@@ -247,6 +247,14 @@ struct ShapeKey {
     width: Option<u32>,
     height: Option<u32>,
     wrap_none: bool,
+    /// Rich-text spans: (start, end, fg bits, bold).
+    spans: Vec<(u32, u32, Option<[u32; 4]>, bool)>,
+    /// Base color, only part of the key for rich text (baked into glyph colors).
+    base_fg: [u32; 4],
+}
+
+fn color_bits(c: [f32; 4]) -> [u32; 4] {
+    [c[0].to_bits(), c[1].to_bits(), c[2].to_bits(), c[3].to_bits()]
 }
 
 /// A shaped text block plus its cached rasterized glyph quads.
@@ -295,7 +303,12 @@ impl ShapedText {
                         aw as f32,
                         ah as f32,
                     ],
-                    color: [1.0; 4],
+                    // Rich text bakes per-glyph colors here; plain text stays white
+                    // and gets its color at emit time.
+                    color: glyph.color_opt.map(|c| {
+                        let [r, g, b, a] = c.as_rgba();
+                        [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0]
+                    }).unwrap_or([1.0; 4]),
                     params: [0.0, kind, 0.0, 0.0],
                     seg: [ax as f32, ay as f32, 0.0, 0.0],
                     uv: target.uv(ax, ay, aw, ah),
@@ -339,6 +352,8 @@ impl ShapeCache {
             width: width.map(f32::to_bits),
             height: height.map(f32::to_bits),
             wrap_none,
+            spans: Vec::new(),
+            base_fg: [0; 4],
         };
         if let Some(hit) = self.map.get(&key) { return hit.clone(); }
         let mut buffer = Buffer::new_empty(Metrics::new(size, line_h));
@@ -354,15 +369,99 @@ impl ShapeCache {
         self.map.insert(key, rc.clone());
         rc
     }
+
+    /// Shape a label with span-based styling (per-range color and bold).
+    #[allow(clippy::too_many_arguments)]
+    pub fn shape_rich(
+        &mut self,
+        fs: &mut FontSystem,
+        text: &str,
+        spans: &[crate::model::TextSpan],
+        base_fg: [f32; 4],
+        size: f32,
+        line_h: f32,
+        width: Option<f32>,
+        height: Option<f32>,
+    ) -> Rc<ShapedText> {
+        let key = ShapeKey {
+            text: text.to_owned(),
+            size: size.to_bits(),
+            line_h: line_h.to_bits(),
+            width: width.map(f32::to_bits),
+            height: height.map(f32::to_bits),
+            wrap_none: false,
+            spans: spans.iter()
+                .map(|s| (s.start as u32, s.end as u32, s.fg.map(color_bits), s.bold))
+                .collect(),
+            base_fg: color_bits(base_fg),
+        };
+        if let Some(hit) = self.map.get(&key) { return hit.clone(); }
+        let mut buffer = Buffer::new_empty(Metrics::new(size, line_h));
+        {
+            let mut b = buffer.borrow_with(fs);
+            b.set_size(width, height);
+            let segs = rich_segments(text, spans, base_fg);
+            b.set_rich_text(
+                segs.iter().map(|(t, a)| (t.as_str(), a.clone())),
+                Attrs::new().family(Family::SansSerif),
+                Shaping::Advanced,
+            );
+            b.shape_until_scroll(true);
+        }
+        if self.map.len() >= self.cap { self.map.clear(); }
+        let rc = Rc::new(ShapedText { buffer, glyphs: std::cell::RefCell::new(None) });
+        self.map.insert(key, rc.clone());
+        rc
+    }
 }
 
-/// Emit cached glyph prims at an absolute origin with a concrete color.
-fn emit_glyphs(out: &mut Vec<Prim>, glyphs: &[Prim], ox: f32, oy: f32, fg: [f32; 4], clip: Option<[f32; 4]>) {
+/// Split `text` into styled segments at span boundaries; later spans win.
+fn rich_segments(
+    text: &str, spans: &[crate::model::TextSpan], base_fg: [f32; 4],
+) -> Vec<(String, Attrs<'static>)> {
+    let ranges: Vec<(usize, usize)> = spans.iter().map(|s| {
+        let a = char_to_byte(text, s.start);
+        let b = char_to_byte(text, s.end);
+        (a.min(b), b)
+    }).collect();
+    let mut cuts: Vec<usize> = vec![0, text.len()];
+    for (a, b) in &ranges { cuts.push(*a); cuts.push(*b); }
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut out = Vec::new();
+    for pair in cuts.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if a >= b { continue; }
+        let mut fg = base_fg;
+        let mut bold = false;
+        for (i, (s, e)) in ranges.iter().enumerate() {
+            if *s <= a && b <= *e {
+                if let Some(c) = spans[i].fg { fg = c; }
+                bold = spans[i].bold;
+            }
+        }
+        let color = cosmic_text::Color::rgba(
+            (fg[0] * 255.0).round() as u8, (fg[1] * 255.0).round() as u8,
+            (fg[2] * 255.0).round() as u8, (fg[3] * 255.0).round() as u8,
+        );
+        let weight = if bold { cosmic_text::Weight::BOLD } else { cosmic_text::Weight::NORMAL };
+        out.push((text[a..b].to_owned(),
+                  Attrs::new().family(Family::SansSerif).color(color).weight(weight)));
+    }
+    out
+}
+
+/// Emit cached glyph prims at an absolute origin. `fg` overrides the color for
+/// plain text; rich text keeps the per-glyph colors baked into the prims.
+fn emit_glyphs(
+    out: &mut Vec<Prim>, glyphs: &[Prim], ox: f32, oy: f32,
+    fg: Option<[f32; 4]>, clip: Option<[f32; 4]>,
+) {
     for p in glyphs {
         let mut q = *p;
         q.rect[0] = (ox + p.rect[0]).round();
         q.rect[1] = (oy + p.rect[1]).round();
-        q.color = fg;
+        if let Some(c) = fg { q.color = c; }
         emit(out, q, clip);
     }
 }
@@ -735,7 +834,7 @@ fn push_node(
                 emit(out, Prim::quad(r[0], r[1], r[2], r[3], 2.0, [0.58, 0.76, 1.0, 0.65]), text_clip);
             }
             let glyphs = plan.buffer.glyphs(atlas, color_atlas, sc, fs);
-            emit_glyphs(out, &glyphs, plan.x_origin, plan.y_origin, fg, text_clip);
+            emit_glyphs(out, &glyphs, plan.x_origin, plan.y_origin, Some(fg), text_clip);
             if let Some((px0, py0, px1)) = plan.underline {
                 emit(out, Prim::line(px0, py0, px1, py0, 1.5 * scale, [0.13, 0.43, 0.92, 1.0]), text_clip);
             }
@@ -751,14 +850,17 @@ fn push_node(
             let [x, y, rw, rh] = node.bounds;
             let size = node.font_size * scale;
             let line_h = size * 1.35;
-            let buffer = cache.shape(
-                fs, text, size, line_h,
-                Some((rw - 10.0 * scale).max(1.0)), Some(rh.max(1.0)), false,
-            );
             let fg = match (node.role.as_str(), node.fg) {
                 (_, Some(c)) => c,
                 ("link", None) => [0.13, 0.43, 0.92, 1.0],
                 _ => [0.08, 0.11, 0.16, 1.0],
+            };
+            let tw = (rw - 10.0 * scale).max(1.0);
+            let th = rh.max(1.0);
+            let buffer = if node.spans.is_empty() {
+                cache.shape(fs, text, size, line_h, Some(tw), Some(th), false)
+            } else {
+                cache.shape_rich(fs, text, &node.spans, fg, size, line_h, Some(tw), Some(th))
             };
             let lines = buffer.layout_runs().count() as f32;
             let centered = matches!(node.role.as_str(), "button" | "checkbox");
@@ -770,7 +872,8 @@ fn push_node(
             };
             let y_origin = y + y_off;
             let glyphs = buffer.glyphs(atlas, color_atlas, sc, fs);
-            emit_glyphs(out, &glyphs, base_x, y_origin, fg, clip);
+            let override_fg = if node.spans.is_empty() { Some(fg) } else { None };
+            emit_glyphs(out, &glyphs, base_x, y_origin, override_fg, clip);
             if node.role == "link" {
                 let right = glyphs.iter().map(|p| p.rect[0] + p.rect[2]).fold(0.0, f32::max) + base_x;
                 if right > base_x {
@@ -892,7 +995,7 @@ fn draw_tooltip(
     let y = (py + 20.0).min((vh - bh - 4.0).max(0.0)).max(0.0);
     emit(out, Prim::quad(x, y, bw, bh, 6.0 * scale, [0.10, 0.13, 0.18, 0.95]), None);
     let glyphs = buffer.glyphs(atlas, color_atlas, sc, fs);
-    emit_glyphs(out, &glyphs, x + pad, y + pad, [1.0, 1.0, 1.0, 1.0], None);
+    emit_glyphs(out, &glyphs, x + pad, y + pad, Some([1.0, 1.0, 1.0, 1.0]), None);
 }
 
 fn coverage(p: &Prim, px: f32, py: f32, atlas: &Atlas) -> f32 {

@@ -32,6 +32,7 @@ class El:
             "cull": kw.get("cull", False),
             "tooltip": kw.get("tooltip"),
             "image": kw.get("image"),
+            "spans": list(kw.get("spans", [])),
             "wrap": kw.get("wrap", False),
             "overlay": kw.get("overlay", False),
             "anchor": kw.get("anchor"),
@@ -112,6 +113,11 @@ def switch(key, label, checked=False, **kw):
 def grid(key="grid", columns=2, **kw):
     """Column laid out as a grid of `columns` equal-width cells per row."""
     return El(key, "column", columns=columns, **kw)
+
+
+def span(start, end, fg=None, bold=False):
+    """Styled char range for rich text: text('t', 'Hello', spans=[span(0, 2, '#F00')])."""
+    return {"start": start, "end": end, "fg": hex_color(fg) if fg else None, "bold": bold}
 
 
 def table(key, headers, rows, widths=None, header_bg="#E5E9F2", row_bg=None, fg="#141E33"):

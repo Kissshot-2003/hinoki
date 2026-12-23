@@ -56,8 +56,6 @@ app.set_tree(ui.to_json())
 app.start()
 time.sleep(0.6)
 
-print("=== 弹簧动画：按钮宽度 180 -> 260 ===")
-app.animate("btn_hello", "width", 260)
 
 print("=== AI 读取：token 预算视图 (inspect) ===")
 print(app.inspect(320, 5))
@@ -144,6 +142,10 @@ app2 = vela.App()
 print("replay:", app2.replay("trace.jsonl"))
 assert app2.dump_tree(True) == app.dump_tree(True)
 print("replay matches live tree: True")
+
+# 弹簧动画是时间驱动的树变更，不进入 trace/replay（需要确定性时用 patch 设值）
+print("=== 弹簧动画：按钮宽度 180 -> 260 ===")
+app.animate("btn_hello", "width", 260)
 
 print("\n窗口已打开。点击输入框/复选框/滑块试试；空闲时零重绘，draw_count 可用 pad 观察。")
 try:
