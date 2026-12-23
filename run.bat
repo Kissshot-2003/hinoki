@@ -1,1 +1,28 @@
-QGVjaG8gb2ZmCmNoY3AgNjUwMDEgPm51bApjZCAvZCAiJX5kcDAiCgpzZXQgIkJVSUxEX0RJUj10YXJnZXRccmVsZWFzZSIKaWYgZGVmaW5lZCBDQVJHT19UQVJHRVRfRElSIHNldCAiQlVJTERfRElSPSVDQVJHT19UQVJHRVRfRElSJVxyZWxlYXNlIgoKZWNobyBbMS8zXSBCdWlsZGluZyBSdXN0IGNvcmUgKHdncHUgKyBQeU8zICsgQWNjZXNzS2l0KS4uLgpzZXQgIkNBUkdPX0JVSUxEX0pPQlM9MiIKY2FyZ28gYnVpbGQgLS1yZWxlYXNlIC0tb2ZmbGluZQppZiBlcnJvcmxldmVsIDEgKAogIGVjaG8gT2ZmbGluZSBjYWNoZSBtaXNzLCByZXRyeWluZyBvbmxpbmUuLi4KICBjYXJnbyBidWlsZCAtLXJlbGVhc2UKKQppZiBlcnJvcmxldmVsIDEgZXhpdCAvYiAxCgplY2hvIFsyLzNdIEluc3RhbGxpbmcgUHl0aG9uIGV4dGVuc2lvbi4uLgpjb3B5IC9ZICIlQlVJTERfRElSJVx2ZWxhLmRsbCIgdmVsYS5weWQgPm51bAppZiBlcnJvcmxldmVsIDEgZXhpdCAvYiAxCgppZiAvaSAiJX4xIj09InNlbGZ0ZXN0IiAoCiAgZWNobyBbMy8zXSBSdW5uaW5nIHNlbGYtdGVzdC4uLgogIHB5dGhvbiAtdSBzZWxmdGVzdC5weQogIGV4aXQgL2IgJWVycm9ybGV2ZWwlCikKCmVjaG8gWzMvM10gUnVubmluZyBkZW1vLi4uCnB5dGhvbiAtdSBkZW1vLnB5Cg==
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+
+set "BUILD_DIR=target\release"
+if defined CARGO_TARGET_DIR set "BUILD_DIR=%CARGO_TARGET_DIR%\release"
+
+echo [1/3] Building Rust core (wgpu + PyO3 + AccessKit)...
+set "CARGO_BUILD_JOBS=2"
+cargo build --release --offline
+if errorlevel 1 (
+  echo Offline cache miss, retrying online...
+  cargo build --release
+)
+if errorlevel 1 exit /b 1
+
+echo [2/3] Installing Python extension...
+copy /Y "%BUILD_DIR%\vela.dll" vela.pyd >nul
+if errorlevel 1 exit /b 1
+
+if /i "%~1"=="selftest" (
+  echo [3/3] Running self-test...
+  python -u selftest.py
+  exit /b %errorlevel%
+)
+
+echo [3/3] Running demo...
+python -u demo.py

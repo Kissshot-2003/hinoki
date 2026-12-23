@@ -1,1 +1,28 @@
-W3BhY2thZ2VdCm5hbWUgPSAidmVsYSIKdmVyc2lvbiA9ICIwLjEuMCIKZWRpdGlvbiA9ICIyMDIxIgpkZXNjcmlwdGlvbiA9ICJWZWxhOiBSdXN0LW5hdGl2ZSB3Z3B1IEdVSSBjb3JlIHdpdGggUHl0aG9uIGRlY2xhcmF0aXZlIEFQSSBhbmQgQUkgc2VtYW50aWMgdHJlZSIKCltsaWJdCm5hbWUgPSAidmVsYSIKY3JhdGUtdHlwZSA9IFsiY2R5bGliIiwgInJsaWIiXQoKW2RlcGVuZGVuY2llc10KcHlvMyA9IHsgdmVyc2lvbiA9ICI9MC4yOS4yIiwgZmVhdHVyZXMgPSBbImV4dGVuc2lvbi1tb2R1bGUiLCAiYWJpMy1weTM5Il0gfQp3aW5pdCA9ICI9MC4zMC4xMyIKd2dwdSA9ICI9MzAuMC4yIgpjb3NtaWMtdGV4dCA9ICI9MC4xMi4xIgpwb2xsc3RlciA9ICI9MS4wLjMiCnNlcmRlID0geyB2ZXJzaW9uID0gIj0xLjAuMjMwIiwgZmVhdHVyZXMgPSBbImRlcml2ZSJdIH0Kc2VyZGVfanNvbiA9ICI9MS4wLjE0OSIKYnl0ZW11Y2sgPSB7IHZlcnNpb24gPSAiPTEuMjUuMiIsIGZlYXR1cmVzID0gWyJkZXJpdmUiXSB9CnBuZyA9ICI9MC4xOC4xIgphY2Nlc3NraXQgPSAiPTAuMjUuMiIKYWNjZXNza2l0X3dpbml0ID0geyB2ZXJzaW9uID0gIj0wLjM0LjIiLCBkZWZhdWx0LWZlYXR1cmVzID0gZmFsc2UsIGZlYXR1cmVzID0gWyJyd2hfMDYiXSB9CmFyYm9hcmQgPSAiPTMuNy4wIgoKW3Byb2ZpbGUucmVsZWFzZV0Kb3B0LWxldmVsID0gMQpjb2RlZ2VuLXVuaXRzID0gMTYKc3RyaXAgPSB0cnVlCg==
+[package]
+name = "vela"
+version = "0.1.0"
+edition = "2021"
+description = "Vela: Rust-native wgpu GUI core with Python declarative API and AI semantic tree"
+
+[lib]
+name = "vela"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pyo3 = { version = "=0.29.2", features = ["extension-module", "abi3-py39"] }
+winit = "=0.30.13"
+wgpu = "=30.0.2"
+cosmic-text = "=0.12.1"
+pollster = "=1.0.3"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.149"
+bytemuck = { version = "=1.25.2", features = ["derive"] }
+png = "=0.18.1"
+accesskit = "=0.25.2"
+accesskit_winit = { version = "=0.34.2", default-features = false, features = ["rwh_06"] }
+arboard = "=3.7.0"
+
+[profile.release]
+opt-level = 1
+codegen-units = 16
+strip = true

@@ -1,1 +1,298 @@
-cHViIG1vZCBhY2Nlc3M7CnB1YiBtb2QgZGlzcGxheTsKcHViIG1vZCBtb2RlbDsKcHViIG1vZCByZW5kZXJlcjsKCnVzZSBzdGQ6OnN5bmM6OmF0b21pYzo6T3JkZXJpbmc7Cgp1c2UgcHlvMzo6ZXhjZXB0aW9uczo6UHlWYWx1ZUVycm9yOwp1c2UgcHlvMzo6cHJlbHVkZTo6KjsKdXNlIHNlcmRlX2pzb246Ontqc29uLCBWYWx1ZX07Cgp1c2UgY3JhdGU6Om1vZGVsOjp7CiAgICBhcHBseV9vcHMsIGJ1ZGdldF90cmVlLCBkaWZmX25vZGVzLCBlZmZlY3RpdmVfc2VsLCBmaW5kLCBsYXlvdXQsIHNlbWFudGljX3RyZWUsIFBhdGNoT3AsCiAgICBQYXRjaFJlcXVlc3QsCn07CnVzZSBjcmF0ZTo6cmVuZGVyZXI6OnsKICAgIGNvbW1pdF9pbWVfdGV4dCwgY29tbWl0X3BhdGNoLCBoYW5kbGVfZWRpdF9rZXksIGhhbmRsZV9pbWUsIHJlbmRlcl9wbmcsIHJ1bl9sb29wLAogICAgc2V0X2ZvY3VzX2lubmVyLCBBcHBTdGF0ZSwKfTsKCiNbcHljbGFzc10Kc3RydWN0IEFwcCB7CiAgICBzdGF0ZTogc3RkOjpzeW5jOjpBcmM8QXBwU3RhdGU+LAp9CgojW3B5bWV0aG9kc10KaW1wbCBBcHAgewogICAgI1tuZXddCiAgICBmbiBuZXcoKSAtPiBTZWxmIHsKICAgICAgICBTZWxmIHsgc3RhdGU6IHN0ZDo6c3luYzo6QXJjOjpuZXcoQXBwU3RhdGU6Om5ldygpKSB9CiAgICB9CgogICAgLy8vIEF0b21pY2FsbHkgcmVwbGFjZSB0aGUgd2hvbGUgVUkgdHJlZSBmcm9tIGEgSlNPTiBzdHJpbmcuCiAgICBmbiBzZXRfdHJlZSgmc2VsZiwgdHJlZV9qc29uOiAmc3RyKSAtPiBQeVJlc3VsdDwoKT4gewogICAgICAgIGxldCBub2RlOiBjcmF0ZTo6bW9kZWw6Ok5vZGUgPSBzZXJkZV9qc29uOjpmcm9tX3N0cih0cmVlX2pzb24pCiAgICAgICAgICAgIC5tYXBfZXJyKHxlfCBQeVZhbHVlRXJyb3I6Om5ld19lcnIoZm9ybWF0ISgiaW52YWxpZCB0cmVlIEpTT046IHtlfSIpKSk/OwogICAgICAgIHNlbGYuc3RhdGUucmVjb3JkX3RyYWNlKCJ0cmVlIiwgJnNlcmRlX2pzb246OnRvX3ZhbHVlKCZub2RlKS51bndyYXAoKSk7CiAgICAgICAgKnNlbGYuc3RhdGUudHJlZS53cml0ZSgpLnVud3JhcCgpID0gbm9kZTsKICAgICAgICBzZWxmLnN0YXRlLm5vdGlmeSgpOwogICAgICAgIE9rKCgpKQogICAgfQoKICAgIC8vLyBUaGUgc2luZ2xlIHNvdXJjZSBvZiB0cnV0aCBmb3IgYWNjZXNzaWJpbGl0eSwgQUkgaW5zcGVjdGlvbiBhbmQgYXV0b21hdGlvbi4KICAgICNbcHlvMyhzaWduYXR1cmUgPSAoY29tcGFjdCA9IHRydWUpKV0KICAgIGZuIGR1bXBfdHJlZSgmc2VsZiwgY29tcGFjdDogYm9vbCkgLT4gU3RyaW5nIHsKICAgICAgICBzZXJkZV9qc29uOjp0b19zdHJpbmdfcHJldHR5KCZzZWxmLnN0YXRlLmR1bXBfdHJlZShjb21wYWN0KSkudW53cmFwKCkKICAgIH0KCiAgICAvLy8gVG9rZW4tYnVkZ2V0ZWQgdmlldzogaW50ZXJhY3RpdmUgbm9kZXMgYXJlIHByaW9yaXRpemVkIGZvciBBSSBjb250ZXh0IHdpbmRvd3MuCiAgICAjW3B5bzMoc2lnbmF0dXJlID0gKG1heF90b2tlbnMgPSA2MDAsIG1heF9kZXB0aCA9IDYpKV0KICAgIGZuIGluc3BlY3QoJnNlbGYsIG1heF90b2tlbnM6IHVzaXplLCBtYXhfZGVwdGg6IHVzaXplKSAtPiBTdHJpbmcgewogICAgICAgIGxldCAodywgaCkgPSAqc2VsZi5zdGF0ZS52aWV3cG9ydC5yZWFkKCkudW53cmFwKCk7CiAgICAgICAgbGV0IG11dCB0cmVlID0gc2VsZi5zdGF0ZS50cmVlLndyaXRlKCkudW53cmFwKCk7CiAgICAgICAgbGF5b3V0KCZtdXQgdHJlZSwgMC4wLCAwLjAsIHcgYXMgZjMyLCBoIGFzIGYzMiwgMS4wKTsKICAgICAgICBsZXQgKHZpZXcsIGVzdCwgdHJ1bmNhdGVkKSA9IGJ1ZGdldF90cmVlKCZ0cmVlLCBtYXhfdG9rZW5zLCBtYXhfZGVwdGgpOwogICAgICAgIHNlcmRlX2pzb246OnRvX3N0cmluZ19wcmV0dHkoJmpzb24hKHsKICAgICAgICAgICAgImVzdF90b2tlbnMiOiBlc3QsICJ0cnVuY2F0ZWQiOiB0cnVuY2F0ZWQsICJ0cmVlIjogdmlldwogICAgICAgIH0pKS51bndyYXAoKQogICAgfQoKICAgIC8vLyBTZW1hbnRpYyBkaWZmIHNpbmNlIHRoZSBsYXN0IGRpZmZfdHJlZS9zZXRfdHJlZS4gT3V0cHV0IGlzIGEgdmFsaWQgYXBwbHlfcGF0Y2ggcGF5bG9hZC4KICAgIGZuIGRpZmZfdHJlZSgmc2VsZikgLT4gU3RyaW5nIHsKICAgICAgICBsZXQgKHcsIGgpID0gKnNlbGYuc3RhdGUudmlld3BvcnQucmVhZCgpLnVud3JhcCgpOwogICAgICAgIGxldCBtdXQgdHJlZSA9IHNlbGYuc3RhdGUudHJlZS53cml0ZSgpLnVud3JhcCgpOwogICAgICAgIGxheW91dCgmbXV0IHRyZWUsIDAuMCwgMC4wLCB3IGFzIGYzMiwgaCBhcyBmMzIsIDEuMCk7CiAgICAgICAgbGV0IG11dCBzbmFwID0gc2VsZi5zdGF0ZS5zbmFwc2hvdC5sb2NrKCkudW53cmFwKCk7CiAgICAgICAgbGV0IG91dCA9IG1hdGNoIHNuYXAuYXNfcmVmKCkgewogICAgICAgICAgICBTb21lKG9sZCkgPT4ganNvbiEoeyJvayI6IHRydWUsICJ0eCI6ICJkaWZmIiwgIm9wcyI6IGRpZmZfbm9kZXMob2xkLCAmdHJlZSl9KSwKICAgICAgICAgICAgTm9uZSA9PiBqc29uISh7Im9rIjogdHJ1ZSwgInR4IjogImRpZmYiLCAiaW5pdGlhbCI6IHRydWUsICJ0cmVlIjogc2VtYW50aWNfdHJlZSgmdHJlZSwgdHJ1ZSl9KSwKICAgICAgICB9OwogICAgICAgICpzbmFwID0gU29tZSh0cmVlLmNsb25lKCkpOwogICAgICAgIG91dC50b19zdHJpbmcoKQogICAgfQoKICAgIC8vLyBUcmFuc2FjdGlvbmFsIHBhdGNoOiBhbGwgb3BzIHN1Y2NlZWQgb3IgdGhlIHRyZWUgc3RheXMgdW5jaGFuZ2VkLgogICAgZm4gYXBwbHlfcGF0Y2goJnNlbGYsIHBhdGNoX2pzb246ICZzdHIpIC0+IFB5UmVzdWx0PFN0cmluZz4gewogICAgICAgIGxldCByZXE6IFBhdGNoUmVxdWVzdCA9IHNlcmRlX2pzb246OmZyb21fc3RyKHBhdGNoX2pzb24pCiAgICAgICAgICAgIC5tYXBfZXJyKHxlfCBQeVZhbHVlRXJyb3I6Om5ld19lcnIoZm9ybWF0ISgiaW52YWxpZCBwYXRjaCBKU09OOiB7ZX0iKSkpPzsKICAgICAgICBpZiBsZXQgRXJyKGUpID0gY29tbWl0X3BhdGNoKCZzZWxmLnN0YXRlLCAmcmVxKSB7CiAgICAgICAgICAgIHJldHVybiBFcnIoUHlWYWx1ZUVycm9yOjpuZXdfZXJyKGZvcm1hdCEoInBhdGNoIHJlamVjdGVkIChyb2xsZWQgYmFjayk6IHtlfSIpKSk7CiAgICAgICAgfQogICAgICAgIE9rKGpzb24hKHsib2siOiB0cnVlLCAidHgiOiByZXEudHgsICJvcHMiOiByZXEub3BzLmxlbigpfSkudG9fc3RyaW5nKCkpCiAgICB9CgogICAgLy8vIEhlYWRsZXNzIHJlbmRlcjogc2FtZSBmcmFtZSBzb3VyY2UgYXMgdGhlIGxpdmUgd2luZG93LgogICAgZm4gcmVuZGVyX3BuZygmc2VsZiwgcGF0aDogJnN0ciwgd2lkdGg6IHUzMiwgaGVpZ2h0OiB1MzIpIC0+IFB5UmVzdWx0PCgpPiB7CiAgICAgICAgcmVuZGVyX3BuZygmc2VsZi5zdGF0ZSwgcGF0aCwgd2lkdGgsIGhlaWdodCkubWFwX2VycihQeVZhbHVlRXJyb3I6Om5ld19lcnIpCiAgICB9CgogICAgLy8vIERyYWluIHVzZXIgaW50ZXJhY3Rpb24gZXZlbnRzIChjbGljayAvIGhvdmVyIC8gZm9jdXMgLyBjaGFuZ2UpLgogICAgZm4gZXZlbnRzKCZzZWxmKSAtPiBTdHJpbmcgewogICAgICAgIHNlcmRlX2pzb246OnRvX3N0cmluZygmc2VsZi5zdGF0ZS50YWtlX2V2ZW50cygpKS51bndyYXAoKQogICAgfQoKICAgIC8vLyBQcm9ncmFtbWF0aWNhbGx5IHNldCBrZXlib2FyZCBmb2N1cyAoYWxzbyB1c2FibGUgaW4gaGVhZGxlc3MgbW9kZSkuCiAgICBmbiBzZXRfZm9jdXMoJnNlbGYsIGlkOiBPcHRpb248U3RyaW5nPikgewogICAgICAgIHNldF9mb2N1c19pbm5lcigmc2VsZi5zdGF0ZSwgaWQpOwogICAgfQoKICAgIC8vLyBTZXQgVVRGLTgtc2FmZSBbYW5jaG9yLCBmb2N1c10gc2VsZWN0aW9uIGluIGNoYXIgaW5kaWNlcyBvbiBhbiBpbnB1dCBhbmQgZm9jdXMgaXQuCiAgICBmbiBzZXRfc2VsZWN0aW9uKCZzZWxmLCBpZDogJnN0ciwgYW5jaG9yOiB1c2l6ZSwgZm9jdXM6IHVzaXplKSAtPiBQeVJlc3VsdDwoKT4gewogICAgICAgIGxldCBpc19pbnB1dCA9IGZpbmQoJnNlbGYuc3RhdGUudHJlZS5yZWFkKCkudW53cmFwKCksIGlkKS5tYXAofG58IG4ucm9sZSA9PSAiaW5wdXQiKS51bndyYXBfb3IoZmFsc2UpOwogICAgICAgIGlmICFpc19pbnB1dCB7IHJldHVybiBFcnIoUHlWYWx1ZUVycm9yOjpuZXdfZXJyKGZvcm1hdCEoIm5vdCBhbiBpbnB1dDoge2lkfSIpKSk7IH0KICAgICAgICBzZXRfZm9jdXNfaW5uZXIoJnNlbGYuc3RhdGUsIFNvbWUoaWQudG9fb3duZWQoKSkpOwogICAgICAgIGxldCByZXEgPSBQYXRjaFJlcXVlc3QgewogICAgICAgICAgICB0eDogU29tZSgic2V0X3NlbGVjdGlvbiIuaW50bygpKSwKICAgICAgICAgICAgb3BzOiB2ZWMhW1BhdGNoT3A6OlNldFNlbGVjdGlvbiB7IGlkOiBpZC50b19vd25lZCgpLCBhbmNob3IsIGZvY3VzIH1dLAogICAgICAgIH07CiAgICAgICAgY29tbWl0X3BhdGNoKCZzZWxmLnN0YXRlLCAmcmVxKS5tYXBfZXJyKFB5VmFsdWVFcnJvcjo6bmV3X2Vycik/OwogICAgICAgIE9rKCgpKQogICAgfQoKICAgIC8vLyBTZWxlY3Rpb24gc3RhdGUgb2YgYGlkYCAob3IgdGhlIGZvY3VzZWQgbm9kZSk6IHtpZCwgYW5jaG9yLCBmb2N1cywgc2VsZWN0ZWR9LgogICAgI1tweW8zKHNpZ25hdHVyZSA9IChpZCA9IE5vbmUpKV0KICAgIGZuIHNlbGVjdGlvbl9zdGF0ZSgmc2VsZiwgaWQ6IE9wdGlvbjxTdHJpbmc+KSAtPiBTdHJpbmcgewogICAgICAgIGxldCBpZCA9IGlkLm9yX2Vsc2UofHwgc2VsZi5zdGF0ZS5mb2N1cy5sb2NrKCkudW53cmFwKCkuY2xvbmUoKSk7CiAgICAgICAgbGV0IG11dCBvdXQgPSBqc29uISh7ImlkIjogaWQsICJhbmNob3IiOiAwLCAiZm9jdXMiOiAwLCAic2VsZWN0ZWQiOiAiIn0pOwogICAgICAgIGlmIGxldCBTb21lKGspID0gaWQgewogICAgICAgICAgICBpZiBsZXQgU29tZShuKSA9IGZpbmQoJnNlbGYuc3RhdGUudHJlZS5yZWFkKCkudW53cmFwKCksICZrKSB7CiAgICAgICAgICAgICAgICBsZXQgW2EsIGZdID0gZWZmZWN0aXZlX3NlbChuKTsKICAgICAgICAgICAgICAgIGxldCAobG8sIGhpKSA9IChhLm1pbihmKSwgYS5tYXgoZikpOwogICAgICAgICAgICAgICAgbGV0IHNlbDogU3RyaW5nID0gbi52YWx1ZS5jaGFycygpLnNraXAobG8pLnRha2UoaGkgLSBsbykuY29sbGVjdCgpOwogICAgICAgICAgICAgICAgb3V0ID0ganNvbiEoeyJpZCI6IGssICJhbmNob3IiOiBhLCAiZm9jdXMiOiBmLCAic2VsZWN0ZWQiOiBzZWx9KTsKICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICBvdXQudG9fc3RyaW5nKCkKICAgIH0KCiAgICAvLy8gRHJpdmUgdGhlIGV4YWN0IGtleWJvYXJkIGVkaXRpbmcgcGF0aCB1c2VkIGJ5IHRoZSBPUyB3aW5kb3csIGhlYWRsZXNzbHkuCiAgICAvLy8gYGtleWAgZXhhbXBsZXM6IGluc2VydCwgYmFja3NwYWNlLCBkZWxldGUsIGxlZnQsIHJpZ2h0LCB1cCwgZG93biwgaG9tZSwgZW5kLAogICAgLy8vIGVudGVyLCBlc2NhcGUsIGEvYy94L3YgKHdpdGggY3RybD10cnVlKS4KICAgICNbcHlvMyhzaWduYXR1cmUgPSAoa2V5LCB0ZXh0ID0gTm9uZSwgc2hpZnQgPSBmYWxzZSwgY3RybCA9IGZhbHNlKSldCiAgICBmbiBlZGl0X2tleSgmc2VsZiwga2V5OiAmc3RyLCB0ZXh0OiBPcHRpb248U3RyaW5nPiwgc2hpZnQ6IGJvb2wsIGN0cmw6IGJvb2wpIC0+IGJvb2wgewogICAgICAgIGhhbmRsZV9lZGl0X2tleSgmc2VsZi5zdGF0ZSwga2V5LCB0ZXh0LmFzX2RlcmVmKCksIHNoaWZ0LCBjdHJsLCBOb25lKQogICAgfQoKICAgIGZuIHNjcm9sbF90bygmc2VsZiwgaWQ6ICZzdHIsIG9mZnNldDogZjMyKSAtPiBQeVJlc3VsdDwoKT4gewogICAgICAgIGxldCByZXEgPSBQYXRjaFJlcXVlc3QgewogICAgICAgICAgICB0eDogU29tZSgic2Nyb2xsX3RvIi5pbnRvKCkpLAogICAgICAgICAgICBvcHM6IHZlYyFbUGF0Y2hPcDo6U2V0U2Nyb2xsIHsgaWQ6IGlkLnRvX293bmVkKCksIG9mZnNldCB9XSwKICAgICAgICB9OwogICAgICAgIGNvbW1pdF9wYXRjaCgmc2VsZi5zdGF0ZSwgJnJlcSkubWFwKHxffCAoKSkubWFwX2VycihQeVZhbHVlRXJyb3I6Om5ld19lcnIpCiAgICB9CgogICAgZm4gc2Nyb2xsX2J5KCZzZWxmLCBpZDogJnN0ciwgZGVsdGE6IGYzMikgLT4gUHlSZXN1bHQ8KCk+IHsKICAgICAgICBsZXQgcmVxID0gUGF0Y2hSZXF1ZXN0IHsKICAgICAgICAgICAgdHg6IFNvbWUoInNjcm9sbF9ieSIuaW50bygpKSwKICAgICAgICAgICAgb3BzOiB2ZWMhW1BhdGNoT3A6OlNjcm9sbEJ5IHsgaWQ6IGlkLnRvX293bmVkKCksIGRlbHRhIH1dLAogICAgICAgIH07CiAgICAgICAgY29tbWl0X3BhdGNoKCZzZWxmLnN0YXRlLCAmcmVxKS5tYXAofF98ICgpKS5tYXBfZXJyKFB5VmFsdWVFcnJvcjo6bmV3X2VycikKICAgIH0KCiAgICBmbiBlbnN1cmVfdmlzaWJsZSgmc2VsZiwgaWQ6ICZzdHIpIC0+IFB5UmVzdWx0PCgpPiB7CiAgICAgICAgbGV0IHJlcSA9IFBhdGNoUmVxdWVzdCB7CiAgICAgICAgICAgIHR4OiBTb21lKCJlbnN1cmVfdmlzaWJsZSIuaW50bygpKSwKICAgICAgICAgICAgb3BzOiB2ZWMhW1BhdGNoT3A6OkVuc3VyZVZpc2libGUgeyBpZDogaWQudG9fb3duZWQoKSB9XSwKICAgICAgICB9OwogICAgICAgIGNvbW1pdF9wYXRjaCgmc2VsZi5zdGF0ZSwgJnJlcSkubWFwKHxffCAoKSkubWFwX2VycihQeVZhbHVlRXJyb3I6Om5ld19lcnIpCiAgICB9CgogICAgLy8vIFRoZSBBY2Nlc3NLaXQgKFVJQSkgcHJvamVjdGlvbiBvZiB0aGUgc2FtZSBzZW1hbnRpYyB0cmVlLgogICAgZm4gYXhfdHJlZSgmc2VsZikgLT4gU3RyaW5nIHsKICAgICAgICBzZXJkZV9qc29uOjp0b19zdHJpbmdfcHJldHR5KCZjcmF0ZTo6YWNjZXNzOjpheF90cmVlX2pzb24oJnNlbGYuc3RhdGUpKS51bndyYXAoKQogICAgfQoKICAgIC8vLyBEcml2ZSB0aGUgZXhhY3Qgc2FtZSBgQWN0aW9uUmVxdWVzdGAgcGF0aCBhcyBhIFdpbmRvd3MgVUlBIC8gc2NyZWVuLXJlYWRlciBjbGllbnQuCiAgICAjW3B5bzMoc2lnbmF0dXJlID0gKGFjdGlvbiwgaWQsIHZhbHVlID0gTm9uZSkpXQogICAgZm4gc2ltdWxhdGVfYXhfYWN0aW9uKCZzZWxmLCBhY3Rpb246ICZzdHIsIGlkOiAmc3RyLCB2YWx1ZTogT3B0aW9uPFN0cmluZz4pIC0+IFB5UmVzdWx0PCgpPiB7CiAgICAgICAgY3JhdGU6OmFjY2Vzczo6c2ltdWxhdGVfYWN0aW9uKCZzZWxmLnN0YXRlLCBhY3Rpb24sIGlkLCB2YWx1ZSkKICAgICAgICAgICAgLm1hcF9lcnIoUHlWYWx1ZUVycm9yOjpuZXdfZXJyKQogICAgfQoKICAgIC8vLyBDdXJyZW50IElNRSBjb21wb3NpdGlvbiBzdGF0ZSAoaGVhZGxlc3MtdGVzdGFibGUgYW5kIG9ic2VydmFibGUgYnkgQUkpLgogICAgZm4gaW1lX3N0YXRlKCZzZWxmKSAtPiBTdHJpbmcgewogICAgICAgIGxldCBpbWUgPSBzZWxmLnN0YXRlLmltZS5sb2NrKCkudW53cmFwKCk7CiAgICAgICAgc2VyZGVfanNvbjo6dG9fc3RyaW5nKCZqc29uISh7CiAgICAgICAgICAgICJhY3RpdmUiOiBpbWUuYWN0aXZlLAogICAgICAgICAgICAicHJlZWRpdCI6IGltZS5wcmVlZGl0LAogICAgICAgICAgICAic2VsZWN0aW9uIjogaW1lLnNlbGVjdGlvbiwKICAgICAgICB9KSkudW53cmFwKCkKICAgIH0KCiAgICAvLy8gRHJpdmUgdGhlIGV4YWN0IHNhbWUgSU1FIGV2ZW50IHBhdGggYXMgdGhlIE9TLCBmb3IgaGVhZGxlc3Mgc2NyaXB0cyBhbmQgc2VsZi10ZXN0cy4KICAgICNbcHlvMyhzaWduYXR1cmUgPSAoa2luZCwgdGV4dCA9ICIiLCBzZWwgPSBOb25lKSldCiAgICBmbiBzaW11bGF0ZV9pbWUoJnNlbGYsIGtpbmQ6ICZzdHIsIHRleHQ6ICZzdHIsIHNlbDogT3B0aW9uPCh1c2l6ZSwgdXNpemUpPikgLT4gUHlSZXN1bHQ8KCk+IHsKICAgICAgICBsZXQgaW1lID0gbWF0Y2gga2luZCB7CiAgICAgICAgICAgICJlbmFibGVkIiA9PiB3aW5pdDo6ZXZlbnQ6OkltZTo6RW5hYmxlZCwKICAgICAgICAgICAgInByZWVkaXQiID0+IHdpbml0OjpldmVudDo6SW1lOjpQcmVlZGl0KHRleHQudG9fb3duZWQoKSwgc2VsKSwKICAgICAgICAgICAgImNvbW1pdCIgPT4gd2luaXQ6OmV2ZW50OjpJbWU6OkNvbW1pdCh0ZXh0LnRvX293bmVkKCkpLAogICAgICAgICAgICAiZGlzYWJsZWQiID0+IHdpbml0OjpldmVudDo6SW1lOjpEaXNhYmxlZCwKICAgICAgICAgICAgXyA9PiByZXR1cm4gRXJyKFB5VmFsdWVFcnJvcjo6bmV3X2Vycigia2luZCBtdXN0IGJlIGVuYWJsZWQvcHJlZWRpdC9jb21taXQvZGlzYWJsZWQiKSksCiAgICAgICAgfTsKICAgICAgICBoYW5kbGVfaW1lKCZzZWxmLnN0YXRlLCBpbWUsIE5vbmUpOwogICAgICAgIE9rKCgpKQogICAgfQoKICAgIC8vLyBOdW1iZXIgb2YgYWN0dWFsIEdQVSBpbnN0YW5jZWQgZnJhbWVzIHNpbmNlIHN0YXJ0LgogICAgZm4gZHJhd19jb3VudCgmc2VsZikgLT4gdTY0IHsKICAgICAgICBzZWxmLnN0YXRlLmRyYXdfY291bnQubG9hZChPcmRlcmluZzo6U2VxQ3N0KQogICAgfQoKICAgIC8vLyBOdW1iZXIgb2YgU0RGIC8gZ2x5cGggaW5zdGFuY2VzIHN1Ym1pdHRlZCBpbiB0aGUgbGFzdCBHUFUgZnJhbWUuCiAgICBmbiBwcmltX2NvdW50KCZzZWxmKSAtPiB1c2l6ZSB7CiAgICAgICAgc2VsZi5zdGF0ZS5wcmltX2NvdW50LmxvYWQoT3JkZXJpbmc6OlNlcUNzdCkKICAgIH0KCiAgICAvLy8gV2hldGhlciBhIHNjcmVlbiByZWFkZXIgLyBVSUEgY2xpZW50IGhhcyBhY3RpdmF0ZWQgdGhlIEFjY2Vzc0tpdCB0cmVlLgogICAgZm4gYXhfYWN0aXZlKCZzZWxmKSAtPiBib29sIHsKICAgICAgICBzZWxmLnN0YXRlLmF4X2FjdGl2ZS5sb2FkKE9yZGVyaW5nOjpTZXFDc3QpCiAgICB9CgogICAgLy8vIFN0YXJ0IEpTT05MIHRyYWNlIHJlY29yZGluZyAodHJlZSAvIHBhdGNoIC8gZXZlbnQpLgogICAgZm4gc3RhcnRfdHJhY2UoJnNlbGYsIHBhdGg6ICZzdHIpIC0+IFB5UmVzdWx0PCgpPiB7CiAgICAgICAgbGV0IGYgPSBzdGQ6OmZzOjpGaWxlOjpjcmVhdGUocGF0aCkubWFwX2Vycih8ZXwgUHlWYWx1ZUVycm9yOjpuZXdfZXJyKGUudG9fc3RyaW5nKCkpKT87CiAgICAgICAgKnNlbGYuc3RhdGUudHJhY2UubG9jaygpLnVud3JhcCgpID0gU29tZShmKTsKICAgICAgICBPaygoKSkKICAgIH0KCiAgICBmbiBzdG9wX3RyYWNlKCZzZWxmKSB7CiAgICAgICAgKnNlbGYuc3RhdGUudHJhY2UubG9jaygpLnVud3JhcCgpID0gTm9uZTsKICAgIH0KCiAgICAvLy8gRGV0ZXJtaW5pc3RpY2FsbHkgcmVwbGF5IGEgSlNPTkwgdHJhY2Ugb2Ygc2V0X3RyZWUgLyBhcHBseV9wYXRjaCByZWNvcmRzLgogICAgZm4gcmVwbGF5KCZzZWxmLCBwYXRoOiAmc3RyKSAtPiBQeVJlc3VsdDxTdHJpbmc+IHsKICAgICAgICBsZXQgdGV4dCA9IHN0ZDo6ZnM6OnJlYWRfdG9fc3RyaW5nKHBhdGgpLm1hcF9lcnIofGV8IFB5VmFsdWVFcnJvcjo6bmV3X2VycihlLnRvX3N0cmluZygpKSk/OwogICAgICAgIGxldCBtdXQgYXBwbGllZCA9IDB1c2l6ZTsKICAgICAgICBsZXQgbXV0IGV2ZW50cyA9IDB1c2l6ZTsKICAgICAgICBmb3IgbGluZSBpbiB0ZXh0LmxpbmVzKCkgewogICAgICAgICAgICBpZiBsaW5lLnRyaW0oKS5pc19lbXB0eSgpIHsgY29udGludWU7IH0KICAgICAgICAgICAgbGV0IHY6IFZhbHVlID0gc2VyZGVfanNvbjo6ZnJvbV9zdHIobGluZSkKICAgICAgICAgICAgICAgIC5tYXBfZXJyKHxlfCBQeVZhbHVlRXJyb3I6Om5ld19lcnIoZm9ybWF0ISgiYmFkIHRyYWNlIGxpbmU6IHtlfSIpKSk/OwogICAgICAgICAgICBtYXRjaCB2LmdldCgia2luZCIpLmFuZF90aGVuKHxrfCBrLmFzX3N0cigpKSB7CiAgICAgICAgICAgICAgICBTb21lKCJ0cmVlIikgPT4gewogICAgICAgICAgICAgICAgICAgIGxldCBub2RlID0gc2VyZGVfanNvbjo6ZnJvbV92YWx1ZSh2WyJkYXRhIl0uY2xvbmUoKSkKICAgICAgICAgICAgICAgICAgICAgICAgLm1hcF9lcnIofGV8IFB5VmFsdWVFcnJvcjo6bmV3X2Vycihmb3JtYXQhKCJiYWQgdHJlZSBpbiB0cmFjZToge2V9IikpKT87CiAgICAgICAgICAgICAgICAgICAgKnNlbGYuc3RhdGUudHJlZS53cml0ZSgpLnVud3JhcCgpID0gbm9kZTsKICAgICAgICAgICAgICAgICAgICBhcHBsaWVkICs9IDE7CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICBTb21lKCJwYXRjaCIpID0+IHsKICAgICAgICAgICAgICAgICAgICBsZXQgcmVxOiBQYXRjaFJlcXVlc3QgPSBzZXJkZV9qc29uOjpmcm9tX3ZhbHVlKHZbImRhdGEiXS5jbG9uZSgpKQogICAgICAgICAgICAgICAgICAgICAgICAubWFwX2Vycih8ZXwgUHlWYWx1ZUVycm9yOjpuZXdfZXJyKGZvcm1hdCEoImJhZCBwYXRjaCBpbiB0cmFjZToge2V9IikpKT87CiAgICAgICAgICAgICAgICAgICAgbGV0ICh3LCBoKSA9ICpzZWxmLnN0YXRlLnZpZXdwb3J0LnJlYWQoKS51bndyYXAoKTsKICAgICAgICAgICAgICAgICAgICBsZXQgbXV0IGNhbmRpZGF0ZSA9IHNlbGYuc3RhdGUudHJlZS5yZWFkKCkudW53cmFwKCkuY2xvbmUoKTsKICAgICAgICAgICAgICAgICAgICBsYXlvdXQoJm11dCBjYW5kaWRhdGUsIDAuMCwgMC4wLCB3IGFzIGYzMiwgaCBhcyBmMzIsIDEuMCk7CiAgICAgICAgICAgICAgICAgICAgbGV0IG11dCBldnMgPSBWZWM6Om5ldygpOwogICAgICAgICAgICAgICAgICAgIGFwcGx5X29wcygmbXV0IGNhbmRpZGF0ZSwgJnJlcS5vcHMsICZtdXQgZXZzKQogICAgICAgICAgICAgICAgICAgICAgICAubWFwX2Vycih8ZXwgUHlWYWx1ZUVycm9yOjpuZXdfZXJyKGZvcm1hdCEoInJlcGxheSBmYWlsZWQ6IHtlfSIpKSk/OwogICAgICAgICAgICAgICAgICAgIGxheW91dCgmbXV0IGNhbmRpZGF0ZSwgMC4wLCAwLjAsIHcgYXMgZjMyLCBoIGFzIGYzMiwgMS4wKTsKICAgICAgICAgICAgICAgICAgICAqc2VsZi5zdGF0ZS50cmVlLndyaXRlKCkudW53cmFwKCkgPSBjYW5kaWRhdGU7CiAgICAgICAgICAgICAgICAgICAgZXZlbnRzICs9IGV2cy5sZW4oKTsKICAgICAgICAgICAgICAgICAgICBzZWxmLnN0YXRlLmV2ZW50cy5sb2NrKCkudW53cmFwKCkuZXh0ZW5kKGV2cyk7CiAgICAgICAgICAgICAgICAgICAgYXBwbGllZCArPSAxOwogICAgICAgICAgICAgICAgfQogICAgICAgICAgICAgICAgU29tZSgiZm9jdXMiKSA9PiB7CiAgICAgICAgICAgICAgICAgICAgKnNlbGYuc3RhdGUuZm9jdXMubG9jaygpLnVud3JhcCgpID0gdlsiZGF0YSJdWyJpZCJdLmFzX3N0cigpLm1hcChzdHI6OnRvX293bmVkKTsKICAgICAgICAgICAgICAgICAgICBhcHBsaWVkICs9IDE7CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICBTb21lKCJpbWVfY29tbWl0IikgPT4gewogICAgICAgICAgICAgICAgICAgIGxldCB0ZXh0ID0gdlsiZGF0YSJdWyJ0ZXh0Il0uYXNfc3RyKCkudW53cmFwX29yKCIiKTsKICAgICAgICAgICAgICAgICAgICBjb21taXRfaW1lX3RleHQoJnNlbGYuc3RhdGUsIHRleHQpOwogICAgICAgICAgICAgICAgICAgIGFwcGxpZWQgKz0gMTsKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIFNvbWUoImV2ZW50IikgPT4gewogICAgICAgICAgICAgICAgICAgIGlmIHZbImRhdGEiXVsidHlwZSJdID09ICJmb2N1cyIgewogICAgICAgICAgICAgICAgICAgICAgICAqc2VsZi5zdGF0ZS5mb2N1cy5sb2NrKCkudW53cmFwKCkgPSB2WyJkYXRhIl1bImlkIl0uYXNfc3RyKCkubWFwKHN0cjo6dG9fb3duZWQpOwogICAgICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgICAgICBldmVudHMgKz0gMTsKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgICAgIF8gPT4ge30KICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICBzZWxmLnN0YXRlLm5vdGlmeSgpOwogICAgICAgIE9rKGpzb24hKHsiYXBwbGllZCI6IGFwcGxpZWQsICJldmVudHMiOiBldmVudHN9KS50b19zdHJpbmcoKSkKICAgIH0KCiAgICAvLy8gU3Bhd24gdGhlIHdncHUgd2luZG93IG9uIGEgZGVkaWNhdGVkIHRocmVhZCwgcmVsZWFzaW5nIHRoZSBHSUwuCiAgICBmbiBzdGFydCgmc2VsZiwgcHk6IFB5dGhvbjwnXz4pIHsKICAgICAgICBsZXQgc3RhdGUgPSBzZWxmLnN0YXRlLmNsb25lKCk7CiAgICAgICAgcHkuZGV0YWNoKG1vdmUgfHwgewogICAgICAgICAgICBzdGQ6OnRocmVhZDo6c3Bhd24obW92ZSB8fCBydW5fbG9vcChzdGF0ZSkpOwogICAgICAgIH0pOwogICAgfQoKICAgIGZuIHN0b3AoJnNlbGYpIHsKICAgICAgICBzZWxmLnN0YXRlLnJ1bm5pbmcuc3RvcmUoZmFsc2UsIE9yZGVyaW5nOjpTZXFDc3QpOwogICAgICAgIHNlbGYuc3RhdGUubm90aWZ5KCk7CiAgICB9CgogICAgZm4gaXNfcnVubmluZygmc2VsZikgLT4gYm9vbCB7CiAgICAgICAgc2VsZi5zdGF0ZS5ydW5uaW5nLmxvYWQoT3JkZXJpbmc6OlNlcUNzdCkKICAgIH0KfQoKI1tweW1vZHVsZV0KZm4gdmVsYShtOiAmQm91bmQ8J18sIFB5TW9kdWxlPikgLT4gUHlSZXN1bHQ8KCk+IHsKICAgIG0uYWRkX2NsYXNzOjo8QXBwPigpPzsKICAgIE9rKCgpKQp9Cg==
+pub mod access;
+pub mod display;
+pub mod model;
+pub mod renderer;
+
+use std::sync::atomic::Ordering;
+
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use serde_json::{json, Value};
+
+use crate::model::{
+    apply_ops, budget_tree, diff_nodes, effective_sel, find, layout, semantic_tree, PatchOp,
+    PatchRequest,
+};
+use crate::renderer::{
+    commit_ime_text, commit_patch, handle_edit_key, handle_ime, render_png, run_loop,
+    set_focus_inner, AppState,
+};
+
+#[pyclass]
+struct App {
+    state: std::sync::Arc<AppState>,
+}
+
+#[pymethods]
+impl App {
+    #[new]
+    fn new() -> Self {
+        Self { state: std::sync::Arc::new(AppState::new()) }
+    }
+
+    /// Atomically replace the whole UI tree from a JSON string.
+    fn set_tree(&self, tree_json: &str) -> PyResult<()> {
+        let node: crate::model::Node = serde_json::from_str(tree_json)
+            .map_err(|e| PyValueError::new_err(format!("invalid tree JSON: {e}")))?;
+        self.state.record_trace("tree", &serde_json::to_value(&node).unwrap());
+        *self.state.tree.write().unwrap() = node;
+        self.state.notify();
+        Ok(())
+    }
+
+    /// The single source of truth for accessibility, AI inspection and automation.
+    #[pyo3(signature = (compact = true))]
+    fn dump_tree(&self, compact: bool) -> String {
+        serde_json::to_string_pretty(&self.state.dump_tree(compact)).unwrap()
+    }
+
+    /// Token-budgeted view: interactive nodes are prioritized for AI context windows.
+    #[pyo3(signature = (max_tokens = 600, max_depth = 6))]
+    fn inspect(&self, max_tokens: usize, max_depth: usize) -> String {
+        let (w, h) = *self.state.viewport.read().unwrap();
+        let mut tree = self.state.tree.write().unwrap();
+        layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+        let (view, est, truncated) = budget_tree(&tree, max_tokens, max_depth);
+        serde_json::to_string_pretty(&json!({
+            "est_tokens": est, "truncated": truncated, "tree": view
+        })).unwrap()
+    }
+
+    /// Semantic diff since the last diff_tree/set_tree. Output is a valid apply_patch payload.
+    fn diff_tree(&self) -> String {
+        let (w, h) = *self.state.viewport.read().unwrap();
+        let mut tree = self.state.tree.write().unwrap();
+        layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+        let mut snap = self.state.snapshot.lock().unwrap();
+        let out = match snap.as_ref() {
+            Some(old) => json!({"ok": true, "tx": "diff", "ops": diff_nodes(old, &tree)}),
+            None => json!({"ok": true, "tx": "diff", "initial": true, "tree": semantic_tree(&tree, true)}),
+        };
+        *snap = Some(tree.clone());
+        out.to_string()
+    }
+
+    /// Transactional patch: all ops succeed or the tree stays unchanged.
+    fn apply_patch(&self, patch_json: &str) -> PyResult<String> {
+        let req: PatchRequest = serde_json::from_str(patch_json)
+            .map_err(|e| PyValueError::new_err(format!("invalid patch JSON: {e}")))?;
+        if let Err(e) = commit_patch(&self.state, &req) {
+            return Err(PyValueError::new_err(format!("patch rejected (rolled back): {e}")));
+        }
+        Ok(json!({"ok": true, "tx": req.tx, "ops": req.ops.len()}).to_string())
+    }
+
+    /// Headless render: same frame source as the live window.
+    fn render_png(&self, path: &str, width: u32, height: u32) -> PyResult<()> {
+        render_png(&self.state, path, width, height).map_err(PyValueError::new_err)
+    }
+
+    /// Drain user interaction events (click / hover / focus / change).
+    fn events(&self) -> String {
+        serde_json::to_string(&self.state.take_events()).unwrap()
+    }
+
+    /// Programmatically set keyboard focus (also usable in headless mode).
+    fn set_focus(&self, id: Option<String>) {
+        set_focus_inner(&self.state, id);
+    }
+
+    /// Set UTF-8-safe [anchor, focus] selection in char indices on an input and focus it.
+    fn set_selection(&self, id: &str, anchor: usize, focus: usize) -> PyResult<()> {
+        let is_input = find(&self.state.tree.read().unwrap(), id).map(|n| n.role == "input").unwrap_or(false);
+        if !is_input { return Err(PyValueError::new_err(format!("not an input: {id}"))); }
+        set_focus_inner(&self.state, Some(id.to_owned()));
+        let req = PatchRequest {
+            tx: Some("set_selection".into()),
+            ops: vec![PatchOp::SetSelection { id: id.to_owned(), anchor, focus }],
+        };
+        commit_patch(&self.state, &req).map_err(PyValueError::new_err)?;
+        Ok(())
+    }
+
+    /// Selection state of `id` (or the focused node): {id, anchor, focus, selected}.
+    #[pyo3(signature = (id = None))]
+    fn selection_state(&self, id: Option<String>) -> String {
+        let id = id.or_else(|| self.state.focus.lock().unwrap().clone());
+        let mut out = json!({"id": id, "anchor": 0, "focus": 0, "selected": ""});
+        if let Some(k) = id {
+            if let Some(n) = find(&self.state.tree.read().unwrap(), &k) {
+                let [a, f] = effective_sel(n);
+                let (lo, hi) = (a.min(f), a.max(f));
+                let sel: String = n.value.chars().skip(lo).take(hi - lo).collect();
+                out = json!({"id": k, "anchor": a, "focus": f, "selected": sel});
+            }
+        }
+        out.to_string()
+    }
+
+    /// Drive the exact keyboard editing path used by the OS window, headlessly.
+    /// `key` examples: insert, backspace, delete, left, right, up, down, home, end,
+    /// enter, escape, a/c/x/v (with ctrl=true).
+    #[pyo3(signature = (key, text = None, shift = false, ctrl = false))]
+    fn edit_key(&self, key: &str, text: Option<String>, shift: bool, ctrl: bool) -> bool {
+        handle_edit_key(&self.state, key, text.as_deref(), shift, ctrl, None)
+    }
+
+    fn scroll_to(&self, id: &str, offset: f32) -> PyResult<()> {
+        let req = PatchRequest {
+            tx: Some("scroll_to".into()),
+            ops: vec![PatchOp::SetScroll { id: id.to_owned(), offset }],
+        };
+        commit_patch(&self.state, &req).map(|_| ()).map_err(PyValueError::new_err)
+    }
+
+    fn scroll_by(&self, id: &str, delta: f32) -> PyResult<()> {
+        let req = PatchRequest {
+            tx: Some("scroll_by".into()),
+            ops: vec![PatchOp::ScrollBy { id: id.to_owned(), delta }],
+        };
+        commit_patch(&self.state, &req).map(|_| ()).map_err(PyValueError::new_err)
+    }
+
+    fn ensure_visible(&self, id: &str) -> PyResult<()> {
+        let req = PatchRequest {
+            tx: Some("ensure_visible".into()),
+            ops: vec![PatchOp::EnsureVisible { id: id.to_owned() }],
+        };
+        commit_patch(&self.state, &req).map(|_| ()).map_err(PyValueError::new_err)
+    }
+
+    /// The AccessKit (UIA) projection of the same semantic tree.
+    fn ax_tree(&self) -> String {
+        serde_json::to_string_pretty(&crate::access::ax_tree_json(&self.state)).unwrap()
+    }
+
+    /// Drive the exact same `ActionRequest` path as a Windows UIA / screen-reader client.
+    #[pyo3(signature = (action, id, value = None))]
+    fn simulate_ax_action(&self, action: &str, id: &str, value: Option<String>) -> PyResult<()> {
+        crate::access::simulate_action(&self.state, action, id, value)
+            .map_err(PyValueError::new_err)
+    }
+
+    /// Current IME composition state (headless-testable and observable by AI).
+    fn ime_state(&self) -> String {
+        let ime = self.state.ime.lock().unwrap();
+        serde_json::to_string(&json!({
+            "active": ime.active,
+            "preedit": ime.preedit,
+            "selection": ime.selection,
+        })).unwrap()
+    }
+
+    /// Drive the exact same IME event path as the OS, for headless scripts and self-tests.
+    #[pyo3(signature = (kind, text = "", sel = None))]
+    fn simulate_ime(&self, kind: &str, text: &str, sel: Option<(usize, usize)>) -> PyResult<()> {
+        let ime = match kind {
+            "enabled" => winit::event::Ime::Enabled,
+            "preedit" => winit::event::Ime::Preedit(text.to_owned(), sel),
+            "commit" => winit::event::Ime::Commit(text.to_owned()),
+            "disabled" => winit::event::Ime::Disabled,
+            _ => return Err(PyValueError::new_err("kind must be enabled/preedit/commit/disabled")),
+        };
+        handle_ime(&self.state, ime, None);
+        Ok(())
+    }
+
+    /// Number of actual GPU instanced frames since start.
+    fn draw_count(&self) -> u64 {
+        self.state.draw_count.load(Ordering::SeqCst)
+    }
+
+    /// Number of SDF / glyph instances submitted in the last GPU frame.
+    fn prim_count(&self) -> usize {
+        self.state.prim_count.load(Ordering::SeqCst)
+    }
+
+    /// Whether a screen reader / UIA client has activated the AccessKit tree.
+    fn ax_active(&self) -> bool {
+        self.state.ax_active.load(Ordering::SeqCst)
+    }
+
+    /// Start JSONL trace recording (tree / patch / event).
+    fn start_trace(&self, path: &str) -> PyResult<()> {
+        let f = std::fs::File::create(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        *self.state.trace.lock().unwrap() = Some(f);
+        Ok(())
+    }
+
+    fn stop_trace(&self) {
+        *self.state.trace.lock().unwrap() = None;
+    }
+
+    /// Deterministically replay a JSONL trace of set_tree / apply_patch records.
+    fn replay(&self, path: &str) -> PyResult<String> {
+        let text = std::fs::read_to_string(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let mut applied = 0usize;
+        let mut events = 0usize;
+        for line in text.lines() {
+            if line.trim().is_empty() { continue; }
+            let v: Value = serde_json::from_str(line)
+                .map_err(|e| PyValueError::new_err(format!("bad trace line: {e}")))?;
+            match v.get("kind").and_then(|k| k.as_str()) {
+                Some("tree") => {
+                    let node = serde_json::from_value(v["data"].clone())
+                        .map_err(|e| PyValueError::new_err(format!("bad tree in trace: {e}")))?;
+                    *self.state.tree.write().unwrap() = node;
+                    applied += 1;
+                }
+                Some("patch") => {
+                    let req: PatchRequest = serde_json::from_value(v["data"].clone())
+                        .map_err(|e| PyValueError::new_err(format!("bad patch in trace: {e}")))?;
+                    let (w, h) = *self.state.viewport.read().unwrap();
+                    let mut candidate = self.state.tree.read().unwrap().clone();
+                    layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
+                    let mut evs = Vec::new();
+                    apply_ops(&mut candidate, &req.ops, &mut evs)
+                        .map_err(|e| PyValueError::new_err(format!("replay failed: {e}")))?;
+                    layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
+                    *self.state.tree.write().unwrap() = candidate;
+                    events += evs.len();
+                    self.state.events.lock().unwrap().extend(evs);
+                    applied += 1;
+                }
+                Some("focus") => {
+                    *self.state.focus.lock().unwrap() = v["data"]["id"].as_str().map(str::to_owned);
+                    applied += 1;
+                }
+                Some("ime_commit") => {
+                    let text = v["data"]["text"].as_str().unwrap_or("");
+                    commit_ime_text(&self.state, text);
+                    applied += 1;
+                }
+                Some("event") => {
+                    if v["data"]["type"] == "focus" {
+                        *self.state.focus.lock().unwrap() = v["data"]["id"].as_str().map(str::to_owned);
+                    }
+                    events += 1;
+                }
+                _ => {}
+            }
+        }
+        self.state.notify();
+        Ok(json!({"applied": applied, "events": events}).to_string())
+    }
+
+    /// Spawn the wgpu window on a dedicated thread, releasing the GIL.
+    fn start(&self, py: Python<'_>) {
+        let state = self.state.clone();
+        py.detach(move || {
+            std::thread::spawn(move || run_loop(state));
+        });
+    }
+
+    fn stop(&self) {
+        self.state.running.store(false, Ordering::SeqCst);
+        self.state.notify();
+    }
+
+    fn is_running(&self) -> bool {
+        self.state.running.load(Ordering::SeqCst)
+    }
+}
+
+#[pymodule]
+fn vela(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<App>()?;
+    Ok(())
+}

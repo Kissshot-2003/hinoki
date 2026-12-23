@@ -1,1 +1,7 @@
-L3RhcmdldC8KdmVsYS5weWQKKi5weWQKKi5kbGwKX19weWNhY2hlX18vCioucHljCnRyYWNlKi5qc29ubAo=
+/target/
+vela.pyd
+*.pyd
+*.dll
+__pycache__/
+*.pyc
+trace*.jsonl

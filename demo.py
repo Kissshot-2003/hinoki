@@ -1,1 +1,142 @@
-IiIiVmVsYSB2MyBkZW1vOiBkZWNsYXJhdGl2ZSBVSSArIEFJIHByb3RvY29sICsgSU1FICsgZGlydHktZnJhbWUgcmVuZGVyaW5nLiIiIgppbXBvcnQganNvbgppbXBvcnQgdGltZQoKaW1wb3J0IHZlbGEKZnJvbSB2ZWxhX2FwaSBpbXBvcnQgKAogICAgYnV0dG9uLCBjaGVja2JveCwgY29sLCBoZXhfY29sb3IsIGlucHV0IGFzIGlucCwgcGF0Y2gsIHJvdywgc2Nyb2xsLCBzbGlkZXIsIHRleHQsIHRleHRhcmVhLAopCgp0YXNrX2l0ZW1zID0gWwogICAgYnV0dG9uKGYidGFza197aX0iLCBmIuS7u+WKoSB7aSArIDF977ya6K+E5a6h6YWN572uIHtpICsgMX0iLCBoZWlnaHQ9MzIsIHJhZGl1cz02LAogICAgICAgICAgIGJnPWhleF9jb2xvcigiI0VFRjRGRiIpLCBmZz1oZXhfY29sb3IoIiMxRjJBNDAiKSkKICAgIGZvciBpIGluIHJhbmdlKDE1KQpdCgoKdWkgPSAoCiAgICBjb2woInJvb3QiLCBwYWRkaW5nPTI0LCBnYXA9MTIsIGJnPWhleF9jb2xvcigiI0Y0RjZGQSIpKQogICAgLmNoaWxkKHRleHQoInRpdGxlIiwgIlZlbGEgwrcgUnVzdCB3Z3B1ICsgUHl0aG9uIiwgZm9udF9zaXplPTIyLCBoZWlnaHQ9MzQsIGZnPWhleF9jb2xvcigiIzE0MUUzMyIpKSkKICAgIC5jaGlsZCh0ZXh0KCJzdWJ0aXRsZSIsICJVSSDljbPmlbDmja7vvJror63kuYnmoJEgPSDml6Dpmpznoo3moJEgPSBBSSDmo4Dmn6XmoJEiLCBmb250X3NpemU9MTQsIGZnPWhleF9jb2xvcigiIzRCNTg3MCIpKSkKICAgIC5jaGlsZCgKICAgICAgICBjb2woImNhcmQiLCBwYWRkaW5nPTE2LCBnYXA9MTAsIGJnPWhleF9jb2xvcigiI0ZGRkZGRiIpLCByYWRpdXM9MTApCiAgICAgICAgLmNoaWxkKHRleHQoImNhcmRfdGl0bGUiLCAiQUkg5Y+v6K+75YaZ5ZCM5LiA5qO16K+t5LmJ5qCRIiwgZm9udF9zaXplPTE2LCBmZz1oZXhfY29sb3IoIiMxRjJBNDAiKSkpCiAgICAgICAgLmNoaWxkKGlucCgidXNlcm5hbWUiLCAi5rSb5qmZIiwgd2lkdGg9MjQwLCBmZz1oZXhfY29sb3IoIiMxNDFFMzMiKSkpCiAgICAgICAgLmNoaWxkKGNoZWNrYm94KCJhZ3JlZSIsICLlkK/nlKggQUkg6Ieq5Yqo5pON5L2cIiwgY2hlY2tlZD1UcnVlLCBmZz1oZXhfY29sb3IoIiMxRjJBNDAiKSkpCiAgICAgICAgLmNoaWxkKHNsaWRlcigidm9sdW1lIiwgNjUsIHdpZHRoPTI0MCkpCiAgICAgICAgLmNoaWxkKAogICAgICAgICAgICByb3coImFjdGlvbnMiLCBnYXA9MTApCiAgICAgICAgICAgIC5jaGlsZChidXR0b24oImJ0bl9wcmltYXJ5IiwgIuehruiupCIsIHdpZHRoPTEyMCwgYmc9aGV4X2NvbG9yKCIjMjE2RUVBIiksIGZnPWhleF9jb2xvcigiI0ZGRkZGRiIpLCByYWRpdXM9OCkpCiAgICAgICAgICAgIC5jaGlsZChidXR0b24oImJ0bl9jYW5jZWwiLCAi5Y+W5raIIiwgd2lkdGg9MTIwLCBiZz1oZXhfY29sb3IoIiNFNUU5RjIiKSwgZmc9aGV4X2NvbG9yKCIjMzM0MTVDIiksIHJhZGl1cz04KSkKICAgICAgICApCiAgICApCiAgICAuY2hpbGQoYnV0dG9uKCJidG5faGVsbG8iLCAi54K55Ye75oiRIiwgd2lkdGg9MTgwLCBiZz1oZXhfY29sb3IoIiMyMTZFRUEiKSwgZmc9aGV4X2NvbG9yKCIjRkZGRkZGIiksIHJhZGl1cz04KSkKICAgIC5jaGlsZCgKICAgICAgICByb3coImJvdHRvbV9yb3ciLCBnYXA9MTYpCiAgICAgICAgLmNoaWxkKHNjcm9sbCgidGFza19saXN0IiwgaGVpZ2h0PTE1MCwgd2lkdGg9MzAwLCBwYWRkaW5nPTgsIGdhcD02LCBiZz1oZXhfY29sb3IoIiNGRkZGRkYiKSwgcmFkaXVzPTgpCiAgICAgICAgICAgICAgIC5jaGlsZCgqdGFza19pdGVtcykpCiAgICAgICAgLmNoaWxkKHRleHRhcmVhKCJub3RlcyIsICLlpJrooYzmlofmnKzvvJrmlK/mjIHpgInljLrjgIFTaGlmdCDmianlsZXjgIFDdHJsK0EvQy9YL1ZcbueCueWHu+aLlumAieaIluebtOaOpeeUqOmUruebmOe8lui+kSIsIGhlaWdodD0xNTAsIHdpZHRoPTMyMCwgZmc9aGV4X2NvbG9yKCIjMTQxRTMzIikpKQogICAgKQopCgphcHAgPSB2ZWxhLkFwcCgpCmFwcC5zdGFydF90cmFjZSgidHJhY2UuanNvbmwiKQphcHAuc2V0X3RyZWUodWkudG9fanNvbigpKQphcHAuc3RhcnQoKQp0aW1lLnNsZWVwKDAuNikKCnByaW50KCI9PT0gQUkg6K+75Y+W77yadG9rZW4g6aKE566X6KeG5Zu+IChpbnNwZWN0KSA9PT0iKQpwcmludChhcHAuaW5zcGVjdCgzMjAsIDUpKQoKcHJpbnQoIj09PSDlt67ph4/lkIzmraUgKGRpZmZfdHJlZSAtPiBhcHBseV9wYXRjaCkgPT09IikKcHJpbnQoImluaXRpYWw6IiwgYXBwLmRpZmZfdHJlZSgpKQpwcmludCgKICAgIGFwcC5hcHBseV9wYXRjaCgKICAgICAgICBwYXRjaCgKICAgICAgICAgICAgInR4LTEiLAogICAgICAgICAgICB7Im9wIjogInNldF9sYWJlbCIsICJpZCI6ICJ0aXRsZSIsICJsYWJlbCI6ICJWZWxhIMK3IEFJIOW3suaOpeeuoeeVjOmdoiJ9LAogICAgICAgICAgICB7Im9wIjogInNldF92YWx1ZSIsICJpZCI6ICJ2b2x1bWUiLCAidmFsdWUiOiAiODgifSwKICAgICAgICAgICAgeyJvcCI6ICJzZXRfYmciLCAiaWQiOiAiYnRuX2hlbGxvIiwgImJnIjogaGV4X2NvbG9yKCIjMEQ5NDg4Iil9LAogICAgICAgICAgICB7CiAgICAgICAgICAgICAgICAib3AiOiAiaW5zZXJ0IiwKICAgICAgICAgICAgICAgICJwYXJlbnQiOiAiY2FyZCIsCiAgICAgICAgICAgICAgICAiaW5kZXgiOiAxLAogICAgICAgICAgICAgICAgIm5vZGUiOiB7CiAgICAgICAgICAgICAgICAgICAgImlkIjogImFpX25vdGUiLAogICAgICAgICAgICAgICAgICAgICJyb2xlIjogInRleHQiLAogICAgICAgICAgICAgICAgICAgICJsYWJlbCI6ICLov5nkuIDooYznlLEgQUkgcGF0Y2gg5o+S5YWlIiwKICAgICAgICAgICAgICAgICAgICAiZm9udF9zaXplIjogMTQsCiAgICAgICAgICAgICAgICAgICAgImZnIjogaGV4X2NvbG9yKCIjMEQ5NDg4IiksCiAgICAgICAgICAgICAgICB9LAogICAgICAgICAgICB9LAogICAgICAgICkKICAgICkKKQpwcmludCgiZGlmZjoiLCBhcHAuZGlmZl90cmVlKCkpCgpwcmludCgiPT09IOWksei0peS6i+WKoeiHquWKqOWbnua7miA9PT0iKQp0cnk6CiAgICBhcHAuYXBwbHlfcGF0Y2goCiAgICAgICAgcGF0Y2goCiAgICAgICAgICAgICJ0eC1iYWQiLAogICAgICAgICAgICB7Im9wIjogInNldF9sYWJlbCIsICJpZCI6ICJ0aXRsZSIsICJsYWJlbCI6ICLkuI3or6XnlJ/mlYgifSwKICAgICAgICAgICAgeyJvcCI6ICJzZXRfbGFiZWwiLCAiaWQiOiAibm90X2V4aXN0cyIsICJsYWJlbCI6ICJ4In0sCiAgICAgICAgKQogICAgKQpleGNlcHQgVmFsdWVFcnJvciBhcyBlOgogICAgcHJpbnQoInJlamVjdGVkOiIsIGUpCnByaW50KCJ0aXRsZSDkv53mjIE6IiwganNvbi5sb2FkcyhhcHAuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVswXVsibGFiZWwiXSkKCnByaW50KCI9PT0g6ISa5pys5YyW6L6T5YWlICsgdHJhY2Ug5b2V5Yi2ID09PSIpCnByaW50KGFwcC5hcHBseV9wYXRjaChwYXRjaCgidHgtY2xpY2siLCB7Im9wIjogImNsaWNrIiwgImlkIjogImJ0bl9wcmltYXJ5In0pKSkKcHJpbnQoImV2ZW50czoiLCBhcHAuZXZlbnRzKCkpCgpwcmludCgiPT09IOS4reaWhyBJTUUg57uE5ZCI5oCB77yIcHJlZWRpdCDkuI3kuIvlj5HvvIxjb21taXQg5omN5YaZ5YWl77yJPT09IikKYXBwLnNldF9mb2N1cygidXNlcm5hbWUiKQphcHAuc2ltdWxhdGVfaW1lKCJlbmFibGVkIikKYXBwLnNpbXVsYXRlX2ltZSgicHJlZWRpdCIsICJuYW4iLCAoMCwgMykpCnByaW50KCJpbWVfc3RhdGU6IiwgYXBwLmltZV9zdGF0ZSgpKQphcHAuc2ltdWxhdGVfaW1lKCJjb21taXQiLCAi5Y2X5LqsIikKYnlfaWQgPSB7blsiaWQiXTogbiBmb3IgbiBpbiBqc29uLmxvYWRzKGFwcC5kdW1wX3RyZWUoVHJ1ZSkpWyJjaGlsZHJlbiJdWzJdWyJjaGlsZHJlbiJdfQpwcmludCgidXNlcm5hbWU6IiwgYnlfaWRbInVzZXJuYW1lIl1bInZhbHVlIl0pCmFwcC5zaW11bGF0ZV9pbWUoImRpc2FibGVkIikKCnByaW50KCI9PT0gQWNjZXNzS2l077ya5ZCM5LiA5qO15qCR55qEIFVJQSDmipXlvbEgKyBBY3Rpb25SZXF1ZXN0ZWQg5Zue6YCBID09PSIpCmF4ID0ge25bImlkIl06IG4gZm9yIG4gaW4ganNvbi5sb2FkcyhhcHAuYXhfdHJlZSgpKX0KcHJpbnQoInJvbGVzOiIsIHtrOiBheFtrXVsicm9sZSJdIGZvciBrIGluICgidXNlcm5hbWUiLCAiYWdyZWUiLCAidm9sdW1lIiwgImJ0bl9wcmltYXJ5Iil9KQphcHAuc2ltdWxhdGVfYXhfYWN0aW9uKCJzZXRfdmFsdWUiLCAidXNlcm5hbWUiLCAiQVgg5YaZ5YWlIikKYXBwLnNpbXVsYXRlX2F4X2FjdGlvbigiY2xpY2siLCAiYWdyZWUiKQphcHAuc2ltdWxhdGVfYXhfYWN0aW9uKCJpbmNyZW1lbnQiLCAidm9sdW1lIikKcHJpbnQoImV2ZW50czoiLCBhcHAuZXZlbnRzKCkpCnByaW50KCJheF9hY3RpdmUgKFVJQSBjbGllbnQpOiIsIGFwcC5heF9hY3RpdmUoKSkKCnByaW50KCI9PT0g5paH5pys6YCJ5Yy6ICsg5rua5Yqo5a655ZmoID09PSIpCmFwcC5zZXRfc2VsZWN0aW9uKCJub3RlcyIsIDAsIDQpCnByaW50KCJzZWxlY3Rpb246IiwgYXBwLnNlbGVjdGlvbl9zdGF0ZSgibm90ZXMiKSkKYXBwLnNpbXVsYXRlX2F4X2FjdGlvbigic2V0X3RleHRfc2VsZWN0aW9uIiwgInVzZXJuYW1lIiwgIjA6MiIpCnByaW50KCJBWCDpgInljLo6IiwgYXBwLnNlbGVjdGlvbl9zdGF0ZSgidXNlcm5hbWUiKSkKYXBwLnNjcm9sbF90bygidGFza19saXN0IiwgNjApCmFwcC5lbnN1cmVfdmlzaWJsZSgidGFza18wIikgICMg6Ieq5Yqo5rua5Zue6aG26YOoCmFwcC5zY3JvbGxfYnkoInRhc2tfbGlzdCIsIDM2KQpwcmludCgic2Nyb2xsX3k6IiwgW24gZm9yIG4gaW4ganNvbi5sb2FkcyhhcHAuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVstMV1bImNoaWxkcmVuIl0gaWYgblsiaWQiXSA9PSAidGFza19saXN0Il1bMF1bInNjcm9sbF95Il0pCmFwcC5zdG9wX3RyYWNlKCkKCnByaW50KCI9PT0gSGVhZGxlc3MgUE5H77yI5LiO56qX5Y+j5ZCM5rqQ5bin57yT5Yay77yJPT09IikKYXBwLnJlbmRlcl9wbmcoInNjcmVlbnNob3QucG5nIiwgOTYwLCA2NDApCnByaW50KCJzYXZlZDogc2NyZWVuc2hvdC5wbmciKQoKcHJpbnQoIj09PSDnoa7lrprmgKcgdHJhY2Ug5Zue5pS+ID09PSIpCmFwcDIgPSB2ZWxhLkFwcCgpCnByaW50KCJyZXBsYXk6IiwgYXBwMi5yZXBsYXkoInRyYWNlLmpzb25sIikpCmFzc2VydCBhcHAyLmR1bXBfdHJlZShUcnVlKSA9PSBhcHAuZHVtcF90cmVlKFRydWUpCnByaW50KCJyZXBsYXkgbWF0Y2hlcyBsaXZlIHRyZWU6IFRydWUiKQoKcHJpbnQoIlxu56qX5Y+j5bey5omT5byA44CC54K55Ye76L6T5YWl5qGGL+WkjemAieahhi/mu5HlnZfor5Xor5XvvJvnqbrpl7Lml7bpm7bph43nu5jvvIxkcmF3X2NvdW50IOWPr+eUqCBwYWQg6KeC5a+f44CCIikKdHJ5OgogICAgd2hpbGUgYXBwLmlzX3J1bm5pbmcoKToKICAgICAgICBldiA9IGpzb24ubG9hZHMoYXBwLmV2ZW50cygpKQogICAgICAgIGlmIGV2OgogICAgICAgICAgICBwcmludCgiZXZlbnQ6IiwgZXYpCiAgICAgICAgdGltZS5zbGVlcCgwLjI1KQpleGNlcHQgS2V5Ym9hcmRJbnRlcnJ1cHQ6CiAgICBhcHAuc3RvcCgpCg==
+"""Vela v3 demo: declarative UI + AI protocol + IME + dirty-frame rendering."""
+import json
+import time
+
+import vela
+from vela_api import (
+    button, checkbox, col, hex_color, input as inp, patch, row, scroll, slider, text, textarea,
+)
+
+task_items = [
+    button(f"task_{i}", f"任务 {i + 1}：评审配置 {i + 1}", height=32, radius=6,
+           bg=hex_color("#EEF4FF"), fg=hex_color("#1F2A40"))
+    for i in range(15)
+]
+
+
+ui = (
+    col("root", padding=24, gap=12, bg=hex_color("#F4F6FA"))
+    .child(text("title", "Vela · Rust wgpu + Python", font_size=22, height=34, fg=hex_color("#141E33")))
+    .child(text("subtitle", "UI 即数据：语义树 = 无障碍树 = AI 检查树", font_size=14, fg=hex_color("#4B5870")))
+    .child(
+        col("card", padding=16, gap=10, bg=hex_color("#FFFFFF"), radius=10)
+        .child(text("card_title", "AI 可读写同一棵语义树", font_size=16, fg=hex_color("#1F2A40")))
+        .child(inp("username", "洛橙", width=240, fg=hex_color("#141E33")))
+        .child(checkbox("agree", "启用 AI 自动操作", checked=True, fg=hex_color("#1F2A40")))
+        .child(slider("volume", 65, width=240))
+        .child(
+            row("actions", gap=10)
+            .child(button("btn_primary", "确认", width=120, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8))
+            .child(button("btn_cancel", "取消", width=120, bg=hex_color("#E5E9F2"), fg=hex_color("#33415C"), radius=8))
+        )
+    )
+    .child(button("btn_hello", "点击我", width=180, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8))
+    .child(
+        row("bottom_row", gap=16)
+        .child(scroll("task_list", height=150, width=300, padding=8, gap=6, bg=hex_color("#FFFFFF"), radius=8)
+               .child(*task_items))
+        .child(textarea("notes", "多行文本：支持选区、Shift 扩展、Ctrl+A/C/X/V\n点击拖选或直接用键盘编辑", height=150, width=320, fg=hex_color("#141E33")))
+    )
+)
+
+app = vela.App()
+app.start_trace("trace.jsonl")
+app.set_tree(ui.to_json())
+app.start()
+time.sleep(0.6)
+
+print("=== AI 读取：token 预算视图 (inspect) ===")
+print(app.inspect(320, 5))
+
+print("=== 差量同步 (diff_tree -> apply_patch) ===")
+print("initial:", app.diff_tree())
+print(
+    app.apply_patch(
+        patch(
+            "tx-1",
+            {"op": "set_label", "id": "title", "label": "Vela · AI 已接管界面"},
+            {"op": "set_value", "id": "volume", "value": "88"},
+            {"op": "set_bg", "id": "btn_hello", "bg": hex_color("#0D9488")},
+            {
+                "op": "insert",
+                "parent": "card",
+                "index": 1,
+                "node": {
+                    "id": "ai_note",
+                    "role": "text",
+                    "label": "这一行由 AI patch 插入",
+                    "font_size": 14,
+                    "fg": hex_color("#0D9488"),
+                },
+            },
+        )
+    )
+)
+print("diff:", app.diff_tree())
+
+print("=== 失败事务自动回滚 ===")
+try:
+    app.apply_patch(
+        patch(
+            "tx-bad",
+            {"op": "set_label", "id": "title", "label": "不该生效"},
+            {"op": "set_label", "id": "not_exists", "label": "x"},
+        )
+    )
+except ValueError as e:
+    print("rejected:", e)
+print("title 保持:", json.loads(app.dump_tree(True))["children"][0]["label"])
+
+print("=== 脚本化输入 + trace 录制 ===")
+print(app.apply_patch(patch("tx-click", {"op": "click", "id": "btn_primary"})))
+print("events:", app.events())
+
+print("=== 中文 IME 组合态（preedit 不下发，commit 才写入）===")
+app.set_focus("username")
+app.simulate_ime("enabled")
+app.simulate_ime("preedit", "nan", (0, 3))
+print("ime_state:", app.ime_state())
+app.simulate_ime("commit", "南京")
+by_id = {n["id"]: n for n in json.loads(app.dump_tree(True))["children"][2]["children"]}
+print("username:", by_id["username"]["value"])
+app.simulate_ime("disabled")
+
+print("=== AccessKit：同一棵树的 UIA 投影 + ActionRequested 回送 ===")
+ax = {n["id"]: n for n in json.loads(app.ax_tree())}
+print("roles:", {k: ax[k]["role"] for k in ("username", "agree", "volume", "btn_primary")})
+app.simulate_ax_action("set_value", "username", "AX 写入")
+app.simulate_ax_action("click", "agree")
+app.simulate_ax_action("increment", "volume")
+print("events:", app.events())
+print("ax_active (UIA client):", app.ax_active())
+
+print("=== 文本选区 + 滚动容器 ===")
+app.set_selection("notes", 0, 4)
+print("selection:", app.selection_state("notes"))
+app.simulate_ax_action("set_text_selection", "username", "0:2")
+print("AX 选区:", app.selection_state("username"))
+app.scroll_to("task_list", 60)
+app.ensure_visible("task_0")  # 自动滚回顶部
+app.scroll_by("task_list", 36)
+print("scroll_y:", [n for n in json.loads(app.dump_tree(True))["children"][-1]["children"] if n["id"] == "task_list"][0]["scroll_y"])
+app.stop_trace()
+
+print("=== Headless PNG（与窗口同源帧缓冲）===")
+app.render_png("screenshot.png", 960, 640)
+print("saved: screenshot.png")
+
+print("=== 确定性 trace 回放 ===")
+app2 = vela.App()
+print("replay:", app2.replay("trace.jsonl"))
+assert app2.dump_tree(True) == app.dump_tree(True)
+print("replay matches live tree: True")
+
+print("\n窗口已打开。点击输入框/复选框/滑块试试；空闲时零重绘，draw_count 可用 pad 观察。")
+try:
+    while app.is_running():
+        ev = json.loads(app.events())
+        if ev:
+            print("event:", ev)
+        time.sleep(0.25)
+except KeyboardInterrupt:
+    app.stop()

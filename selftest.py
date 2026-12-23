@@ -1,1 +1,398 @@
-IiIiVmVsYSB2MiBzZWxmLXRlc3Q6IEFJIHByb3RvY29sLCBkaWZmLCB0cmFjZSByZXBsYXksIGNvbnRyb2xzLCBkaXJ0eS1mcmFtZSBnYXRpbmcuIiIiCmltcG9ydCBqc29uCmltcG9ydCBvcwppbXBvcnQgdGltZQoKaW1wb3J0IHZlbGEKZnJvbSB2ZWxhX2FwaSBpbXBvcnQgKAogICAgYnV0dG9uLCBjaGVja2JveCwgY29sLCBoZXhfY29sb3IsIGlucHV0IGFzIGlucCwgcGF0Y2gsIHJvdywgc2Nyb2xsLCBzbGlkZXIsIHRleHQsIHRleHRhcmVhLAopCgoKZGVmIF9mbGF0dGVuKG5vZGUpOgogICAgeWllbGQgbm9kZQogICAgZm9yIGMgaW4gbm9kZS5nZXQoImNoaWxkcmVuIiwgW10pOgogICAgICAgIHlpZWxkIGZyb20gX2ZsYXR0ZW4oYykKCgpkZWYgYnVpbGRfdWkoKToKICAgIHJldHVybiAoCiAgICAgICAgY29sKCJyb290IiwgcGFkZGluZz0yNCwgZ2FwPTEyLCBiZz1oZXhfY29sb3IoIiNGNEY2RkEiKSkKICAgICAgICAuY2hpbGQodGV4dCgidGl0bGUiLCAiVmVsYSDCtyBSdXN0IHdncHUgKyBQeXRob24iLCBmb250X3NpemU9MjIsIGhlaWdodD0zNCwgZmc9aGV4X2NvbG9yKCIjMTQxRTMzIikpKQogICAgICAgIC5jaGlsZCh0ZXh0KCJzdWJ0aXRsZSIsICJVSSDljbPmlbDmja7vvJror63kuYnmoJEgPSDml6Dpmpznoo3moJEgPSBBSSDmo4Dmn6XmoJEiLCBmb250X3NpemU9MTQsIGZnPWhleF9jb2xvcigiIzRCNTg3MCIpKSkKICAgICAgICAuY2hpbGQoCiAgICAgICAgICAgIGNvbCgiY2FyZCIsIHBhZGRpbmc9MTYsIGdhcD0xMCwgYmc9aGV4X2NvbG9yKCIjRkZGRkZGIiksIHJhZGl1cz0xMCkKICAgICAgICAgICAgLmNoaWxkKHRleHQoImNhcmRfdGl0bGUiLCAiQUkg5Y+v6K+75YaZ5ZCM5LiA5qO16K+t5LmJ5qCRIiwgZm9udF9zaXplPTE2LCBmZz1oZXhfY29sb3IoIiMxRjJBNDAiKSkpCiAgICAgICAgICAgIC5jaGlsZChpbnAoInVzZXJuYW1lIiwgIua0m+apmSIsIHdpZHRoPTI0MCwgZmc9aGV4X2NvbG9yKCIjMTQxRTMzIikpKQogICAgICAgICAgICAuY2hpbGQoY2hlY2tib3goImFncmVlIiwgIuWQr+eUqCBBSSDoh6rliqjmk43kvZwiLCBjaGVja2VkPVRydWUsIGZnPWhleF9jb2xvcigiIzFGMkE0MCIpKSkKICAgICAgICAgICAgLmNoaWxkKHNsaWRlcigidm9sdW1lIiwgNjUsIHdpZHRoPTI0MCkpCiAgICAgICAgICAgIC5jaGlsZCgKICAgICAgICAgICAgICAgIHJvdygiYWN0aW9ucyIsIGdhcD0xMCkKICAgICAgICAgICAgICAgIC5jaGlsZChidXR0b24oImJ0bl9wcmltYXJ5IiwgIuehruiupCIsIHdpZHRoPTEyMCwgYmc9aGV4X2NvbG9yKCIjMjE2RUVBIiksIGZnPWhleF9jb2xvcigiI0ZGRkZGRiIpLCByYWRpdXM9OCkpCiAgICAgICAgICAgICAgICAuY2hpbGQoYnV0dG9uKCJidG5fY2FuY2VsIiwgIuWPlua2iCIsIHdpZHRoPTEyMCwgYmc9aGV4X2NvbG9yKCIjRTVFOUYyIiksIGZnPWhleF9jb2xvcigiIzMzNDE1QyIpLCByYWRpdXM9OCkpCiAgICAgICAgICAgICkKICAgICAgICApCiAgICAgICAgLmNoaWxkKGJ1dHRvbigiYnRuX2hlbGxvIiwgIueCueWHu+aIkSIsIHdpZHRoPTE4MCwgYmc9aGV4X2NvbG9yKCIjMjE2RUVBIiksIGZnPWhleF9jb2xvcigiI0ZGRkZGRiIpLCByYWRpdXM9OCkpCiAgICApCgoKZGVmIG1haW4oKToKICAgIHVpID0gYnVpbGRfdWkoKQogICAgYXBwID0gdmVsYS5BcHAoKQogICAgYXBwLnN0YXJ0X3RyYWNlKCJ0cmFjZS5qc29ubCIpCiAgICBhcHAuc2V0X3RyZWUodWkudG9fanNvbigpKQoKICAgICMgMS4gc2VtYW50aWMgdHJlZSArIGJvdW5kcwogICAgdHJlZSA9IGpzb24ubG9hZHMoYXBwLmR1bXBfdHJlZShUcnVlKSkKICAgIGFzc2VydCB0cmVlWyJib3VuZHMiXSA9PSBbMC4wLCAwLjAsIDk2MC4wLCA2NDAuMF0sIHRyZWVbImJvdW5kcyJdCiAgICBieV9pZCA9IHtuWyJpZCJdOiBuIGZvciBuIGluIHRyZWVbImNoaWxkcmVuIl1bMl1bImNoaWxkcmVuIl19CiAgICBhc3NlcnQgYnlfaWRbInVzZXJuYW1lIl1bInZhbHVlIl0gPT0gIua0m+apmSIKICAgIGFzc2VydCBieV9pZFsiYWdyZWUiXVsidmFsdWUiXSA9PSAiMSIKICAgIGFzc2VydCBieV9pZFsidm9sdW1lIl1bInZhbHVlIl0gPT0gIjY1IgogICAgcHJpbnQoIltQQVNTXSBzZW1hbnRpYyB0cmVlICsgbGF5b3V0IGJvdW5kcyArIGNvbnRyb2wgdmFsdWVzIikKCiAgICAjIDIuIHRva2VuIGJ1ZGdldAogICAgdmlldyA9IGpzb24ubG9hZHMoYXBwLmluc3BlY3QoMzIwLCA1KSkKICAgIGFzc2VydCB2aWV3WyJ0cnVuY2F0ZWQiXSBpcyBUcnVlCiAgICBhc3NlcnQgdmlld1siZXN0X3Rva2VucyJdIDw9IDMyMCwgdmlld1siZXN0X3Rva2VucyJdCiAgICByb290cyA9IHtuWyJpZCJdOiBuIGZvciBuIGluIHZpZXdbInRyZWUiXVsiY2hpbGRyZW4iXX0KICAgIGFzc2VydCAiY2FyZCIgaW4gcm9vdHMsIHJvb3RzLmtleXMoKQogICAgaWRzID0gW25bImlkIl0gZm9yIG4gaW4gcm9vdHNbImNhcmQiXVsiY2hpbGRyZW4iXV0KICAgIGFzc2VydCBpZHMgYW5kIGlkc1swXSBpbiAoInVzZXJuYW1lIiwgImFncmVlIiwgInZvbHVtZSIsICJidG5fcHJpbWFyeSIsICJidG5fY2FuY2VsIiksIGlkcwogICAgcHJpbnQoZiJbUEFTU10gaW5zcGVjdCB0b2tlbiBidWRnZXQ6IGVzdD17dmlld1snZXN0X3Rva2VucyddfSwgaW50ZXJhY3RpdmUtZmlyc3Q9e2lkc30iKQoKICAgICMgMy4gZGlmZiAtPiBhcHBseV9wYXRjaCByb3VuZHRyaXAKICAgIGZpcnN0ID0ganNvbi5sb2FkcyhhcHAuZGlmZl90cmVlKCkpCiAgICBhc3NlcnQgZmlyc3QuZ2V0KCJpbml0aWFsIikgaXMgVHJ1ZQogICAgYXNzZXJ0IGFwcC5hcHBseV9wYXRjaChqc29uLmR1bXBzKGZpcnN0KSkgICMgaW5pdGlhbCBwYXlsb2FkIGlzIGEgc2FmZSBuby1vcAogICAgYXBwLmFwcGx5X3BhdGNoKHBhdGNoKCJ0MSIsIHsib3AiOiAic2V0X2xhYmVsIiwgImlkIjogInRpdGxlIiwgImxhYmVsIjogIkFJIOW3suaOpeeuoSJ9KSkKICAgIGQgPSBqc29uLmxvYWRzKGFwcC5kaWZmX3RyZWUoKSkKICAgIGFzc2VydCBkWyJvcHMiXSA9PSBbeyJvcCI6ICJzZXRfbGFiZWwiLCAiaWQiOiAidGl0bGUiLCAibGFiZWwiOiAiQUkg5bey5o6l566hIn1dLCBkWyJvcHMiXQogICAgYXNzZXJ0IGFwcC5hcHBseV9wYXRjaChqc29uLmR1bXBzKGQpKQogICAgcHJpbnQoIltQQVNTXSBkaWZmX3RyZWUgLT4gYXBwbHlfcGF0Y2ggY2xvc2VkIGxvb3AiKQoKICAgICMgNC4gYXRvbWljIHJvbGxiYWNrCiAgICB0cnk6CiAgICAgICAgYXBwLmFwcGx5X3BhdGNoKHBhdGNoKCJiYWQiLCB7Im9wIjogInNldF9sYWJlbCIsICJpZCI6ICJ0aXRsZSIsICJsYWJlbCI6ICLkuI3or6XnlJ/mlYgifSwKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgeyJvcCI6ICJzZXRfbGFiZWwiLCAiaWQiOiAiZ2hvc3QiLCAibGFiZWwiOiAieCJ9KSkKICAgICAgICByYWlzZSBBc3NlcnRpb25FcnJvcigic2hvdWxkIGhhdmUgZmFpbGVkIikKICAgIGV4Y2VwdCBWYWx1ZUVycm9yIGFzIGU6CiAgICAgICAgYXNzZXJ0ICJyb2xsZWQgYmFjayIgaW4gc3RyKGUpCiAgICBhc3NlcnQganNvbi5sb2FkcyhhcHAuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVswXVsibGFiZWwiXSA9PSAiQUkg5bey5o6l566hIgogICAgcHJpbnQoIltQQVNTXSBhdG9taWMgdHJhbnNhY3Rpb24gcm9sbGJhY2siKQoKICAgICMgNS4gY29udHJvbHMgKyBwcm9ncmFtbWF0aWNhbGx5IHBhdGNoZWQgc3RhdGUgKyBzY3JpcHRlZCBjbGljawogICAgYXBwLmFwcGx5X3BhdGNoKHBhdGNoKCJ0MiIsCiAgICAgICAgeyJvcCI6ICJzZXRfdmFsdWUiLCAiaWQiOiAidXNlcm5hbWUiLCAidmFsdWUiOiAiV29ya0J1ZGR5In0sCiAgICAgICAgeyJvcCI6ICJzZXRfdmFsdWUiLCAiaWQiOiAiYWdyZWUiLCAidmFsdWUiOiAiMCJ9LAogICAgICAgIHsib3AiOiAic2V0X3ZhbHVlIiwgImlkIjogInZvbHVtZSIsICJ2YWx1ZSI6ICI4OCJ9LAogICAgICAgIHsib3AiOiAic2V0X2VuYWJsZWQiLCAiaWQiOiAiYnRuX2NhbmNlbCIsICJlbmFibGVkIjogRmFsc2V9LAogICAgICAgIHsib3AiOiAiY2xpY2siLCAiaWQiOiAiYnRuX3ByaW1hcnkifSwKICAgICkpCiAgICBldnMgPSBqc29uLmxvYWRzKGFwcC5ldmVudHMoKSkKICAgIGFzc2VydCBhbnkoZS5nZXQoImlkIikgPT0gImJ0bl9wcmltYXJ5IiBmb3IgZSBpbiBldnMpLCBldnMKICAgIHRyeToKICAgICAgICBhcHAuYXBwbHlfcGF0Y2gocGF0Y2goInQzIiwgeyJvcCI6ICJjbGljayIsICJpZCI6ICJidG5fY2FuY2VsIn0pKQogICAgICAgIHJhaXNlIEFzc2VydGlvbkVycm9yKCJkaXNhYmxlZCBjbGljayBzaG91bGQgZmFpbCIpCiAgICBleGNlcHQgVmFsdWVFcnJvcjoKICAgICAgICBwYXNzCiAgICBwcmludCgiW1BBU1NdIGNvbnRyb2xzICsgZGlzYWJsZWQgZ3VhcmQgKyBzY3JpcHRlZCBldmVudHMiKQoKICAgICMgNi4gaGVhZGxlc3MgUE5HCiAgICBhcHAucmVuZGVyX3BuZygic2NyZWVuc2hvdC5wbmciLCA5NjAsIDY0MCkKICAgIGFzc2VydCBvcy5wYXRoLmdldHNpemUoInNjcmVlbnNob3QucG5nIikgPiA1MDAwCiAgICBwcmludCgiW1BBU1NdIGhlYWRsZXNzIFBORyAoc2FtZSBmcmFtZSBzb3VyY2UpIikKCiAgICAjIDcuIElNRSBjb21wb3NpdGlvbjogcHJlZWRpdCBpc29sYXRpb24sIFVURi04IHNlbGVjdGlvbiwgY29tbWl0LCBmb2N1cyBnYXRpbmcKICAgIGFwcC5hcHBseV9wYXRjaChwYXRjaCgidDUiLCB7Im9wIjogInNldF92YWx1ZSIsICJpZCI6ICJ1c2VybmFtZSIsICJ2YWx1ZSI6ICLmtJvmqZkifSkpCiAgICBhcHAuc2V0X2ZvY3VzKCJ1c2VybmFtZSIpCiAgICBhcHAuc2ltdWxhdGVfaW1lKCJlbmFibGVkIikKICAgIGFwcC5zaW11bGF0ZV9pbWUoInByZWVkaXQiLCAibmFuIiwgKDAsIDMpKQogICAgaW0gPSBqc29uLmxvYWRzKGFwcC5pbWVfc3RhdGUoKSkKICAgIGFzc2VydCBpbVsiYWN0aXZlIl0gaXMgVHJ1ZSBhbmQgaW1bInByZWVkaXQiXSA9PSAibmFuIiBhbmQgaW1bInNlbGVjdGlvbiJdID09IFswLCAzXSwgaW0KICAgIGJ5X2lkID0ge25bImlkIl06IG4gZm9yIG4gaW4ganNvbi5sb2FkcyhhcHAuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVsyXVsiY2hpbGRyZW4iXX0KICAgIGFzc2VydCBieV9pZFsidXNlcm5hbWUiXVsidmFsdWUiXSA9PSAi5rSb5qmZIiwgInByZWVkaXQgbXVzdCBub3QgbXV0YXRlIHZhbHVlIgogICAgYXNzZXJ0IGJ5X2lkWyJ1c2VybmFtZSJdWyJwcmVlZGl0Il0gPT0gIm5hbiIKICAgIGFwcC5yZW5kZXJfcG5nKCJpbWVfcHJlZWRpdC5wbmciLCA5NjAsIDY0MCkKICAgIGFzc2VydCBvcy5wYXRoLmdldHNpemUoImltZV9wcmVlZGl0LnBuZyIpID4gNTAwMAogICAgIyBieXRlIG9mZnNldCAxIGZhbGxzIGluc2lkZSB0aGUgMy1ieXRlIFVURi04IGNoYXIgJ+WNlyc7IG11c3QgY2xhbXAgdG8gYSBjaGFyIGJvdW5kYXJ5CiAgICBhcHAuc2ltdWxhdGVfaW1lKCJwcmVlZGl0IiwgIuWNl+S6rCIsICgxLCA0KSkKICAgIGFzc2VydCBqc29uLmxvYWRzKGFwcC5pbWVfc3RhdGUoKSlbInNlbGVjdGlvbiJdID09IFswLCAzXSwgYXBwLmltZV9zdGF0ZSgpCiAgICBhcHAuc2ltdWxhdGVfaW1lKCJjb21taXQiLCAi5Y2X5LqsIikKICAgIGltID0ganNvbi5sb2FkcyhhcHAuaW1lX3N0YXRlKCkpCiAgICBhc3NlcnQgaW1bInByZWVkaXQiXSA9PSAiIiBhbmQgaW1bInNlbGVjdGlvbiJdIGlzIE5vbmUsIGltCiAgICBieV9pZCA9IHtuWyJpZCJdOiBuIGZvciBuIGluIGpzb24ubG9hZHMoYXBwLmR1bXBfdHJlZShUcnVlKSlbImNoaWxkcmVuIl1bMl1bImNoaWxkcmVuIl19CiAgICBhc3NlcnQgYnlfaWRbInVzZXJuYW1lIl1bInZhbHVlIl0gPT0gIua0m+apmeWNl+S6rCIsIGJ5X2lkWyJ1c2VybmFtZSJdCiAgICBldnMgPSBqc29uLmxvYWRzKGFwcC5ldmVudHMoKSkKICAgIGFzc2VydCBhbnkoZVsidHlwZSJdID09ICJpbWVfcHJlZWRpdCIgZm9yIGUgaW4gZXZzKSBhbmQgYW55KGVbInR5cGUiXSA9PSAiaW1lX2NvbW1pdCIgZm9yIGUgaW4gZXZzKSwgZXZzCiAgICBhcHAuc2V0X2ZvY3VzKE5vbmUpCiAgICBhcHAuc2ltdWxhdGVfaW1lKCJkaXNhYmxlZCIpCiAgICBhc3NlcnQganNvbi5sb2FkcyhhcHAuaW1lX3N0YXRlKCkpWyJhY3RpdmUiXSBpcyBGYWxzZQogICAgcHJpbnQoIltQQVNTXSBJTUUgcHJlZWRpdC9jb21taXQgKyBVVEYtOCBzZWxlY3Rpb24gY2xhbXAgKyBmb2N1cyBnYXRpbmciKQoKICAgICMgOC4gQWNjZXNzS2l0IHByb2plY3Rpb246IHNhbWUgaWRzLCBib3VuZHMsIHZhbHVlcywgZm9jdXMgYXMgdGhlIEFJIHNlbWFudGljIHRyZWUKICAgIGF4ID0ge25bImlkIl06IG4gZm9yIG4gaW4ganNvbi5sb2FkcyhhcHAuYXhfdHJlZSgpKX0KICAgIHNlbSA9IHtuWyJpZCJdOiBuIGZvciBuIGluIF9mbGF0dGVuKGpzb24ubG9hZHMoYXBwLmR1bXBfdHJlZShUcnVlKSkpfQogICAgYXNzZXJ0IHNldChheCkgPT0gc2V0KHNlbSksIChzZXQoYXgpIF4gc2V0KHNlbSkpCiAgICBmb3IgayBpbiBzZW06CiAgICAgICAgYXNzZXJ0IFtyb3VuZCh2LCAxKSBmb3IgdiBpbiBheFtrXVsiYm91bmRzIl1dID09IFtyb3VuZCh2LCAxKSBmb3IgdiBpbiBzZW1ba11bImJvdW5kcyJdXSwgKGssIGF4W2tdWyJib3VuZHMiXSwgc2VtW2tdWyJib3VuZHMiXSkKICAgIGFzc2VydCBheFsidXNlcm5hbWUiXVsicm9sZSJdID09ICJUZXh0SW5wdXQiIGFuZCBheFsidXNlcm5hbWUiXVsidmFsdWUiXSA9PSAi5rSb5qmZ5Y2X5LqsIgogICAgYXNzZXJ0IGF4WyJhZ3JlZSJdWyJyb2xlIl0gPT0gIkNoZWNrQm94IiBhbmQgYXhbImFncmVlIl1bInRvZ2dsZWQiXSA9PSAiRmFsc2UiCiAgICBhc3NlcnQgYXhbInZvbHVtZSJdWyJyb2xlIl0gPT0gIlNsaWRlciIgYW5kIGF4WyJ2b2x1bWUiXVsibnVtZXJpY192YWx1ZSJdID09IDg4LjAKICAgIGFzc2VydCAiU2V0VmFsdWUiIGluIGF4WyJ1c2VybmFtZSJdWyJhY3Rpb25zIl0KICAgIGFzc2VydCAiSW5jcmVtZW50IiBpbiBheFsidm9sdW1lIl1bImFjdGlvbnMiXSBhbmQgIkRlY3JlbWVudCIgaW4gYXhbInZvbHVtZSJdWyJhY3Rpb25zIl0KICAgIGFzc2VydCBheFsiYnRuX2NhbmNlbCJdWyJkaXNhYmxlZCJdIGlzIFRydWUgYW5kICJDbGljayIgbm90IGluIGF4WyJidG5fY2FuY2VsIl1bImFjdGlvbnMiXQogICAgYXNzZXJ0IGF4WyJyb290Il1bImZvY3VzZWQiXSBpcyBUcnVlCiAgICBwcmludChmIltQQVNTXSBBY2Nlc3NLaXQgVUlBIHByb2plY3Rpb24gPT0gc2VtYW50aWMgdHJlZSAoe2xlbihheCl9IG5vZGVzLCBib3VuZHMvcm9sZXMvYWN0aW9ucykiKQoKICAgICMgOS4gQWNjZXNzS2l0IEFjdGlvblJlcXVlc3RlZCAtPiB1bmlmaWVkIGlucHV0IHBhdGggKHBhdGNoICsgZXZlbnRzICsgdHJhY2UpCiAgICBhcHAuZXZlbnRzKCkgICMgZHJhaW4KICAgIGFwcC5zaW11bGF0ZV9heF9hY3Rpb24oImZvY3VzIiwgInVzZXJuYW1lIikKICAgIGFzc2VydCB7blsiaWQiXTogbiBmb3IgbiBpbiBqc29uLmxvYWRzKGFwcC5heF90cmVlKCkpfVsidXNlcm5hbWUiXVsiZm9jdXNlZCJdIGlzIFRydWUKICAgIGFwcC5zaW11bGF0ZV9heF9hY3Rpb24oInNldF92YWx1ZSIsICJ1c2VybmFtZSIsICJBWCDnm7TmjqXlhpnlhaUiKQogICAgYXBwLnNpbXVsYXRlX2F4X2FjdGlvbigiY2xpY2siLCAiYWdyZWUiKQogICAgYXBwLnNpbXVsYXRlX2F4X2FjdGlvbigiaW5jcmVtZW50IiwgInZvbHVtZSIpCiAgICBhcHAuc2ltdWxhdGVfYXhfYWN0aW9uKCJkZWNyZW1lbnQiLCAidm9sdW1lIikKICAgIGFwcC5zaW11bGF0ZV9heF9hY3Rpb24oImNsaWNrIiwgImJ0bl9wcmltYXJ5IikKICAgIGFwcC5zaW11bGF0ZV9heF9hY3Rpb24oImNsaWNrIiwgImJ0bl9jYW5jZWwiKSAgIyBkaXNhYmxlZCAtPiBuby1vcAogICAgYXggPSB7blsiaWQiXTogbiBmb3IgbiBpbiBqc29uLmxvYWRzKGFwcC5heF90cmVlKCkpfQogICAgYXNzZXJ0IGF4WyJ1c2VybmFtZSJdWyJ2YWx1ZSJdID09ICJBWCDnm7TmjqXlhpnlhaUiLCBheFsidXNlcm5hbWUiXQogICAgYXNzZXJ0IGF4WyJhZ3JlZSJdWyJ0b2dnbGVkIl0gPT0gIlRydWUiLCBheFsiYWdyZWUiXQogICAgYXNzZXJ0IGF4WyJ2b2x1bWUiXVsibnVtZXJpY192YWx1ZSJdID09IDg4LjAsIGF4WyJ2b2x1bWUiXQogICAgZXZzID0ganNvbi5sb2FkcyhhcHAuZXZlbnRzKCkpCiAgICBhc3NlcnQgYW55KGVbInR5cGUiXSA9PSAiY2hhbmdlIiBhbmQgZVsiaWQiXSA9PSAidXNlcm5hbWUiIGZvciBlIGluIGV2cyksIGV2cwogICAgYXNzZXJ0IGFueShlWyJ0eXBlIl0gPT0gImNoYW5nZSIgYW5kIGVbImlkIl0gPT0gImFncmVlIiBmb3IgZSBpbiBldnMpLCBldnMKICAgIGFzc2VydCBhbnkoZVsidHlwZSJdID09ICJjbGljayIgYW5kIGVbImlkIl0gPT0gImJ0bl9wcmltYXJ5IiBmb3IgZSBpbiBldnMpLCBldnMKICAgIGFzc2VydCBub3QgYW55KGUuZ2V0KCJpZCIpID09ICJidG5fY2FuY2VsIiBmb3IgZSBpbiBldnMpLCBldnMKICAgIHRyYWNlX3RleHQgPSBvcGVuKCJ0cmFjZS5qc29ubCIsIGVuY29kaW5nPSJ1dGYtOCIpLnJlYWQoKQogICAgYXNzZXJ0ICcidHgiOiJheC1zZXRfdmFsdWUiJyBpbiB0cmFjZV90ZXh0IG9yICcidHgiOiAiYXgtc2V0X3ZhbHVlIicgaW4gdHJhY2VfdGV4dAogICAgcHJpbnQoIltQQVNTXSBBY2Nlc3NLaXQgYWN0aW9ucyAtPiB1bmlmaWVkIHBhdGNoL2V2ZW50L3RyYWNlIHBhdGgiKQoKICAgICMgOS41IHNlbGVjdGlvbiwgbXVsdGktbGluZSB0ZXh0IGVkaXRpbmcsIGNsaXBib2FyZCwgSU1FIHJlcGxhY2Utc2VsZWN0aW9uLCBBWCB0ZXh0IGFjdGlvbnMKICAgIGVkID0gdmVsYS5BcHAoKQogICAgZWQuc3RhcnRfdHJhY2UoInRyYWNlX2VkaXQuanNvbmwiKQogICAgZWRpdF91aSA9ICgKICAgICAgICBjb2woInJvb3QiLCBwYWRkaW5nPTIwLCBnYXA9MTIsIGJnPWhleF9jb2xvcigiI0Y0RjZGQSIpKQogICAgICAgIC5jaGlsZChpbnAoIm5hbWUiLCAiSGVsbG/kuJbnlYwiLCB3aWR0aD0zMDAsIGZnPWhleF9jb2xvcigiIzE0MUUzMyIpKSkKICAgICAgICAuY2hpbGQodGV4dGFyZWEoIm5vdGVzIiwgIuesrOS4gOihjCBhbHBoYVxu56ys5LqM6KGMIGJldGFcbuesrOS4ieihjCBnYW1tYSIsIHdpZHRoPTM0MCwgaGVpZ2h0PTkyLCBmZz1oZXhfY29sb3IoIiMxNDFFMzMiKSkpCiAgICApCiAgICBlZC5zZXRfdHJlZShlZGl0X3VpLnRvX2pzb24oKSkKICAgIGVkLnNldF9zZWxlY3Rpb24oIm5hbWUiLCA1LCA3KSAgIyAn5LiW55WMJyBpcyBjaGFycyA1Li43IGluICJIZWxsb+S4lueVjCIKICAgIGFzc2VydCBqc29uLmxvYWRzKGVkLnNlbGVjdGlvbl9zdGF0ZSgibmFtZSIpKVsic2VsZWN0ZWQiXSA9PSAi5LiW55WMIgogICAgZWQuZWRpdF9rZXkoImluc2VydCIsICJSdXN0IikgICMgcmVwbGFjZXMgc2VsZWN0ZWQgJ+S4lueVjCcKICAgIGFzc2VydCBqc29uLmxvYWRzKGVkLmR1bXBfdHJlZShGYWxzZSkpWyJjaGlsZHJlbiJdWzBdWyJ2YWx1ZSJdID09ICJIZWxsb1J1c3QiCiAgICBhc3NlcnQganNvbi5sb2FkcyhlZC5zZWxlY3Rpb25fc3RhdGUoIm5hbWUiKSlbImZvY3VzIl0gPT0gOQoKICAgICMgU2hpZnQrUmlnaHQgZXh0ZW5kcyBzZWxlY3Rpb24sIHBsYWluIExlZnQgY29sbGFwc2VzIHRvIG1pbgogICAgZWQuZWRpdF9rZXkoImhvbWUiKQogICAgZWQuZWRpdF9rZXkoInJpZ2h0Iiwgc2hpZnQ9VHJ1ZSkKICAgIGVkLmVkaXRfa2V5KCJyaWdodCIsIHNoaWZ0PVRydWUpCiAgICBhc3NlcnQganNvbi5sb2FkcyhlZC5zZWxlY3Rpb25fc3RhdGUoIm5hbWUiKSlbInNlbGVjdGVkIl0gPT0gIkhlIgogICAgZWQuZWRpdF9rZXkoImxlZnQiKQogICAgYXNzZXJ0IGpzb24ubG9hZHMoZWQuc2VsZWN0aW9uX3N0YXRlKCJuYW1lIikpWyJzZWxlY3RlZCJdID09ICIiCiAgICBhc3NlcnQganNvbi5sb2FkcyhlZC5zZWxlY3Rpb25fc3RhdGUoIm5hbWUiKSlbImZvY3VzIl0gPT0gMAoKICAgICMgQ3RybCtBIC8gQ3RybCtDIC8gQ3RybCtWIHJvdW5kdHJpcCB0aHJvdWdoIHRoZSBzeXN0ZW0gY2xpcGJvYXJkICh3aXRoIGZhbGxiYWNrKQogICAgZWQuZWRpdF9rZXkoImEiLCBjdHJsPVRydWUpCiAgICBhc3NlcnQganNvbi5sb2FkcyhlZC5zZWxlY3Rpb25fc3RhdGUoIm5hbWUiKSlbInNlbGVjdGVkIl0gPT0gIkhlbGxvUnVzdCIKICAgIGVkLmVkaXRfa2V5KCJjIiwgY3RybD1UcnVlKQogICAgZWQuc2V0X3NlbGVjdGlvbigibmFtZSIsIDUsIDUpCiAgICBlZC5lZGl0X2tleSgidiIsIGN0cmw9VHJ1ZSkKICAgIGFzc2VydCBqc29uLmxvYWRzKGVkLmR1bXBfdHJlZShGYWxzZSkpWyJjaGlsZHJlbiJdWzBdWyJ2YWx1ZSJdID09ICJIZWxsb0hlbGxvUnVzdFJ1c3QiCiAgICAjIEJhY2tzcGFjZSByZW1vdmVzIG9uZSB3aG9sZSBVVEYtOCBjaGFyLCBuZXZlciBoYWxmIGEgY29kZXBvaW50CiAgICBlZC5zZXRfc2VsZWN0aW9uKCJuYW1lIiwgNiwgNikKICAgIGVkLmVkaXRfa2V5KCJiYWNrc3BhY2UiKQogICAgYXNzZXJ0IGpzb24ubG9hZHMoZWQuZHVtcF90cmVlKEZhbHNlKSlbImNoaWxkcmVuIl1bMF1bInZhbHVlIl0gPT0gIkhlbGxvZWxsb1J1c3RSdXN0IgogICAgIyBJTUUgY29tcG9zaXRpb24gcmVwbGFjZXMgYW4gYWN0aXZlIHNlbGVjdGlvbgogICAgZWQuYXBwbHlfcGF0Y2gocGF0Y2goInNlbC1yZXAiLCB7Im9wIjogInNldF90ZXh0IiwgImlkIjogIm5hbWUiLCAidmFsdWUiOiAiSGVsbG9Xb3JsZCIsICJzZWxlY3Rpb24iOiBbNSwgMTBdfSkpCiAgICBlZC5zaW11bGF0ZV9pbWUoImVuYWJsZWQiKQogICAgZWQuc2ltdWxhdGVfaW1lKCJwcmVlZGl0IiwgIm5pIiwgKDAsIDIpKQogICAgZWQuc2ltdWxhdGVfaW1lKCJjb21taXQiLCAi5L2gIikKICAgIGFzc2VydCBqc29uLmxvYWRzKGVkLmR1bXBfdHJlZShGYWxzZSkpWyJjaGlsZHJlbiJdWzBdWyJ2YWx1ZSJdID09ICJIZWxsb+S9oCIKICAgIGFzc2VydCBqc29uLmxvYWRzKGVkLnNlbGVjdGlvbl9zdGF0ZSgibmFtZSIpKVsiZm9jdXMiXSA9PSA2CiAgICBlZC5zaW11bGF0ZV9pbWUoImRpc2FibGVkIikKCiAgICAjIE11bHRpbGluZSB0ZXh0YXJlYTogRW50ZXIgaW5zZXJ0cyBuZXdsaW5lLCBVcC9Eb3duIG1vdmUgbGluZXMsIHNpbmdsZS1saW5lIEVudGVyIHN1Ym1pdHMKICAgIGVkLnNldF9mb2N1cygibm90ZXMiKQogICAgZWQuZWRpdF9rZXkoImVuZCIpCiAgICBlZC5lZGl0X2tleSgiZW50ZXIiKQogICAgZWQuZWRpdF9rZXkoImluc2VydCIsICLmlrDooYwiKQogICAgdmFsX25vdGVzID0ganNvbi5sb2FkcyhlZC5kdW1wX3RyZWUoRmFsc2UpKVsiY2hpbGRyZW4iXVsxXVsidmFsdWUiXQogICAgYXNzZXJ0IHZhbF9ub3Rlcy5lbmRzd2l0aCgiXG7mlrDooYwiKSwgcmVwcih2YWxfbm90ZXMpCiAgICBlZC5lZGl0X2tleSgidXAiKQogICAgZWQuZWRpdF9rZXkoImhvbWUiKQogICAgYXNzZXJ0IGpzb24ubG9hZHMoZWQuc2VsZWN0aW9uX3N0YXRlKCJub3RlcyIpKVsiZm9jdXMiXSA8IGxlbih2YWxfbm90ZXMpCiAgICBlZC5zZXRfZm9jdXMoIm5hbWUiKQogICAgZWQuZXZlbnRzKCkgICMgZHJhaW4KICAgIGVkLmVkaXRfa2V5KCJlbnRlciIpCiAgICBhc3NlcnQgYW55KGVbInR5cGUiXSA9PSAic3VibWl0IiBhbmQgZVsiaWQiXSA9PSAibmFtZSIgZm9yIGUgaW4ganNvbi5sb2FkcyhlZC5ldmVudHMoKSkpCgogICAgIyBBY2Nlc3NLaXQgVGV4dFBhdHRlcm46IFNldFRleHRTZWxlY3Rpb24gKyBSZXBsYWNlU2VsZWN0ZWRUZXh0IHZpYSB1bmlmaWVkIHBhdGgKICAgIGVkLnNldF9zZWxlY3Rpb24oIm5hbWUiLCAwLCA1KQogICAgYXhfbmFtZSA9IHtuWyJpZCJdOiBuIGZvciBuIGluIGpzb24ubG9hZHMoZWQuYXhfdHJlZSgpKX1bIm5hbWUiXQogICAgYXNzZXJ0IGF4X25hbWVbInNlbGVjdGlvbiJdID09IFswLCA1XSBhbmQgIlNldFRleHRTZWxlY3Rpb24iIGluIGF4X25hbWVbImFjdGlvbnMiXQogICAgZWQuYXBwbHlfcGF0Y2gocGF0Y2goImF4LXByZXAiLCB7Im9wIjogInNldF90ZXh0IiwgImlkIjogIm5hbWUiLCAidmFsdWUiOiAiYWJjZGVmIiwgInNlbGVjdGlvbiI6IFsxLCA0XX0pKQogICAgZWQuc2ltdWxhdGVfYXhfYWN0aW9uKCJzZXRfdGV4dF9zZWxlY3Rpb24iLCAibmFtZSIsICIyOjUiKQogICAgYXNzZXJ0IGpzb24ubG9hZHMoZWQuc2VsZWN0aW9uX3N0YXRlKCJuYW1lIikpWyJzZWxlY3RlZCJdID09ICJjZGUiCiAgICBlZC5zaW11bGF0ZV9heF9hY3Rpb24oInJlcGxhY2Vfc2VsZWN0ZWRfdGV4dCIsICJuYW1lIiwgIlhZIikKICAgIGFzc2VydCBqc29uLmxvYWRzKGVkLmR1bXBfdHJlZShGYWxzZSkpWyJjaGlsZHJlbiJdWzBdWyJ2YWx1ZSJdID09ICJhYlhZZiIKICAgIGVkLnN0b3BfdHJhY2UoKQogICAgZWRfZXhwZWN0ZWQgPSBlZC5kdW1wX3RyZWUoVHJ1ZSkKICAgIGVkMiA9IHZlbGEuQXBwKCkKICAgIGVkMi5yZXBsYXkoInRyYWNlX2VkaXQuanNvbmwiKQogICAgYXNzZXJ0IGVkMi5kdW1wX3RyZWUoVHJ1ZSkgPT0gZWRfZXhwZWN0ZWQsICJlZGl0L3NlbGVjdGlvbiB0cmFjZSByZXBsYXkgZGl2ZXJnZWQiCiAgICBlZC5zZXRfZm9jdXMoIm5hbWUiKQogICAgZWQuc2V0X3NlbGVjdGlvbigibmFtZSIsIDIsIDUpCiAgICBlZC5yZW5kZXJfcG5nKCJzZWxlY3Rpb25faW5pdGlhbC5wbmciLCA5NjAsIDY0MCkKICAgIHByaW50KCJbUEFTU10gY2hhci1pbmRleCBzZWxlY3Rpb24gKyBtdWx0aS1saW5lIGVkaXRpbmcgKyBjbGlwYm9hcmQgKyBJTUUvQVggcmVwbGFjZSBzZWxlY3Rpb24gKyByZXBsYXkiKQoKICAgICMgOS42IHNjcm9sbCBjb250YWluZXI6IGxheW91dCBvZmZzZXQsIGNsYW1wLCB3aGVlbC9wYXRjaC9BWCBzY3JvbGwsIGVuc3VyZV92aXNpYmxlLCBjbGlwIGN1bGxpbmcKICAgIHNjID0gdmVsYS5BcHAoKQogICAgcm93cyA9IFtidXR0b24oZiJpdGVtX3tpfSIsIGYiUm93IHtpfSIsIGhlaWdodD0zMiwgcmFkaXVzPTQsCiAgICAgICAgICAgICAgICAgICBiZz1oZXhfY29sb3IoIiNGRjNCMzAiKSBpZiBpID09IDE5IGVsc2UgaGV4X2NvbG9yKCIjMjE2RUVBIiksIGZnPWhleF9jb2xvcigiI0ZGRkZGRiIpKQogICAgICAgICAgICBmb3IgaSBpbiByYW5nZSgyMCldCiAgICBib2R5ID0gKAogICAgICAgIGNvbCgicm9vdCIsIHBhZGRpbmc9MjAsIGdhcD0xMiwgYmc9aGV4X2NvbG9yKCIjRjRGNkZBIikpCiAgICAgICAgLmNoaWxkKHNjcm9sbCgibGlzdCIsIGhlaWdodD0xODAsIHdpZHRoPTMyMCwgcGFkZGluZz04LCBnYXA9OCwgYmc9aGV4X2NvbG9yKCIjRkZGRkZGIiksIHJhZGl1cz04LCBjaGlsZHJlbj1bXSkKICAgICAgICAgICAgICAgLmNoaWxkKCpyb3dzKSkKICAgICAgICAuY2hpbGQoYnV0dG9uKCJhZnRlcl9zY3JvbGwiLCAi5aSW6YOo5Y+C54Wn5oyJ6ZKuIiwgd2lkdGg9MjAwLCBiZz1oZXhfY29sb3IoIiMyMkM1NUUiKSwgZmc9aGV4X2NvbG9yKCIjRkZGRkZGIikpKQogICAgKQogICAgc2Muc2V0X3RyZWUoYm9keS50b19qc29uKCkpCiAgICB0MCA9IGpzb24ubG9hZHMoc2MuZHVtcF90cmVlKFRydWUpKQogICAgc2wgPSB0MFsiY2hpbGRyZW4iXVswXQogICAgYXNzZXJ0IHNsWyJyb2xlIl0gPT0gInNjcm9sbCIgYW5kIHNsWyJzY3JvbGxfeSJdID09IDAuMCBhbmQgc2xbInNjcm9sbF9tYXgiXSA+IDQwMCwgc2wKICAgICMgY29udGVudCA9IDIwKjMyICsgMTkqOCA9IDc5MjsgaW5uZXJfaCA9IDE4MCAtIDE2ID0gMTY0IC0+IG1heCA9IDYyOAogICAgYXNzZXJ0IGFicyhzbFsiY29udGVudF9oZWlnaHQiXSAtIDc5Mi4wKSA8IDAuMSBhbmQgYWJzKHNsWyJzY3JvbGxfbWF4Il0gLSA2MjguMCkgPCAwLjEsIHNsCgogICAgZGVmIGl0ZW1feShhcHAsIGkpOgogICAgICAgIHQgPSBqc29uLmxvYWRzKGFwcC5kdW1wX3RyZWUoVHJ1ZSkpCiAgICAgICAgZm9yIG4gaW4gX2ZsYXR0ZW4odCk6CiAgICAgICAgICAgIGlmIG5bImlkIl0gPT0gZiJpdGVtX3tpfSI6CiAgICAgICAgICAgICAgICByZXR1cm4gblsiYm91bmRzIl1bMV0sIG5bImJvdW5kcyJdCiAgICAgICAgcmFpc2UgQXNzZXJ0aW9uRXJyb3IoZiJpdGVtX3tpfSBtaXNzaW5nIGZyb20gc2VtYW50aWMgdHJlZSIpCgogICAgeTBfZmlyc3QsIF8gPSBpdGVtX3koc2MsIDApCiAgICB5MF9sYXN0LCBiX2xhc3QgPSBpdGVtX3koc2MsIDE5KQogICAgc2Muc2Nyb2xsX3RvKCJsaXN0IiwgMzAwKQogICAgeTFfZmlyc3QsIF8gPSBpdGVtX3koc2MsIDApCiAgICBhc3NlcnQgYWJzKCh5MF9maXJzdCAtIHkxX2ZpcnN0KSAtIDMwMC4wKSA8IDAuMDEsICh5MF9maXJzdCwgeTFfZmlyc3QpCiAgICBhc3NlcnQgYWJzKGpzb24ubG9hZHMoc2MuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVswXVsic2Nyb2xsX3kiXSAtIDMwMC4wKSA8IDAuMDEKICAgIHNjLnNjcm9sbF90bygibGlzdCIsIDk5OTk5KQogICAgc2xfdG9wID0ganNvbi5sb2FkcyhzYy5kdW1wX3RyZWUoVHJ1ZSkpWyJjaGlsZHJlbiJdWzBdCiAgICBhc3NlcnQgc2xfdG9wWyJzY3JvbGxfeSJdID09IHNsX3RvcFsic2Nyb2xsX21heCJdLCBzbF90b3BbInNjcm9sbF95Il0KICAgIHNjLnNjcm9sbF9ieSgibGlzdCIsIC0xMDAwKQogICAgYXNzZXJ0IGpzb24ubG9hZHMoc2MuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVswXVsic2Nyb2xsX3kiXSA9PSAwLjAKCiAgICBzYy5lbnN1cmVfdmlzaWJsZSgiaXRlbV8xOSIpCiAgICBfLCBiMTlfdmlzID0gaXRlbV95KHNjLCAxOSkKICAgIHNsX25vdyA9IGpzb24ubG9hZHMoc2MuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVswXQogICAgYXNzZXJ0IGIxOV92aXNbMV0gPj0gc2xfbm93WyJib3VuZHMiXVsxXSBhbmQgYjE5X3Zpc1sxXSArIGIxOV92aXNbM10gPD0gc2xfbm93WyJib3VuZHMiXVsxXSArIHNsX25vd1siYm91bmRzIl1bM10gKyAwLjUKICAgIHNjLmVuc3VyZV92aXNpYmxlKCJpdGVtXzAiKQogICAgYXNzZXJ0IGpzb24ubG9hZHMoc2MuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVswXVsic2Nyb2xsX3kiXSA9PSAwLjAKCiAgICAjIENsaXAgdmVyaWZpY2F0aW9uOiBhdCBzY3JvbGxfeT0wIGl0ZW1fMTkgaXMgY3VsbGVkLCBpdHMgcmVkIHBpeGVscyBuZXZlciBsZWFrIGJlbG93IGNvbnRhaW5lcgogICAgc2MucmVuZGVyX3BuZygic2Nyb2xsX3RvcC5wbmciLCA5NjAsIDY0MCkKICAgIHNjLmFwcGx5X3BhdGNoKHBhdGNoKCJzYy1wYXRjaCIsIHsib3AiOiAic2V0X3Njcm9sbCIsICJpZCI6ICJsaXN0IiwgIm9mZnNldCI6IDYyOH0pKQogICAgc2MucmVuZGVyX3BuZygic2Nyb2xsX2JvdHRvbS5wbmciLCA5NjAsIDY0MCkKICAgIGZyb20gUElMIGltcG9ydCBJbWFnZQogICAgaW1fdG9wID0gSW1hZ2Uub3Blbigic2Nyb2xsX3RvcC5wbmciKS5jb252ZXJ0KCJSR0IiKQogICAgaW1fYm90ID0gSW1hZ2Uub3Blbigic2Nyb2xsX2JvdHRvbS5wbmciKS5jb252ZXJ0KCJSR0IiKQogICAgcHhfdG9wID0gaW1fdG9wLmxvYWQoKQogICAgcHhfYm90ID0gaW1fYm90LmxvYWQoKQogICAgIyBCZWxvdyB0aGUgc2Nyb2xsIHZpZXdwb3J0ICh5PTIwMC4uMjIwKSB0aGUgcm9vdCBiYWNrZ3JvdW5kICgjRjRGNkZBKSBtdXN0IGJlIHVudG91Y2hlZCBieSByZWQgaXRlbV8xOQogICAgZm9yIHl5IGluIHJhbmdlKDIwMiwgMjE4KToKICAgICAgICByLCBnLCBiID0gcHhfdG9wWzI4MCwgeXldCiAgICAgICAgYXNzZXJ0IHIgPiAyMzAgYW5kIGcgPiAyMzAsICh5eSwgKHIsIGcsIGIpKQogICAgIyBCb3R0b20gb2Ygc2Nyb2xsIGNvbnRhaW5lciBzaG93cyByZWQgaXRlbV8xOSBhZnRlciBzY3JvbGxpbmcgdG8gYm90dG9tCiAgICBmb3VuZF9yZWQgPSBhbnkocHhfYm90W3h4LCB5eV1bMF0gPiAyMDAgYW5kIHB4X2JvdFt4eCwgeXldWzFdIDwgMTEwIGZvciB5eSBpbiByYW5nZSgxNTAsIDIwMCkgZm9yIHh4IGluIHJhbmdlKDQwLCAzMDAsIDgpKQogICAgYXNzZXJ0IGZvdW5kX3JlZCwgInNjcm9sbGVkIGNvbnRlbnQgaXRlbV8xOSBub3QgcGFpbnRlZCBpbnNpZGUgdmlld3BvcnQiCgogICAgIyBBY2Nlc3NLaXQgU2Nyb2xsVmlldyBwcm9qZWN0aW9uICsgU2Nyb2xsVXAvU2Nyb2xsRG93bi9TZXRTY3JvbGxPZmZzZXQvU2Nyb2xsSW50b1ZpZXcKICAgIHNjLnNjcm9sbF90bygibGlzdCIsIDApCiAgICBheF9zYyA9IHtuWyJpZCJdOiBuIGZvciBuIGluIGpzb24ubG9hZHMoc2MuYXhfdHJlZSgpKX0KICAgIGFzc2VydCBheF9zY1sibGlzdCJdWyJyb2xlIl0gPT0gIlNjcm9sbFZpZXciIGFuZCBheF9zY1sibGlzdCJdWyJzY3JvbGxfeV9tYXgiXSA9PSA2MjguMAogICAgYXNzZXJ0ICJTY3JvbGxEb3duIiBpbiBheF9zY1sibGlzdCJdWyJhY3Rpb25zIl0gYW5kICJTZXRTY3JvbGxPZmZzZXQiIGluIGF4X3NjWyJsaXN0Il1bImFjdGlvbnMiXQogICAgYXNzZXJ0ICJTY3JvbGxJbnRvVmlldyIgaW4gYXhfc2NbIml0ZW1fMTkiXVsiYWN0aW9ucyJdCiAgICBzYy5zaW11bGF0ZV9heF9hY3Rpb24oInNjcm9sbF9kb3duIiwgImxpc3QiKQogICAgYXNzZXJ0IGpzb24ubG9hZHMoc2MuZHVtcF90cmVlKFRydWUpKVsiY2hpbGRyZW4iXVswXVsic2Nyb2xsX3kiXSA9PSA0OC4wCiAgICBzYy5zaW11bGF0ZV9heF9hY3Rpb24oInNldF9zY3JvbGxfb2Zmc2V0IiwgImxpc3QiLCAiMjAwIikKICAgIGFzc2VydCBqc29uLmxvYWRzKHNjLmR1bXBfdHJlZShUcnVlKSlbImNoaWxkcmVuIl1bMF1bInNjcm9sbF95Il0gPT0gMjAwLjAKICAgIHNjLnNpbXVsYXRlX2F4X2FjdGlvbigic2Nyb2xsX2ludG9fdmlldyIsICJpdGVtXzE5IikKICAgIGFzc2VydCBqc29uLmxvYWRzKHNjLmR1bXBfdHJlZShUcnVlKSlbImNoaWxkcmVuIl1bMF1bInNjcm9sbF95Il0gPiA1MDAuMAogICAgcHJpbnQoIltQQVNTXSBzY3JvbGwgY29udGFpbmVyIGxheW91dC9jbGFtcC9jdWxsaW5nL2Vuc3VyZV92aXNpYmxlICsgcGF0Y2gvQVggc2Nyb2xsIGFjdGlvbnMiKQoKICAgICMgMTAuIHRyYWNlIHJlcGxheSBkZXRlcm1pbmlzbSAoaW5jbHVkZXMgaW1lX2NvbW1pdCArIEFYLWRyaXZlbiBwYXRjaGVzKQogICAgYXBwLnN0b3BfdHJhY2UoKQogICAgZXhwZWN0ZWQgPSBhcHAuZHVtcF90cmVlKFRydWUpCiAgICBhcHAyID0gdmVsYS5BcHAoKQogICAgc3RhdHMgPSBqc29uLmxvYWRzKGFwcDIucmVwbGF5KCJ0cmFjZS5qc29ubCIpKQogICAgYXNzZXJ0IHN0YXRzWyJhcHBsaWVkIl0gPj0gNCwgc3RhdHMKICAgIGFzc2VydCBhcHAyLmR1bXBfdHJlZShUcnVlKSA9PSBleHBlY3RlZCwgInJlcGxheSBkaXZlcmdlZCIKICAgIHByaW50KGYiW1BBU1NdIHRyYWNlIHJlcGxheSBkZXRlcm1pbmlzbTogYXBwbGllZD17c3RhdHNbJ2FwcGxpZWQnXX0sIGV2ZW50cz17c3RhdHNbJ2V2ZW50cyddfSIpCgogICAgIyAxMS4gZGlydHktZnJhbWUgZ2F0aW5nIG9uIGxpdmUgd2luZG93CiAgICBhcHAuc3RhcnQoKQogICAgZm9yIF8gaW4gcmFuZ2UoNDApOiAgIyB3YWl0IGZvciBmaXJzdCBHUFUgZnJhbWUgKFdBUlAgaW5pdCBjYW4gdGFrZSB+MXMpCiAgICAgICAgaWYgYXBwLmRyYXdfY291bnQoKSA+IDA6CiAgICAgICAgICAgIGJyZWFrCiAgICAgICAgdGltZS5zbGVlcCgwLjEpCiAgICBjMCA9IGFwcC5kcmF3X2NvdW50KCkKICAgIGFzc2VydCBjMCA+PSAxLCAid2luZG93IG5ldmVyIGRyZXcgYSBmcmFtZSIKICAgIHByaW1zID0gYXBwLnByaW1fY291bnQoKQogICAgYXNzZXJ0IHByaW1zID4gMjAsIGYiR1BVIFNERiBpbnN0YW5jZWQgcGFzcyBub3QgYWN0aXZlOiB7cHJpbXN9IHByaW1zIgogICAgdGltZS5zbGVlcCgxLjApCiAgICBjMSA9IGFwcC5kcmF3X2NvdW50KCkKICAgIGFzc2VydCBjMSA9PSBjMCwgZiJpZGxlIHJlZHJhdzoge2MwfSAtPiB7YzF9IgogICAgYXBwLmFwcGx5X3BhdGNoKHBhdGNoKCJ0NCIsIHsib3AiOiAic2V0X2xhYmVsIiwgImlkIjogInRpdGxlIiwgImxhYmVsIjogIuaMiemcgOmHjee7mOeUn+aViCJ9KSkKICAgIHRpbWUuc2xlZXAoMC41KQogICAgYzIgPSBhcHAuZHJhd19jb3VudCgpCiAgICBhc3NlcnQgYzIgPT0gYzEgKyAxLCBmImV4cGVjdGVkIGV4YWN0bHkgMSByZWRyYXc6IHtjMX0gLT4ge2MyfSIKICAgIHByaW50KGYiW1BBU1NdIEdQVSBTREYgaW5zdGFuY2VkIHBhc3MgKHtwcmltc30gcHJpbXMpICsgZGlydHktZnJhbWUgZ2F0aW5nOiBpZGxlIHtjMH0tPntjMX0sIGFmdGVyIHBhdGNoIHtjMX0tPntjMn0iKQoKICAgICMgMTAuIHJlYWwgV2luMzIgSU1FIGVuYWJsZS9kaXNhYmxlIGdhdGluZyBvbiB0aGUgbGl2ZSB3aW5kb3cKICAgIGltcG9ydCBjdHlwZXMKICAgIGZyb20gY3R5cGVzIGltcG9ydCB3aW50eXBlcwogICAgdTMyID0gY3R5cGVzLndpbmRsbC51c2VyMzIKICAgIHUzMi5GaW5kV2luZG93Vy5yZXN0eXBlID0gd2ludHlwZXMuSFdORAogICAgdTMyLkZpbmRXaW5kb3dXLmFyZ3R5cGVzID0gW3dpbnR5cGVzLkxQQ1dTVFIsIHdpbnR5cGVzLkxQQ1dTVFJdCiAgICB1MzIuU2VuZE1lc3NhZ2VXLnJlc3R5cGUgPSBjdHlwZXMuY19zc2l6ZV90CiAgICB1MzIuU2VuZE1lc3NhZ2VXLmFyZ3R5cGVzID0gW3dpbnR5cGVzLkhXTkQsIHdpbnR5cGVzLlVJTlQsIHdpbnR5cGVzLldQQVJBTSwgd2ludHlwZXMuTFBBUkFNXQogICAgaHduZCA9IDAKICAgIGZvciBfIGluIHJhbmdlKDMwKToKICAgICAgICBod25kID0gdTMyLkZpbmRXaW5kb3dXKE5vbmUsICJWZWxhIMK3IFJ1c3Qgd2dwdSArIFB5dGhvbiIpCiAgICAgICAgaWYgaHduZDoKICAgICAgICAgICAgYnJlYWsKICAgICAgICB0aW1lLnNsZWVwKDAuMDUpCiAgICBhc3NlcnQgaHduZCwgIndpbmRvdyBub3QgZm91bmQgZm9yIElNRSBjaGVjayIKICAgIGFwcC5zZXRfZm9jdXMoInVzZXJuYW1lIikKICAgIHRpbWUuc2xlZXAoMC4yKQogICAgdTMyLlNlbmRNZXNzYWdlVyhod25kLCAweDAxMEQsIDAsIDApICAjIFdNX0lNRV9TVEFSVENPTVBPU0lUSU9OCiAgICBmb3IgXyBpbiByYW5nZSgzMCk6CiAgICAgICAgaWYganNvbi5sb2FkcyhhcHAuaW1lX3N0YXRlKCkpWyJhY3RpdmUiXToKICAgICAgICAgICAgYnJlYWsKICAgICAgICB0aW1lLnNsZWVwKDAuMDUpCiAgICBhc3NlcnQganNvbi5sb2FkcyhhcHAuaW1lX3N0YXRlKCkpWyJhY3RpdmUiXSBpcyBUcnVlLCAiSU1FIHdhcyBub3QgZW5hYmxlZCBvbiBmb2N1c2VkIGlucHV0IgogICAgYXBwLnNldF9mb2N1cyhOb25lKQogICAgdGltZS5zbGVlcCgwLjIpCiAgICBhc3NlcnQganNvbi5sb2FkcyhhcHAuaW1lX3N0YXRlKCkpWyJhY3RpdmUiXSBpcyBGYWxzZSwgIklNRSB3YXMgbm90IGRpc2FibGVkIG9uIGZvY3VzIGxvc3MiCiAgICBwcmludCgiW1BBU1NdIHJlYWwgV2luMzIgSU1FIGVuYWJsZS9kaXNhYmxlIGdhdGluZyIpCgogICAgIyAxMy4gcmVhbCBXaW5kb3dzIFVJQSBwcm92aWRlciByZWdpc3RyYXRpb24gKyBBY2Nlc3NLaXQgYWN0aXZhdGlvbgogICAgdWlhID0gY3R5cGVzLndpbmRsbC51aWF1dG9tYXRpb25jb3JlCiAgICB1aWEuVWlhSGFzU2VydmVyU2lkZVByb3ZpZGVyLnJlc3R5cGUgPSB3aW50eXBlcy5CT09MCiAgICB1aWEuVWlhSGFzU2VydmVyU2lkZVByb3ZpZGVyLmFyZ3R5cGVzID0gW3dpbnR5cGVzLkhXTkRdCiAgICBhc3NlcnQgYm9vbCh1aWEuVWlhSGFzU2VydmVyU2lkZVByb3ZpZGVyKGh3bmQpKSBpcyBUcnVlLCAibm8gVUlBIHNlcnZlci1zaWRlIHByb3ZpZGVyIgogICAgZm9yIF8gaW4gcmFuZ2UoMzApOgogICAgICAgIGlmIGFwcC5heF9hY3RpdmUoKToKICAgICAgICAgICAgYnJlYWsKICAgICAgICB0aW1lLnNsZWVwKDAuMDUpCiAgICBhc3NlcnQgYXBwLmF4X2FjdGl2ZSgpIGlzIFRydWUsICJBY2Nlc3NLaXQgdHJlZSB3YXMgbm90IGFjdGl2YXRlZCBieSBVSUEiCiAgICBhc3NlcnQgbGVuKGpzb24ubG9hZHMoYXBwLmF4X3RyZWUoKSkpID49IDEwCiAgICBwcmludCgiW1BBU1NdIHJlYWwgV2luZG93cyBVSUEgcHJvdmlkZXIgKyBBY2Nlc3NLaXQgYWN0aXZhdGVkIikKCiAgICBhcHAuc3RvcCgpCiAgICBwcmludCgiXG5BTEwgUEFTUyIpCgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIG1haW4oKQo=
+"""Vela v2 self-test: AI protocol, diff, trace replay, controls, dirty-frame gating."""
+import json
+import os
+import time
+
+import vela
+from vela_api import (
+    button, checkbox, col, hex_color, input as inp, patch, row, scroll, slider, text, textarea,
+)
+
+
+def _flatten(node):
+    yield node
+    for c in node.get("children", []):
+        yield from _flatten(c)
+
+
+def build_ui():
+    return (
+        col("root", padding=24, gap=12, bg=hex_color("#F4F6FA"))
+        .child(text("title", "Vela · Rust wgpu + Python", font_size=22, height=34, fg=hex_color("#141E33")))
+        .child(text("subtitle", "UI 即数据：语义树 = 无障碍树 = AI 检查树", font_size=14, fg=hex_color("#4B5870")))
+        .child(
+            col("card", padding=16, gap=10, bg=hex_color("#FFFFFF"), radius=10)
+            .child(text("card_title", "AI 可读写同一棵语义树", font_size=16, fg=hex_color("#1F2A40")))
+            .child(inp("username", "洛橙", width=240, fg=hex_color("#141E33")))
+            .child(checkbox("agree", "启用 AI 自动操作", checked=True, fg=hex_color("#1F2A40")))
+            .child(slider("volume", 65, width=240))
+            .child(
+                row("actions", gap=10)
+                .child(button("btn_primary", "确认", width=120, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8))
+                .child(button("btn_cancel", "取消", width=120, bg=hex_color("#E5E9F2"), fg=hex_color("#33415C"), radius=8))
+            )
+        )
+        .child(button("btn_hello", "点击我", width=180, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8))
+    )
+
+
+def main():
+    ui = build_ui()
+    app = vela.App()
+    app.start_trace("trace.jsonl")
+    app.set_tree(ui.to_json())
+
+    # 1. semantic tree + bounds
+    tree = json.loads(app.dump_tree(True))
+    assert tree["bounds"] == [0.0, 0.0, 960.0, 640.0], tree["bounds"]
+    by_id = {n["id"]: n for n in tree["children"][2]["children"]}
+    assert by_id["username"]["value"] == "洛橙"
+    assert by_id["agree"]["value"] == "1"
+    assert by_id["volume"]["value"] == "65"
+    print("[PASS] semantic tree + layout bounds + control values")
+
+    # 2. token budget
+    view = json.loads(app.inspect(320, 5))
+    assert view["truncated"] is True
+    assert view["est_tokens"] <= 320, view["est_tokens"]
+    roots = {n["id"]: n for n in view["tree"]["children"]}
+    assert "card" in roots, roots.keys()
+    ids = [n["id"] for n in roots["card"]["children"]]
+    assert ids and ids[0] in ("username", "agree", "volume", "btn_primary", "btn_cancel"), ids
+    print(f"[PASS] inspect token budget: est={view['est_tokens']}, interactive-first={ids}")
+
+    # 3. diff -> apply_patch roundtrip
+    first = json.loads(app.diff_tree())
+    assert first.get("initial") is True
+    assert app.apply_patch(json.dumps(first))  # initial payload is a safe no-op
+    app.apply_patch(patch("t1", {"op": "set_label", "id": "title", "label": "AI 已接管"}))
+    d = json.loads(app.diff_tree())
+    assert d["ops"] == [{"op": "set_label", "id": "title", "label": "AI 已接管"}], d["ops"]
+    assert app.apply_patch(json.dumps(d))
+    print("[PASS] diff_tree -> apply_patch closed loop")
+
+    # 4. atomic rollback
+    try:
+        app.apply_patch(patch("bad", {"op": "set_label", "id": "title", "label": "不该生效"},
+                              {"op": "set_label", "id": "ghost", "label": "x"}))
+        raise AssertionError("should have failed")
+    except ValueError as e:
+        assert "rolled back" in str(e)
+    assert json.loads(app.dump_tree(True))["children"][0]["label"] == "AI 已接管"
+    print("[PASS] atomic transaction rollback")
+
+    # 5. controls + programmatically patched state + scripted click
+    app.apply_patch(patch("t2",
+        {"op": "set_value", "id": "username", "value": "WorkBuddy"},
+        {"op": "set_value", "id": "agree", "value": "0"},
+        {"op": "set_value", "id": "volume", "value": "88"},
+        {"op": "set_enabled", "id": "btn_cancel", "enabled": False},
+        {"op": "click", "id": "btn_primary"},
+    ))
+    evs = json.loads(app.events())
+    assert any(e.get("id") == "btn_primary" for e in evs), evs
+    try:
+        app.apply_patch(patch("t3", {"op": "click", "id": "btn_cancel"}))
+        raise AssertionError("disabled click should fail")
+    except ValueError:
+        pass
+    print("[PASS] controls + disabled guard + scripted events")
+
+    # 6. headless PNG
+    app.render_png("screenshot.png", 960, 640)
+    assert os.path.getsize("screenshot.png") > 5000
+    print("[PASS] headless PNG (same frame source)")
+
+    # 7. IME composition: preedit isolation, UTF-8 selection, commit, focus gating
+    app.apply_patch(patch("t5", {"op": "set_value", "id": "username", "value": "洛橙"}))
+    app.set_focus("username")
+    app.simulate_ime("enabled")
+    app.simulate_ime("preedit", "nan", (0, 3))
+    im = json.loads(app.ime_state())
+    assert im["active"] is True and im["preedit"] == "nan" and im["selection"] == [0, 3], im
+    by_id = {n["id"]: n for n in json.loads(app.dump_tree(True))["children"][2]["children"]}
+    assert by_id["username"]["value"] == "洛橙", "preedit must not mutate value"
+    assert by_id["username"]["preedit"] == "nan"
+    app.render_png("ime_preedit.png", 960, 640)
+    assert os.path.getsize("ime_preedit.png") > 5000
+    # byte offset 1 falls inside the 3-byte UTF-8 char '南'; must clamp to a char boundary
+    app.simulate_ime("preedit", "南京", (1, 4))
+    assert json.loads(app.ime_state())["selection"] == [0, 3], app.ime_state()
+    app.simulate_ime("commit", "南京")
+    im = json.loads(app.ime_state())
+    assert im["preedit"] == "" and im["selection"] is None, im
+    by_id = {n["id"]: n for n in json.loads(app.dump_tree(True))["children"][2]["children"]}
+    assert by_id["username"]["value"] == "洛橙南京", by_id["username"]
+    evs = json.loads(app.events())
+    assert any(e["type"] == "ime_preedit" for e in evs) and any(e["type"] == "ime_commit" for e in evs), evs
+    app.set_focus(None)
+    app.simulate_ime("disabled")
+    assert json.loads(app.ime_state())["active"] is False
+    print("[PASS] IME preedit/commit + UTF-8 selection clamp + focus gating")
+
+    # 8. AccessKit projection: same ids, bounds, values, focus as the AI semantic tree
+    ax = {n["id"]: n for n in json.loads(app.ax_tree())}
+    sem = {n["id"]: n for n in _flatten(json.loads(app.dump_tree(True)))}
+    assert set(ax) == set(sem), (set(ax) ^ set(sem))
+    for k in sem:
+        assert [round(v, 1) for v in ax[k]["bounds"]] == [round(v, 1) for v in sem[k]["bounds"]], (k, ax[k]["bounds"], sem[k]["bounds"])
+    assert ax["username"]["role"] == "TextInput" and ax["username"]["value"] == "洛橙南京"
+    assert ax["agree"]["role"] == "CheckBox" and ax["agree"]["toggled"] == "False"
+    assert ax["volume"]["role"] == "Slider" and ax["volume"]["numeric_value"] == 88.0
+    assert "SetValue" in ax["username"]["actions"]
+    assert "Increment" in ax["volume"]["actions"] and "Decrement" in ax["volume"]["actions"]
+    assert ax["btn_cancel"]["disabled"] is True and "Click" not in ax["btn_cancel"]["actions"]
+    assert ax["root"]["focused"] is True
+    print(f"[PASS] AccessKit UIA projection == semantic tree ({len(ax)} nodes, bounds/roles/actions)")
+
+    # 9. AccessKit ActionRequested -> unified input path (patch + events + trace)
+    app.events()  # drain
+    app.simulate_ax_action("focus", "username")
+    assert {n["id"]: n for n in json.loads(app.ax_tree())}["username"]["focused"] is True
+    app.simulate_ax_action("set_value", "username", "AX 直接写入")
+    app.simulate_ax_action("click", "agree")
+    app.simulate_ax_action("increment", "volume")
+    app.simulate_ax_action("decrement", "volume")
+    app.simulate_ax_action("click", "btn_primary")
+    app.simulate_ax_action("click", "btn_cancel")  # disabled -> no-op
+    ax = {n["id"]: n for n in json.loads(app.ax_tree())}
+    assert ax["username"]["value"] == "AX 直接写入", ax["username"]
+    assert ax["agree"]["toggled"] == "True", ax["agree"]
+    assert ax["volume"]["numeric_value"] == 88.0, ax["volume"]
+    evs = json.loads(app.events())
+    assert any(e["type"] == "change" and e["id"] == "username" for e in evs), evs
+    assert any(e["type"] == "change" and e["id"] == "agree" for e in evs), evs
+    assert any(e["type"] == "click" and e["id"] == "btn_primary" for e in evs), evs
+    assert not any(e.get("id") == "btn_cancel" for e in evs), evs
+    trace_text = open("trace.jsonl", encoding="utf-8").read()
+    assert '"tx":"ax-set_value"' in trace_text or '"tx": "ax-set_value"' in trace_text
+    print("[PASS] AccessKit actions -> unified patch/event/trace path")
+
+    # 9.5 selection, multi-line text editing, clipboard, IME replace-selection, AX text actions
+    ed = vela.App()
+    ed.start_trace("trace_edit.jsonl")
+    edit_ui = (
+        col("root", padding=20, gap=12, bg=hex_color("#F4F6FA"))
+        .child(inp("name", "Hello世界", width=300, fg=hex_color("#141E33")))
+        .child(textarea("notes", "第一行 alpha\n第二行 beta\n第三行 gamma", width=340, height=92, fg=hex_color("#141E33")))
+    )
+    ed.set_tree(edit_ui.to_json())
+    ed.set_selection("name", 5, 7)  # '世界' is chars 5..7 in "Hello世界"
+    assert json.loads(ed.selection_state("name"))["selected"] == "世界"
+    ed.edit_key("insert", "Rust")  # replaces selected '世界'
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "HelloRust"
+    assert json.loads(ed.selection_state("name"))["focus"] == 9
+
+    # Shift+Right extends selection, plain Left collapses to min
+    ed.edit_key("home")
+    ed.edit_key("right", shift=True)
+    ed.edit_key("right", shift=True)
+    assert json.loads(ed.selection_state("name"))["selected"] == "He"
+    ed.edit_key("left")
+    assert json.loads(ed.selection_state("name"))["selected"] == ""
+    assert json.loads(ed.selection_state("name"))["focus"] == 0
+
+    # Ctrl+A / Ctrl+C / Ctrl+V roundtrip through the system clipboard (with fallback)
+    ed.edit_key("a", ctrl=True)
+    assert json.loads(ed.selection_state("name"))["selected"] == "HelloRust"
+    ed.edit_key("c", ctrl=True)
+    ed.set_selection("name", 5, 5)
+    ed.edit_key("v", ctrl=True)
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "HelloHelloRustRust"
+    # Backspace removes one whole UTF-8 char, never half a codepoint
+    ed.set_selection("name", 6, 6)
+    ed.edit_key("backspace")
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "HelloelloRustRust"
+    # IME composition replaces an active selection
+    ed.apply_patch(patch("sel-rep", {"op": "set_text", "id": "name", "value": "HelloWorld", "selection": [5, 10]}))
+    ed.simulate_ime("enabled")
+    ed.simulate_ime("preedit", "ni", (0, 2))
+    ed.simulate_ime("commit", "你")
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "Hello你"
+    assert json.loads(ed.selection_state("name"))["focus"] == 6
+    ed.simulate_ime("disabled")
+
+    # Multiline textarea: Enter inserts newline, Up/Down move lines, single-line Enter submits
+    ed.set_focus("notes")
+    ed.edit_key("end")
+    ed.edit_key("enter")
+    ed.edit_key("insert", "新行")
+    val_notes = json.loads(ed.dump_tree(False))["children"][1]["value"]
+    assert val_notes.endswith("\n新行"), repr(val_notes)
+    ed.edit_key("up")
+    ed.edit_key("home")
+    assert json.loads(ed.selection_state("notes"))["focus"] < len(val_notes)
+    ed.set_focus("name")
+    ed.events()  # drain
+    ed.edit_key("enter")
+    assert any(e["type"] == "submit" and e["id"] == "name" for e in json.loads(ed.events()))
+
+    # AccessKit TextPattern: SetTextSelection + ReplaceSelectedText via unified path
+    ed.set_selection("name", 0, 5)
+    ax_name = {n["id"]: n for n in json.loads(ed.ax_tree())}["name"]
+    assert ax_name["selection"] == [0, 5] and "SetTextSelection" in ax_name["actions"]
+    ed.apply_patch(patch("ax-prep", {"op": "set_text", "id": "name", "value": "abcdef", "selection": [1, 4]}))
+    ed.simulate_ax_action("set_text_selection", "name", "2:5")
+    assert json.loads(ed.selection_state("name"))["selected"] == "cde"
+    ed.simulate_ax_action("replace_selected_text", "name", "XY")
+    assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "abXYf"
+    ed.stop_trace()
+    ed_expected = ed.dump_tree(True)
+    ed2 = vela.App()
+    ed2.replay("trace_edit.jsonl")
+    assert ed2.dump_tree(True) == ed_expected, "edit/selection trace replay diverged"
+    ed.set_focus("name")
+    ed.set_selection("name", 2, 5)
+    ed.render_png("selection_initial.png", 960, 640)
+    print("[PASS] char-index selection + multi-line editing + clipboard + IME/AX replace selection + replay")
+
+    # 9.6 scroll container: layout offset, clamp, wheel/patch/AX scroll, ensure_visible, clip culling
+    sc = vela.App()
+    rows = [button(f"item_{i}", f"Row {i}", height=32, radius=4,
+                   bg=hex_color("#FF3B30") if i == 19 else hex_color("#216EEA"), fg=hex_color("#FFFFFF"))
+            for i in range(20)]
+    body = (
+        col("root", padding=20, gap=12, bg=hex_color("#F4F6FA"))
+        .child(scroll("list", height=180, width=320, padding=8, gap=8, bg=hex_color("#FFFFFF"), radius=8, children=[])
+               .child(*rows))
+        .child(button("after_scroll", "外部参照按钮", width=200, bg=hex_color("#22C55E"), fg=hex_color("#FFFFFF")))
+    )
+    sc.set_tree(body.to_json())
+    t0 = json.loads(sc.dump_tree(True))
+    sl = t0["children"][0]
+    assert sl["role"] == "scroll" and sl["scroll_y"] == 0.0 and sl["scroll_max"] > 400, sl
+    # content = 20*32 + 19*8 = 792; inner_h = 180 - 16 = 164 -> max = 628
+    assert abs(sl["content_height"] - 792.0) < 0.1 and abs(sl["scroll_max"] - 628.0) < 0.1, sl
+
+    def item_y(app, i):
+        t = json.loads(app.dump_tree(True))
+        for n in _flatten(t):
+            if n["id"] == f"item_{i}":
+                return n["bounds"][1], n["bounds"]
+        raise AssertionError(f"item_{i} missing from semantic tree")
+
+    y0_first, _ = item_y(sc, 0)
+    y0_last, b_last = item_y(sc, 19)
+    sc.scroll_to("list", 300)
+    y1_first, _ = item_y(sc, 0)
+    assert abs((y0_first - y1_first) - 300.0) < 0.01, (y0_first, y1_first)
+    assert abs(json.loads(sc.dump_tree(True))["children"][0]["scroll_y"] - 300.0) < 0.01
+    sc.scroll_to("list", 99999)
+    sl_top = json.loads(sc.dump_tree(True))["children"][0]
+    assert sl_top["scroll_y"] == sl_top["scroll_max"], sl_top["scroll_y"]
+    sc.scroll_by("list", -1000)
+    assert json.loads(sc.dump_tree(True))["children"][0]["scroll_y"] == 0.0
+
+    sc.ensure_visible("item_19")
+    _, b19_vis = item_y(sc, 19)
+    sl_now = json.loads(sc.dump_tree(True))["children"][0]
+    assert b19_vis[1] >= sl_now["bounds"][1] and b19_vis[1] + b19_vis[3] <= sl_now["bounds"][1] + sl_now["bounds"][3] + 0.5
+    sc.ensure_visible("item_0")
+    assert json.loads(sc.dump_tree(True))["children"][0]["scroll_y"] == 0.0
+
+    # Clip verification: at scroll_y=0 item_19 is culled, its red pixels never leak below container
+    sc.render_png("scroll_top.png", 960, 640)
+    sc.apply_patch(patch("sc-patch", {"op": "set_scroll", "id": "list", "offset": 628}))
+    sc.render_png("scroll_bottom.png", 960, 640)
+    from PIL import Image
+    im_top = Image.open("scroll_top.png").convert("RGB")
+    im_bot = Image.open("scroll_bottom.png").convert("RGB")
+    px_top = im_top.load()
+    px_bot = im_bot.load()
+    # Below the scroll viewport (y=200..220) the root background (#F4F6FA) must be untouched by red item_19
+    for yy in range(202, 218):
+        r, g, b = px_top[280, yy]
+        assert r > 230 and g > 230, (yy, (r, g, b))
+    # Bottom of scroll container shows red item_19 after scrolling to bottom
+    found_red = any(px_bot[xx, yy][0] > 200 and px_bot[xx, yy][1] < 110 for yy in range(150, 200) for xx in range(40, 300, 8))
+    assert found_red, "scrolled content item_19 not painted inside viewport"
+
+    # AccessKit ScrollView projection + ScrollUp/ScrollDown/SetScrollOffset/ScrollIntoView
+    sc.scroll_to("list", 0)
+    ax_sc = {n["id"]: n for n in json.loads(sc.ax_tree())}
+    assert ax_sc["list"]["role"] == "ScrollView" and ax_sc["list"]["scroll_y_max"] == 628.0
+    assert "ScrollDown" in ax_sc["list"]["actions"] and "SetScrollOffset" in ax_sc["list"]["actions"]
+    assert "ScrollIntoView" in ax_sc["item_19"]["actions"]
+    sc.simulate_ax_action("scroll_down", "list")
+    assert json.loads(sc.dump_tree(True))["children"][0]["scroll_y"] == 48.0
+    sc.simulate_ax_action("set_scroll_offset", "list", "200")
+    assert json.loads(sc.dump_tree(True))["children"][0]["scroll_y"] == 200.0
+    sc.simulate_ax_action("scroll_into_view", "item_19")
+    assert json.loads(sc.dump_tree(True))["children"][0]["scroll_y"] > 500.0
+    print("[PASS] scroll container layout/clamp/culling/ensure_visible + patch/AX scroll actions")
+
+    # 10. trace replay determinism (includes ime_commit + AX-driven patches)
+    app.stop_trace()
+    expected = app.dump_tree(True)
+    app2 = vela.App()
+    stats = json.loads(app2.replay("trace.jsonl"))
+    assert stats["applied"] >= 4, stats
+    assert app2.dump_tree(True) == expected, "replay diverged"
+    print(f"[PASS] trace replay determinism: applied={stats['applied']}, events={stats['events']}")
+
+    # 11. dirty-frame gating on live window
+    app.start()
+    for _ in range(40):  # wait for first GPU frame (WARP init can take ~1s)
+        if app.draw_count() > 0:
+            break
+        time.sleep(0.1)
+    c0 = app.draw_count()
+    assert c0 >= 1, "window never drew a frame"
+    prims = app.prim_count()
+    assert prims > 20, f"GPU SDF instanced pass not active: {prims} prims"
+    time.sleep(1.0)
+    c1 = app.draw_count()
+    assert c1 == c0, f"idle redraw: {c0} -> {c1}"
+    app.apply_patch(patch("t4", {"op": "set_label", "id": "title", "label": "按需重绘生效"}))
+    time.sleep(0.5)
+    c2 = app.draw_count()
+    assert c2 == c1 + 1, f"expected exactly 1 redraw: {c1} -> {c2}"
+    print(f"[PASS] GPU SDF instanced pass ({prims} prims) + dirty-frame gating: idle {c0}->{c1}, after patch {c1}->{c2}")
+
+    # 10. real Win32 IME enable/disable gating on the live window
+    import ctypes
+    from ctypes import wintypes
+    u32 = ctypes.windll.user32
+    u32.FindWindowW.restype = wintypes.HWND
+    u32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    u32.SendMessageW.restype = ctypes.c_ssize_t
+    u32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    hwnd = 0
+    for _ in range(30):
+        hwnd = u32.FindWindowW(None, "Vela · Rust wgpu + Python")
+        if hwnd:
+            break
+        time.sleep(0.05)
+    assert hwnd, "window not found for IME check"
+    app.set_focus("username")
+    time.sleep(0.2)
+    u32.SendMessageW(hwnd, 0x010D, 0, 0)  # WM_IME_STARTCOMPOSITION
+    for _ in range(30):
+        if json.loads(app.ime_state())["active"]:
+            break
+        time.sleep(0.05)
+    assert json.loads(app.ime_state())["active"] is True, "IME was not enabled on focused input"
+    app.set_focus(None)
+    time.sleep(0.2)
+    assert json.loads(app.ime_state())["active"] is False, "IME was not disabled on focus loss"
+    print("[PASS] real Win32 IME enable/disable gating")
+
+    # 13. real Windows UIA provider registration + AccessKit activation
+    uia = ctypes.windll.uiautomationcore
+    uia.UiaHasServerSideProvider.restype = wintypes.BOOL
+    uia.UiaHasServerSideProvider.argtypes = [wintypes.HWND]
+    assert bool(uia.UiaHasServerSideProvider(hwnd)) is True, "no UIA server-side provider"
+    for _ in range(30):
+        if app.ax_active():
+            break
+        time.sleep(0.05)
+    assert app.ax_active() is True, "AccessKit tree was not activated by UIA"
+    assert len(json.loads(app.ax_tree())) >= 10
+    print("[PASS] real Windows UIA provider + AccessKit activated")
+
+    app.stop()
+    print("\nALL PASS")
+
+
+if __name__ == "__main__":
+    main()

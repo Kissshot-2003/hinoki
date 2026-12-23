@@ -1,1 +1,309 @@
-Ly8hIEFjY2Vzc0tpdCBwcm9qZWN0aW9uIG9mIHRoZSBzaW5nbGUgc2VtYW50aWMgdHJlZS4KLy8hCi8vISBgTm9kZS5pZGAgLT4gc3RhYmxlIG51bWVyaWMgYGFjY2Vzc2tpdDo6Tm9kZUlkYDsgYE5vZGUuYm91bmRzYCAtPiBgUmVjdGA7Ci8vISBgVHJlZVVwZGF0ZS5mb2N1c2AgbWlycm9ycyBgQXBwU3RhdGUuZm9jdXNgLiBOb3RoaW5nIGhlcmUgYnVpbGRzIGEgc2Vjb25kCi8vISBtb2RlbDogQUkgKGBkdW1wX3RyZWVgKSwgc2NyZWVuIHJlYWRlcnMgKFVJQSkgYW5kIHJlbmRlcmluZyBhbGwgcmVhZCB0aGUKLy8hIHNhbWUgYE5vZGVgIHRyZWUuCgp1c2Ugc3RkOjpjb2xsZWN0aW9uczo6SGFzaE1hcDsKCnVzZSBhY2Nlc3NraXQ6OnsKICAgIEFjdGlvbiwgQWN0aW9uRGF0YSwgQWZmaW5lLCBOb2RlIGFzIEF4Tm9kZSwgTm9kZUlkLCBQb2ludCwgUmVjdCwgUm9sZSwgVGV4dERpcmVjdGlvbiwKICAgIFRleHRQb3NpdGlvbiwgVGV4dFNlbGVjdGlvbiwgVG9nZ2xlZCwgVHJlZUlkLCBUcmVlSW5mbywgVHJlZVVwZGF0ZSwKfTsKCnVzZSBjcmF0ZTo6bW9kZWw6OntlZmZlY3RpdmVfc2VsLCBsYXlvdXQsIE5vZGV9Owp1c2UgY3JhdGU6OnJlbmRlcmVyOjpBcHBTdGF0ZTsKCmZuIHJvbGVfb2Yobm9kZTogJk5vZGUsIGlzX3Jvb3Q6IGJvb2wpIC0+IFJvbGUgewogICAgbWF0Y2ggbm9kZS5yb2xlLmFzX3N0cigpIHsKICAgICAgICAicm9vdCIgPT4gUm9sZTo6UGFuZSwKICAgICAgICAiY29sdW1uIiBpZiBpc19yb290ID0+IFJvbGU6OlBhbmUsCiAgICAgICAgImNvbHVtbiIgPT4gUm9sZTo6R3JvdXAsCiAgICAgICAgInJvdyIgPT4gUm9sZTo6R2VuZXJpY0NvbnRhaW5lciwKICAgICAgICAidGV4dCIgPT4gUm9sZTo6TGFiZWwsCiAgICAgICAgImJ1dHRvbiIgPT4gUm9sZTo6QnV0dG9uLAogICAgICAgICJpbnB1dCIgPT4gUm9sZTo6VGV4dElucHV0LAogICAgICAgICJjaGVja2JveCIgPT4gUm9sZTo6Q2hlY2tCb3gsCiAgICAgICAgInNsaWRlciIgPT4gUm9sZTo6U2xpZGVyLAogICAgICAgICJzY3JvbGwiID0+IFJvbGU6OlNjcm9sbFZpZXcsCiAgICAgICAgImRpdmlkZXIiID0+IFJvbGU6OkdlbmVyaWNDb250YWluZXIsCiAgICAgICAgXyA9PiBSb2xlOjpHZW5lcmljQ29udGFpbmVyLAogICAgfQp9CgpmbiByZWN0X29mKG5vZGU6ICZOb2RlKSAtPiBSZWN0IHsKICAgIGxldCBbeCwgeSwgdywgaF0gPSBub2RlLmJvdW5kczsKICAgIFJlY3QgewogICAgICAgIHgwOiB4IGFzIGY2NCwKICAgICAgICB5MDogeSBhcyBmNjQsCiAgICAgICAgeDE6ICh4ICsgdykgYXMgZjY0LAogICAgICAgIHkxOiAoeSArIGgpIGFzIGY2NCwKICAgIH0KfQoKLy8vIFN0YWJsZSByYXcgbnVtZXJpYyBpZCBmb3IgYSBub2RlJ3MgaW50ZXJuYWwgVGV4dFJ1biBjaGlsZC4KcHViIGZuIHRleHRfcnVuX2tleShpbnB1dF9pZDogJnN0cikgLT4gU3RyaW5nIHsKICAgIGZvcm1hdCEoIntpbnB1dF9pZH1cdXsxZn10ZXh0IikKfQoKI1thbGxvdyhjbGlwcHk6OnRvb19tYW55X2FyZ3VtZW50cyldCmZuIHZpc2l0KAogICAgbm9kZTogJk5vZGUsCiAgICBpc19yb290OiBib29sLAogICAgaW5fc2Nyb2xsOiBib29sLAogICAgaWRzOiAmbXV0IEhhc2hNYXA8U3RyaW5nLCB1NjQ+LAogICAgcmV2OiAmbXV0IEhhc2hNYXA8dTY0LCBTdHJpbmc+LAogICAgb3V0OiAmbXV0IFZlYzwoTm9kZUlkLCBBeE5vZGUpPiwKICAgIGZvY3VzOiBPcHRpb248JnN0cj4sCiAgICBzY2FsZTogZjY0LAopIC0+IHU2NCB7CiAgICBsZXQgcmF3ID0gbWF0Y2ggaWRzLmdldCgmbm9kZS5pZCkgewogICAgICAgIFNvbWUoJnYpID0+IHYsCiAgICAgICAgTm9uZSA9PiB7CiAgICAgICAgICAgIGxldCB2ID0gKGlkcy5sZW4oKSBhcyB1NjQpICsgMTsKICAgICAgICAgICAgaWRzLmluc2VydChub2RlLmlkLmNsb25lKCksIHYpOwogICAgICAgICAgICB2CiAgICAgICAgfQogICAgfTsKICAgIHJldi5pbnNlcnQocmF3LCBub2RlLmlkLmNsb25lKCkpOwoKICAgIGxldCBtdXQgYXggPSBBeE5vZGU6Om5ldyhyb2xlX29mKG5vZGUsIGlzX3Jvb3QpKTsKICAgIGF4LnNldF9ib3VuZHMocmVjdF9vZihub2RlKSk7CiAgICBpZiBpc19yb290IHsKICAgICAgICBheC5zZXRfdHJhbnNmb3JtKEFmZmluZTo6c2NhbGUoc2NhbGUpKTsKICAgIH0KICAgIGlmICFub2RlLmVuYWJsZWQgewogICAgICAgIGF4LnNldF9kaXNhYmxlZCgpOwogICAgfQogICAgaWYgIW5vZGUubGFiZWwuaXNfZW1wdHkoKSB7CiAgICAgICAgYXguc2V0X2xhYmVsKCZub2RlLmxhYmVsKTsKICAgIH0KICAgIGlmIGluX3Njcm9sbCAmJiBub2RlLnJvbGUgIT0gInNjcm9sbCIgewogICAgICAgIGF4LmFkZF9hY3Rpb24oQWN0aW9uOjpTY3JvbGxJbnRvVmlldyk7CiAgICB9CgogICAgbGV0IG5leHRfaW5fc2Nyb2xsID0gaW5fc2Nyb2xsIHx8IG5vZGUucm9sZSA9PSAic2Nyb2xsIjsKICAgIGxldCBtdXQgY2hpbGRyZW4gPSBWZWM6OndpdGhfY2FwYWNpdHkobm9kZS5jaGlsZHJlbi5sZW4oKSArIDEpOwogICAgZm9yIGMgaW4gJm5vZGUuY2hpbGRyZW4gewogICAgICAgIGlmIGMucm9sZSA9PSAiZGl2aWRlciIgewogICAgICAgICAgICBjb250aW51ZTsKICAgICAgICB9CiAgICAgICAgY2hpbGRyZW4ucHVzaChOb2RlSWQodmlzaXQoYywgZmFsc2UsIG5leHRfaW5fc2Nyb2xsLCBpZHMsIHJldiwgb3V0LCBmb2N1cywgc2NhbGUpKSk7CiAgICB9CgogICAgbWF0Y2ggbm9kZS5yb2xlLmFzX3N0cigpIHsKICAgICAgICAidGV4dCIgPT4gewogICAgICAgICAgICBsZXQgdmFsdWUgPSBpZiAhbm9kZS5sYWJlbC5pc19lbXB0eSgpIHsgJm5vZGUubGFiZWwgfSBlbHNlIHsgJm5vZGUudmFsdWUgfTsKICAgICAgICAgICAgaWYgIXZhbHVlLmlzX2VtcHR5KCkgewogICAgICAgICAgICAgICAgYXguc2V0X3ZhbHVlKHZhbHVlKTsKICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICAiYnV0dG9uIiBpZiBub2RlLmVuYWJsZWQgPT4gewogICAgICAgICAgICBheC5hZGRfYWN0aW9uKEFjdGlvbjo6Q2xpY2spOwogICAgICAgICAgICBheC5hZGRfYWN0aW9uKEFjdGlvbjo6Rm9jdXMpOwogICAgICAgIH0KICAgICAgICAiaW5wdXQiID0+IHsKICAgICAgICAgICAgYXguc2V0X3ZhbHVlKCZub2RlLnZhbHVlKTsKICAgICAgICAgICAgLy8gVUlBIFRleHRQYXR0ZXJuIHJlcXVpcmVzIGEgUm9sZTo6VGV4dFJ1biBjaGlsZCB3aXRoIHBlci1jaGFyIFVURi04IGJ5dGUgbGVuZ3Rocy4KICAgICAgICAgICAgLy8gT25lIGVudHJ5IHBlciBVbmljb2RlIHNjYWxhciA9PiBjaGFyYWN0ZXJfaW5kZXggPT0gb3VyIGNoYXIgaW5kZXguCiAgICAgICAgICAgIGxldCBsZW5ndGhzOiBWZWM8dTg+ID0gbm9kZS52YWx1ZS5jaGFycygpLm1hcCh8Y3wgYy5sZW5fdXRmOCgpIGFzIHU4KS5jb2xsZWN0KCk7CiAgICAgICAgICAgIGxldCB0cl9rZXkgPSB0ZXh0X3J1bl9rZXkoJm5vZGUuaWQpOwogICAgICAgICAgICBsZXQgdHJfcmF3ID0gbWF0Y2ggaWRzLmdldCgmdHJfa2V5KSB7CiAgICAgICAgICAgICAgICBTb21lKCZ2KSA9PiB2LAogICAgICAgICAgICAgICAgTm9uZSA9PiB7CiAgICAgICAgICAgICAgICAgICAgbGV0IHYgPSAoaWRzLmxlbigpIGFzIHU2NCkgKyAxOwogICAgICAgICAgICAgICAgICAgIGlkcy5pbnNlcnQodHJfa2V5LmNsb25lKCksIHYpOwogICAgICAgICAgICAgICAgICAgIHYKICAgICAgICAgICAgICAgIH0KICAgICAgICAgICAgfTsKICAgICAgICAgICAgcmV2Lmluc2VydCh0cl9yYXcsIHRyX2tleSk7CiAgICAgICAgICAgIGxldCBtdXQgdHIgPSBBeE5vZGU6Om5ldyhSb2xlOjpUZXh0UnVuKTsKICAgICAgICAgICAgdHIuc2V0X3ZhbHVlKCZub2RlLnZhbHVlKTsKICAgICAgICAgICAgdHIuc2V0X2JvdW5kcyhyZWN0X29mKG5vZGUpKTsKICAgICAgICAgICAgdHIuc2V0X2NoYXJhY3Rlcl9sZW5ndGhzKGxlbmd0aHMpOwogICAgICAgICAgICB0ci5zZXRfdGV4dF9kaXJlY3Rpb24oVGV4dERpcmVjdGlvbjo6TGVmdFRvUmlnaHQpOwogICAgICAgICAgICBvdXQucHVzaCgoTm9kZUlkKHRyX3JhdyksIHRyKSk7CiAgICAgICAgICAgIGNoaWxkcmVuLnB1c2goTm9kZUlkKHRyX3JhdykpOwoKICAgICAgICAgICAgbGV0IFthLCBmXSA9IGVmZmVjdGl2ZV9zZWwobm9kZSk7CiAgICAgICAgICAgIGF4LnNldF90ZXh0X3NlbGVjdGlvbihUZXh0U2VsZWN0aW9uIHsKICAgICAgICAgICAgICAgIGFuY2hvcjogVGV4dFBvc2l0aW9uIHsgbm9kZTogTm9kZUlkKHRyX3JhdyksIGNoYXJhY3Rlcl9pbmRleDogYSB9LAogICAgICAgICAgICAgICAgZm9jdXM6IFRleHRQb3NpdGlvbiB7IG5vZGU6IE5vZGVJZCh0cl9yYXcpLCBjaGFyYWN0ZXJfaW5kZXg6IGYgfSwKICAgICAgICAgICAgfSk7CiAgICAgICAgICAgIGlmIG5vZGUuZW5hYmxlZCB7CiAgICAgICAgICAgICAgICBheC5hZGRfYWN0aW9uKEFjdGlvbjo6Rm9jdXMpOwogICAgICAgICAgICAgICAgYXguYWRkX2FjdGlvbihBY3Rpb246OlNldFZhbHVlKTsKICAgICAgICAgICAgICAgIGF4LmFkZF9hY3Rpb24oQWN0aW9uOjpTZXRUZXh0U2VsZWN0aW9uKTsKICAgICAgICAgICAgICAgIGF4LmFkZF9hY3Rpb24oQWN0aW9uOjpSZXBsYWNlU2VsZWN0ZWRUZXh0KTsKICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICAiY2hlY2tib3giID0+IHsKICAgICAgICAgICAgYXguc2V0X3RvZ2dsZWQoaWYgbm9kZS52YWx1ZSA9PSAiMSIgeyBUb2dnbGVkOjpUcnVlIH0gZWxzZSB7IFRvZ2dsZWQ6OkZhbHNlIH0pOwogICAgICAgICAgICBpZiBub2RlLmVuYWJsZWQgewogICAgICAgICAgICAgICAgYXguYWRkX2FjdGlvbihBY3Rpb246OkNsaWNrKTsKICAgICAgICAgICAgICAgIGF4LmFkZF9hY3Rpb24oQWN0aW9uOjpGb2N1cyk7CiAgICAgICAgICAgIH0KICAgICAgICB9CiAgICAgICAgInNsaWRlciIgPT4gewogICAgICAgICAgICBsZXQgdiA9IG5vZGUudmFsdWUucGFyc2U6OjxmNjQ+KCkudW53cmFwX29yKDAuMCkuY2xhbXAoMC4wLCAxMDAuMCk7CiAgICAgICAgICAgIGF4LnNldF9udW1lcmljX3ZhbHVlKHYpOwogICAgICAgICAgICBheC5zZXRfbWluX251bWVyaWNfdmFsdWUoMC4wKTsKICAgICAgICAgICAgYXguc2V0X21heF9udW1lcmljX3ZhbHVlKDEwMC4wKTsKICAgICAgICAgICAgYXguc2V0X251bWVyaWNfdmFsdWVfc3RlcCgxLjApOwogICAgICAgICAgICBpZiBub2RlLmVuYWJsZWQgewogICAgICAgICAgICAgICAgYXguYWRkX2FjdGlvbihBY3Rpb246OkZvY3VzKTsKICAgICAgICAgICAgICAgIGF4LmFkZF9hY3Rpb24oQWN0aW9uOjpTZXRWYWx1ZSk7CiAgICAgICAgICAgICAgICBheC5hZGRfYWN0aW9uKEFjdGlvbjo6SW5jcmVtZW50KTsKICAgICAgICAgICAgICAgIGF4LmFkZF9hY3Rpb24oQWN0aW9uOjpEZWNyZW1lbnQpOwogICAgICAgICAgICB9CiAgICAgICAgfQogICAgICAgICJzY3JvbGwiID0+IHsKICAgICAgICAgICAgYXguc2V0X3Njcm9sbF95KG5vZGUuc2Nyb2xsX3kgYXMgZjY0KTsKICAgICAgICAgICAgYXguc2V0X3Njcm9sbF95X21pbigwLjApOwogICAgICAgICAgICBheC5zZXRfc2Nyb2xsX3lfbWF4KG5vZGUuc2Nyb2xsX21heCBhcyBmNjQpOwogICAgICAgICAgICBheC5hZGRfYWN0aW9uKEFjdGlvbjo6U2Nyb2xsVXApOwogICAgICAgICAgICBheC5hZGRfYWN0aW9uKEFjdGlvbjo6U2Nyb2xsRG93bik7CiAgICAgICAgICAgIGF4LmFkZF9hY3Rpb24oQWN0aW9uOjpTZXRTY3JvbGxPZmZzZXQpOwogICAgICAgIH0KICAgICAgICBfID0+IHt9CiAgICB9CgogICAgaWYgIWNoaWxkcmVuLmlzX2VtcHR5KCkgewogICAgICAgIGF4LnNldF9jaGlsZHJlbihjaGlsZHJlbik7CiAgICB9CiAgICBvdXQucHVzaCgoTm9kZUlkKHJhdyksIGF4KSk7CiAgICByYXcKfQoKLy8vIEJ1aWxkIGEgY29tcGxldGUgQWNjZXNzS2l0IHVwZGF0ZSBmcm9tIHRoZSBjdXJyZW50IHNlbWFudGljIHRyZWUuCi8vLyBDYWxsZWQgb25seSBvbiBkaXJ0eSBmcmFtZXMsIHNvIGlkbGUgd2luZG93cyBoYXZlIHplcm8gQVggb3ZlcmhlYWQuCnB1YiBmbiBidWlsZF90cmVlX3VwZGF0ZShzdGF0ZTogJkFwcFN0YXRlKSAtPiBUcmVlVXBkYXRlIHsKICAgIGxldCAodywgaCkgPSAqc3RhdGUudmlld3BvcnQucmVhZCgpLnVud3JhcCgpOwogICAgbGV0IHNjYWxlID0gKnN0YXRlLmF4X3NjYWxlLmxvY2soKS51bndyYXAoKTsKICAgIGxldCBmb2N1cyA9IHN0YXRlLmZvY3VzLmxvY2soKS51bndyYXAoKS5jbG9uZSgpOwogICAgbGV0IG11dCBpZHMgPSBzdGF0ZS5heF9pZHMubG9jaygpLnVud3JhcCgpOwogICAgbGV0IG11dCB0cmVlID0gc3RhdGUudHJlZS53cml0ZSgpLnVud3JhcCgpOwogICAgbGF5b3V0KCZtdXQgdHJlZSwgMC4wLCAwLjAsIHcgYXMgZjMyLCBoIGFzIGYzMiwgMS4wKTsKCiAgICBsZXQgbXV0IG5vZGVzID0gVmVjOjp3aXRoX2NhcGFjaXR5KHRyZWUuY2hpbGRyZW4ubGVuKCkgKiAyICsgNik7CiAgICBsZXQgbXV0IHJldiA9IEhhc2hNYXA6Om5ldygpOwogICAgbGV0IHJvb3RfcmF3ID0gdmlzaXQoJnRyZWUsIHRydWUsIGZhbHNlLCAmbXV0IGlkcywgJm11dCByZXYsICZtdXQgbm9kZXMsIGZvY3VzLmFzX2RlcmVmKCksIHNjYWxlKTsKICAgIGxldCBmb2N1c19yYXcgPSBmb2N1cwogICAgICAgIC5hc19kZXJlZigpCiAgICAgICAgLmFuZF90aGVuKHxrfCBpZHMuZ2V0KGspLmNvcGllZCgpKQogICAgICAgIC51bndyYXBfb3Iocm9vdF9yYXcpOwogICAgKnN0YXRlLmF4X3Jldi5sb2NrKCkudW53cmFwKCkgPSByZXY7CiAgICBUcmVlVXBkYXRlIHsKICAgICAgICBub2RlcywKICAgICAgICB0cmVlOiBTb21lKFRyZWVJbmZvOjpuZXcoTm9kZUlkKHJvb3RfcmF3KSkpLAogICAgICAgIHRyZWVfaWQ6IFRyZWVJZDo6Uk9PVCwKICAgICAgICBmb2N1czogTm9kZUlkKGZvY3VzX3JhdyksCiAgICB9Cn0KCi8vLyBKU09OIHZpZXcgb2YgdGhlIEFjY2Vzc0tpdCBwcm9qZWN0aW9uIChleGNsdWRpbmcgaW50ZXJuYWwgVGV4dFJ1biBsZWFmIG5vZGVzIHNvIGl0Ci8vLyBtYXRjaGVzIHRoZSBBSSBzZW1hbnRpYyB0cmVlJ3MgaWQgc2V0IGFuZCBib3VuZHMgb25lLXRvLW9uZSkuCnB1YiBmbiBheF90cmVlX2pzb24oc3RhdGU6ICZBcHBTdGF0ZSkgLT4gc2VyZGVfanNvbjo6VmFsdWUgewogICAgdXNlIHNlcmRlX2pzb246Ontqc29uLCBWYWx1ZX07CgogICAgbGV0IHVwZGF0ZSA9IGJ1aWxkX3RyZWVfdXBkYXRlKHN0YXRlKTsKICAgIGxldCBieV9pZCA9IHN0YXRlLmF4X3Jldi5sb2NrKCkudW53cmFwKCkuY2xvbmUoKTsKICAgIGxldCBtdXQgb3V0ID0gVmVjOjp3aXRoX2NhcGFjaXR5KHVwZGF0ZS5ub2Rlcy5sZW4oKSk7CiAgICBmb3IgKGlkLCBheCkgaW4gJnVwZGF0ZS5ub2RlcyB7CiAgICAgICAgaWYgYXgucm9sZSgpID09IFJvbGU6OlRleHRSdW4geyBjb250aW51ZTsgfQogICAgICAgIGxldCBhY3Rpb25zOiBWZWM8U3RyaW5nPiA9IFsKICAgICAgICAgICAgQWN0aW9uOjpDbGljaywKICAgICAgICAgICAgQWN0aW9uOjpGb2N1cywKICAgICAgICAgICAgQWN0aW9uOjpTZXRWYWx1ZSwKICAgICAgICAgICAgQWN0aW9uOjpJbmNyZW1lbnQsCiAgICAgICAgICAgIEFjdGlvbjo6RGVjcmVtZW50LAogICAgICAgICAgICBBY3Rpb246OlNldFRleHRTZWxlY3Rpb24sCiAgICAgICAgICAgIEFjdGlvbjo6UmVwbGFjZVNlbGVjdGVkVGV4dCwKICAgICAgICAgICAgQWN0aW9uOjpTY3JvbGxVcCwKICAgICAgICAgICAgQWN0aW9uOjpTY3JvbGxEb3duLAogICAgICAgICAgICBBY3Rpb246OlNldFNjcm9sbE9mZnNldCwKICAgICAgICAgICAgQWN0aW9uOjpTY3JvbGxJbnRvVmlldywKICAgICAgICBdCiAgICAgICAgLml0ZXIoKQogICAgICAgIC5maWx0ZXIofGF8IGF4LnN1cHBvcnRzX2FjdGlvbigqKmEpKQogICAgICAgIC5tYXAofGF8IGZvcm1hdCEoInthOj99IikpCiAgICAgICAgLmNvbGxlY3QoKTsKICAgICAgICBvdXQucHVzaChqc29uISh7CiAgICAgICAgICAgICJpZCI6IGJ5X2lkLmdldCgmaWQuMCkuY2xvbmVkKCkudW53cmFwX29yX2RlZmF1bHQoKSwKICAgICAgICAgICAgInJvbGUiOiBmb3JtYXQhKCJ7Oj99IiwgYXgucm9sZSgpKSwKICAgICAgICAgICAgImxhYmVsIjogYXgubGFiZWwoKS51bndyYXBfb3IoIiIpLAogICAgICAgICAgICAidmFsdWUiOiBheC52YWx1ZSgpLnVud3JhcF9vcigiIiksCiAgICAgICAgICAgICJ0b2dnbGVkIjogYXgudG9nZ2xlZCgpLm1hcCh8dHwgZm9ybWF0ISgie3Q6P30iKSksCiAgICAgICAgICAgICJudW1lcmljX3ZhbHVlIjogYXgubnVtZXJpY192YWx1ZSgpLAogICAgICAgICAgICAic2VsZWN0aW9uIjogYXgudGV4dF9zZWxlY3Rpb24oKS5tYXAofHR8IFt0LmFuY2hvci5jaGFyYWN0ZXJfaW5kZXgsIHQuZm9jdXMuY2hhcmFjdGVyX2luZGV4XSksCiAgICAgICAgICAgICJzY3JvbGxfeSI6IGF4LnNjcm9sbF95KCksCiAgICAgICAgICAgICJzY3JvbGxfeV9tYXgiOiBheC5zY3JvbGxfeV9tYXgoKSwKICAgICAgICAgICAgImJvdW5kcyI6IGF4LmJvdW5kcygpLm1hcCh8cnwgewogICAgICAgICAgICAgICAgbGV0IHJvdW5kMSA9IHx2OiBmNjR8ICh2ICogMTAuMCkucm91bmQoKSAvIDEwLjA7CiAgICAgICAgICAgICAgICBbcm91bmQxKHIueDApLCByb3VuZDEoci55MCksIHJvdW5kMShyLngxIC0gci54MCksIHJvdW5kMShyLnkxIC0gci55MCldCiAgICAgICAgICAgIH0pLAogICAgICAgICAgICAiYWN0aW9ucyI6IGFjdGlvbnMsCiAgICAgICAgICAgICJkaXNhYmxlZCI6IGF4LmlzX2Rpc2FibGVkKCksCiAgICAgICAgICAgICJmb2N1c2VkIjogdXBkYXRlLmZvY3VzID09ICppZCwKICAgICAgICB9KSk7CiAgICB9CiAgICBsZXQgXyA9IFZhbHVlOjpOdWxsOwogICAgVmFsdWU6OkFycmF5KG91dCkKfQoKLy8vIERyaXZlIHRoZSBleGFjdCBzYW1lIGBBY3Rpb25SZXF1ZXN0YCBwYXRoIGFzIGEgV2luZG93cyBVSUEgY2xpZW50LCBoZWFkbGVzc2x5LgpwdWIgZm4gc2ltdWxhdGVfYWN0aW9uKAogICAgc3RhdGU6ICZBcHBTdGF0ZSwKICAgIGFjdGlvbjogJnN0ciwKICAgIGlkOiAmc3RyLAogICAgdmFsdWU6IE9wdGlvbjxTdHJpbmc+LAopIC0+IFJlc3VsdDwoKSwgU3RyaW5nPiB7CiAgICAvLyBFbnN1cmUgbnVtZXJpYyBub2RlIGlkcyAoaW5jbHVkaW5nIGludGVybmFsIFRleHRSdW4gaWRzKSBhcmUgcG9wdWxhdGVkLgogICAgbGV0IF8gPSBidWlsZF90cmVlX3VwZGF0ZShzdGF0ZSk7CiAgICBsZXQgcmF3ID0gKnN0YXRlCiAgICAgICAgLmF4X2lkcwogICAgICAgIC5sb2NrKCkKICAgICAgICAudW53cmFwKCkKICAgICAgICAuZ2V0KGlkKQogICAgICAgIC5va19vcl9lbHNlKHx8IGZvcm1hdCEoInVua25vd24gQVggbm9kZToge2lkfSIpKT87CiAgICBsZXQgKGFjdGlvbiwgZGF0YSkgPSBtYXRjaCBhY3Rpb24gewogICAgICAgICJjbGljayIgPT4gKEFjdGlvbjo6Q2xpY2ssIE5vbmUpLAogICAgICAgICJmb2N1cyIgPT4gKEFjdGlvbjo6Rm9jdXMsIE5vbmUpLAogICAgICAgICJzZXRfdmFsdWUiID0+IChBY3Rpb246OlNldFZhbHVlLCB2YWx1ZS5tYXAofHZ8IEFjdGlvbkRhdGE6OlZhbHVlKHYuaW50b19ib3hlZF9zdHIoKSkpKSwKICAgICAgICAicmVwbGFjZV9zZWxlY3RlZF90ZXh0IiA9PiAoCiAgICAgICAgICAgIEFjdGlvbjo6UmVwbGFjZVNlbGVjdGVkVGV4dCwKICAgICAgICAgICAgU29tZShBY3Rpb25EYXRhOjpWYWx1ZSh2YWx1ZS51bndyYXBfb3JfZGVmYXVsdCgpLmludG9fYm94ZWRfc3RyKCkpKSwKICAgICAgICApLAogICAgICAgICJpbmNyZW1lbnQiID0+IChBY3Rpb246OkluY3JlbWVudCwgTm9uZSksCiAgICAgICAgImRlY3JlbWVudCIgPT4gKEFjdGlvbjo6RGVjcmVtZW50LCBOb25lKSwKICAgICAgICAic2Nyb2xsX3VwIiA9PiAoQWN0aW9uOjpTY3JvbGxVcCwgTm9uZSksCiAgICAgICAgInNjcm9sbF9kb3duIiA9PiAoQWN0aW9uOjpTY3JvbGxEb3duLCBOb25lKSwKICAgICAgICAic2Nyb2xsX2ludG9fdmlldyIgPT4gKEFjdGlvbjo6U2Nyb2xsSW50b1ZpZXcsIE5vbmUpLAogICAgICAgICJzZXRfc2Nyb2xsX29mZnNldCIgPT4gewogICAgICAgICAgICBsZXQgeSA9IHZhbHVlLmFzX2RlcmVmKCkuYW5kX3RoZW4ofHN8IHMucGFyc2U6OjxmNjQ+KCkub2soKSkudW53cmFwX29yKDAuMCk7CiAgICAgICAgICAgIChBY3Rpb246OlNldFNjcm9sbE9mZnNldCwgU29tZShBY3Rpb25EYXRhOjpTZXRTY3JvbGxPZmZzZXQoUG9pbnQgeyB4OiAwLjAsIHkgfSkpKQogICAgICAgIH0KICAgICAgICAic2V0X3RleHRfc2VsZWN0aW9uIiA9PiB7CiAgICAgICAgICAgIGxldCB2ID0gdmFsdWUub2tfb3IoInNldF90ZXh0X3NlbGVjdGlvbiByZXF1aXJlcyAnYW5jaG9yOmZvY3VzJyB2YWx1ZSIpPzsKICAgICAgICAgICAgbGV0IChhLCBiKSA9IHYuc3BsaXRfb25jZSgnOicpLm9rX29yKCJleHBlY3RlZCAnYW5jaG9yOmZvY3VzJyIpPzsKICAgICAgICAgICAgbGV0IGE6IHVzaXplID0gYS50cmltKCkucGFyc2UoKS5tYXBfZXJyKHxffCAiYmFkIGFuY2hvciIpPzsKICAgICAgICAgICAgbGV0IGI6IHVzaXplID0gYi50cmltKCkucGFyc2UoKS5tYXBfZXJyKHxffCAiYmFkIGZvY3VzIik/OwogICAgICAgICAgICBsZXQgdHJfcmF3ID0gKnN0YXRlLmF4X2lkcy5sb2NrKCkudW53cmFwKCkuZ2V0KCZ0ZXh0X3J1bl9rZXkoaWQpKQogICAgICAgICAgICAgICAgLm9rX29yX2Vsc2UofHwgZm9ybWF0ISgie2lkfSBoYXMgbm8gVGV4dFJ1biIpKT87CiAgICAgICAgICAgIChBY3Rpb246OlNldFRleHRTZWxlY3Rpb24sIFNvbWUoQWN0aW9uRGF0YTo6U2V0VGV4dFNlbGVjdGlvbihUZXh0U2VsZWN0aW9uIHsKICAgICAgICAgICAgICAgIGFuY2hvcjogVGV4dFBvc2l0aW9uIHsgbm9kZTogTm9kZUlkKHRyX3JhdyksIGNoYXJhY3Rlcl9pbmRleDogYSB9LAogICAgICAgICAgICAgICAgZm9jdXM6IFRleHRQb3NpdGlvbiB7IG5vZGU6IE5vZGVJZCh0cl9yYXcpLCBjaGFyYWN0ZXJfaW5kZXg6IGIgfSwKICAgICAgICAgICAgfSkpKQogICAgICAgIH0KICAgICAgICBfID0+IHJldHVybiBFcnIoZm9ybWF0ISgidW5rbm93biBBWCBhY3Rpb246IHthY3Rpb259IikpLAogICAgfTsKICAgIGxldCByZXEgPSBhY2Nlc3NraXQ6OkFjdGlvblJlcXVlc3QgewogICAgICAgIGFjdGlvbiwKICAgICAgICB0YXJnZXRfdHJlZTogVHJlZUlkOjpST09ULAogICAgICAgIHRhcmdldF9ub2RlOiBOb2RlSWQocmF3KSwKICAgICAgICBkYXRhLAogICAgfTsKICAgIGNyYXRlOjpyZW5kZXJlcjo6aGFuZGxlX2F4X2FjdGlvbihzdGF0ZSwgJnJlcSwgTm9uZSk7CiAgICBPaygoKSkKfQo=
+//! AccessKit projection of the single semantic tree.
+//!
+//! `Node.id` -> stable numeric `accesskit::NodeId`; `Node.bounds` -> `Rect`;
+//! `TreeUpdate.focus` mirrors `AppState.focus`. Nothing here builds a second
+//! model: AI (`dump_tree`), screen readers (UIA) and rendering all read the
+//! same `Node` tree.
+
+use std::collections::HashMap;
+
+use accesskit::{
+    Action, ActionData, Affine, Node as AxNode, NodeId, Point, Rect, Role, TextDirection,
+    TextPosition, TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
+};
+
+use crate::model::{effective_sel, layout, Node};
+use crate::renderer::AppState;
+
+fn role_of(node: &Node, is_root: bool) -> Role {
+    match node.role.as_str() {
+        "root" => Role::Pane,
+        "column" if is_root => Role::Pane,
+        "column" => Role::Group,
+        "row" => Role::GenericContainer,
+        "text" => Role::Label,
+        "button" => Role::Button,
+        "input" => Role::TextInput,
+        "checkbox" => Role::CheckBox,
+        "slider" => Role::Slider,
+        "scroll" => Role::ScrollView,
+        "divider" => Role::GenericContainer,
+        _ => Role::GenericContainer,
+    }
+}
+
+fn rect_of(node: &Node) -> Rect {
+    let [x, y, w, h] = node.bounds;
+    Rect {
+        x0: x as f64,
+        y0: y as f64,
+        x1: (x + w) as f64,
+        y1: (y + h) as f64,
+    }
+}
+
+/// Stable raw numeric id for a node's internal TextRun child.
+pub fn text_run_key(input_id: &str) -> String {
+    format!("{input_id}\u{1f}text")
+}
+
+#[allow(clippy::too_many_arguments)]
+fn visit(
+    node: &Node,
+    is_root: bool,
+    in_scroll: bool,
+    ids: &mut HashMap<String, u64>,
+    rev: &mut HashMap<u64, String>,
+    out: &mut Vec<(NodeId, AxNode)>,
+    focus: Option<&str>,
+    scale: f64,
+) -> u64 {
+    let raw = match ids.get(&node.id) {
+        Some(&v) => v,
+        None => {
+            let v = (ids.len() as u64) + 1;
+            ids.insert(node.id.clone(), v);
+            v
+        }
+    };
+    rev.insert(raw, node.id.clone());
+
+    let mut ax = AxNode::new(role_of(node, is_root));
+    ax.set_bounds(rect_of(node));
+    if is_root {
+        ax.set_transform(Affine::scale(scale));
+    }
+    if !node.enabled {
+        ax.set_disabled();
+    }
+    if !node.label.is_empty() {
+        ax.set_label(&node.label);
+    }
+    if in_scroll && node.role != "scroll" {
+        ax.add_action(Action::ScrollIntoView);
+    }
+
+    let next_in_scroll = in_scroll || node.role == "scroll";
+    let mut children = Vec::with_capacity(node.children.len() + 1);
+    for c in &node.children {
+        if c.role == "divider" {
+            continue;
+        }
+        children.push(NodeId(visit(c, false, next_in_scroll, ids, rev, out, focus, scale)));
+    }
+
+    match node.role.as_str() {
+        "text" => {
+            let value = if !node.label.is_empty() { &node.label } else { &node.value };
+            if !value.is_empty() {
+                ax.set_value(value);
+            }
+        }
+        "button" if node.enabled => {
+            ax.add_action(Action::Click);
+            ax.add_action(Action::Focus);
+        }
+        "input" => {
+            ax.set_value(&node.value);
+            // UIA TextPattern requires a Role::TextRun child with per-char UTF-8 byte lengths.
+            // One entry per Unicode scalar => character_index == our char index.
+            let lengths: Vec<u8> = node.value.chars().map(|c| c.len_utf8() as u8).collect();
+            let tr_key = text_run_key(&node.id);
+            let tr_raw = match ids.get(&tr_key) {
+                Some(&v) => v,
+                None => {
+                    let v = (ids.len() as u64) + 1;
+                    ids.insert(tr_key.clone(), v);
+                    v
+                }
+            };
+            rev.insert(tr_raw, tr_key);
+            let mut tr = AxNode::new(Role::TextRun);
+            tr.set_value(&node.value);
+            tr.set_bounds(rect_of(node));
+            tr.set_character_lengths(lengths);
+            tr.set_text_direction(TextDirection::LeftToRight);
+            out.push((NodeId(tr_raw), tr));
+            children.push(NodeId(tr_raw));
+
+            let [a, f] = effective_sel(node);
+            ax.set_text_selection(TextSelection {
+                anchor: TextPosition { node: NodeId(tr_raw), character_index: a },
+                focus: TextPosition { node: NodeId(tr_raw), character_index: f },
+            });
+            if node.enabled {
+                ax.add_action(Action::Focus);
+                ax.add_action(Action::SetValue);
+                ax.add_action(Action::SetTextSelection);
+                ax.add_action(Action::ReplaceSelectedText);
+            }
+        }
+        "checkbox" => {
+            ax.set_toggled(if node.value == "1" { Toggled::True } else { Toggled::False });
+            if node.enabled {
+                ax.add_action(Action::Click);
+                ax.add_action(Action::Focus);
+            }
+        }
+        "slider" => {
+            let v = node.value.parse::<f64>().unwrap_or(0.0).clamp(0.0, 100.0);
+            ax.set_numeric_value(v);
+            ax.set_min_numeric_value(0.0);
+            ax.set_max_numeric_value(100.0);
+            ax.set_numeric_value_step(1.0);
+            if node.enabled {
+                ax.add_action(Action::Focus);
+                ax.add_action(Action::SetValue);
+                ax.add_action(Action::Increment);
+                ax.add_action(Action::Decrement);
+            }
+        }
+        "scroll" => {
+            ax.set_scroll_y(node.scroll_y as f64);
+            ax.set_scroll_y_min(0.0);
+            ax.set_scroll_y_max(node.scroll_max as f64);
+            ax.add_action(Action::ScrollUp);
+            ax.add_action(Action::ScrollDown);
+            ax.add_action(Action::SetScrollOffset);
+        }
+        _ => {}
+    }
+
+    if !children.is_empty() {
+        ax.set_children(children);
+    }
+    out.push((NodeId(raw), ax));
+    raw
+}
+
+/// Build a complete AccessKit update from the current semantic tree.
+/// Called only on dirty frames, so idle windows have zero AX overhead.
+pub fn build_tree_update(state: &AppState) -> TreeUpdate {
+    let (w, h) = *state.viewport.read().unwrap();
+    let scale = *state.ax_scale.lock().unwrap();
+    let focus = state.focus.lock().unwrap().clone();
+    let mut ids = state.ax_ids.lock().unwrap();
+    let mut tree = state.tree.write().unwrap();
+    layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+
+    let mut nodes = Vec::with_capacity(tree.children.len() * 2 + 6);
+    let mut rev = HashMap::new();
+    let root_raw = visit(&tree, true, false, &mut ids, &mut rev, &mut nodes, focus.as_deref(), scale);
+    let focus_raw = focus
+        .as_deref()
+        .and_then(|k| ids.get(k).copied())
+        .unwrap_or(root_raw);
+    *state.ax_rev.lock().unwrap() = rev;
+    TreeUpdate {
+        nodes,
+        tree: Some(TreeInfo::new(NodeId(root_raw))),
+        tree_id: TreeId::ROOT,
+        focus: NodeId(focus_raw),
+    }
+}
+
+/// JSON view of the AccessKit projection (excluding internal TextRun leaf nodes so it
+/// matches the AI semantic tree's id set and bounds one-to-one).
+pub fn ax_tree_json(state: &AppState) -> serde_json::Value {
+    use serde_json::{json, Value};
+
+    let update = build_tree_update(state);
+    let by_id = state.ax_rev.lock().unwrap().clone();
+    let mut out = Vec::with_capacity(update.nodes.len());
+    for (id, ax) in &update.nodes {
+        if ax.role() == Role::TextRun { continue; }
+        let actions: Vec<String> = [
+            Action::Click,
+            Action::Focus,
+            Action::SetValue,
+            Action::Increment,
+            Action::Decrement,
+            Action::SetTextSelection,
+            Action::ReplaceSelectedText,
+            Action::ScrollUp,
+            Action::ScrollDown,
+            Action::SetScrollOffset,
+            Action::ScrollIntoView,
+        ]
+        .iter()
+        .filter(|a| ax.supports_action(**a))
+        .map(|a| format!("{a:?}"))
+        .collect();
+        out.push(json!({
+            "id": by_id.get(&id.0).cloned().unwrap_or_default(),
+            "role": format!("{:?}", ax.role()),
+            "label": ax.label().unwrap_or(""),
+            "value": ax.value().unwrap_or(""),
+            "toggled": ax.toggled().map(|t| format!("{t:?}")),
+            "numeric_value": ax.numeric_value(),
+            "selection": ax.text_selection().map(|t| [t.anchor.character_index, t.focus.character_index]),
+            "scroll_y": ax.scroll_y(),
+            "scroll_y_max": ax.scroll_y_max(),
+            "bounds": ax.bounds().map(|r| {
+                let round1 = |v: f64| (v * 10.0).round() / 10.0;
+                [round1(r.x0), round1(r.y0), round1(r.x1 - r.x0), round1(r.y1 - r.y0)]
+            }),
+            "actions": actions,
+            "disabled": ax.is_disabled(),
+            "focused": update.focus == *id,
+        }));
+    }
+    let _ = Value::Null;
+    Value::Array(out)
+}
+
+/// Drive the exact same `ActionRequest` path as a Windows UIA client, headlessly.
+pub fn simulate_action(
+    state: &AppState,
+    action: &str,
+    id: &str,
+    value: Option<String>,
+) -> Result<(), String> {
+    // Ensure numeric node ids (including internal TextRun ids) are populated.
+    let _ = build_tree_update(state);
+    let raw = *state
+        .ax_ids
+        .lock()
+        .unwrap()
+        .get(id)
+        .ok_or_else(|| format!("unknown AX node: {id}"))?;
+    let (action, data) = match action {
+        "click" => (Action::Click, None),
+        "focus" => (Action::Focus, None),
+        "set_value" => (Action::SetValue, value.map(|v| ActionData::Value(v.into_boxed_str()))),
+        "replace_selected_text" => (
+            Action::ReplaceSelectedText,
+            Some(ActionData::Value(value.unwrap_or_default().into_boxed_str())),
+        ),
+        "increment" => (Action::Increment, None),
+        "decrement" => (Action::Decrement, None),
+        "scroll_up" => (Action::ScrollUp, None),
+        "scroll_down" => (Action::ScrollDown, None),
+        "scroll_into_view" => (Action::ScrollIntoView, None),
+        "set_scroll_offset" => {
+            let y = value.as_deref().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+            (Action::SetScrollOffset, Some(ActionData::SetScrollOffset(Point { x: 0.0, y })))
+        }
+        "set_text_selection" => {
+            let v = value.ok_or("set_text_selection requires 'anchor:focus' value")?;
+            let (a, b) = v.split_once(':').ok_or("expected 'anchor:focus'")?;
+            let a: usize = a.trim().parse().map_err(|_| "bad anchor")?;
+            let b: usize = b.trim().parse().map_err(|_| "bad focus")?;
+            let tr_raw = *state.ax_ids.lock().unwrap().get(&text_run_key(id))
+                .ok_or_else(|| format!("{id} has no TextRun"))?;
+            (Action::SetTextSelection, Some(ActionData::SetTextSelection(TextSelection {
+                anchor: TextPosition { node: NodeId(tr_raw), character_index: a },
+                focus: TextPosition { node: NodeId(tr_raw), character_index: b },
+            })))
+        }
+        _ => return Err(format!("unknown AX action: {action}")),
+    };
+    let req = accesskit::ActionRequest {
+        action,
+        target_tree: TreeId::ROOT,
+        target_node: NodeId(raw),
+        data,
+    };
+    crate::renderer::handle_ax_action(state, &req, None);
+    Ok(())
+}
