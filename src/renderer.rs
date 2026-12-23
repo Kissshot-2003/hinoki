@@ -324,7 +324,7 @@ pub fn dispatch_action(
     match action {
         "click" | "activate" => match role.as_str() {
             "input" => focus_change = Some(Some(id.to_owned())),
-            "checkbox" => {
+            "checkbox" | "switch" => {
                 focus_change = Some(Some(id.to_owned()));
                 ops.push(PatchOp::SetValue {
                     id: id.to_owned(),
@@ -721,7 +721,9 @@ fn word_next_char(s: &str, pos: usize) -> usize {
 /// Enabled interactive nodes in tree order, skipping culled subtrees (Tab order).
 fn collect_interactive(node: &Node, out: &mut Vec<String>) {
     if node.culled { return; }
-    if node.enabled && matches!(node.role.as_str(), "button" | "input" | "checkbox" | "slider" | "radio") {
+    if node.enabled
+        && matches!(node.role.as_str(), "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch")
+    {
         out.push(node.id.clone());
     }
     for c in &node.children {

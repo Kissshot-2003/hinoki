@@ -23,8 +23,10 @@ fn role_of(node: &Node, is_root: bool) -> Role {
         "row" => Role::GenericContainer,
         "text" => Role::Label,
         "button" => Role::Button,
+        "link" => Role::Link,
         "input" => Role::TextInput,
         "checkbox" => Role::CheckBox,
+        "switch" => Role::Switch,
         "radio" => Role::RadioButton,
         "progress" => Role::ProgressIndicator,
         "slider" => Role::Slider,
@@ -104,9 +106,16 @@ fn visit(
                 ax.set_value(value);
             }
         }
-        "button" if node.enabled => {
+        "button" | "link" if node.enabled => {
             ax.add_action(Action::Click);
             ax.add_action(Action::Focus);
+        }
+        "switch" => {
+            ax.set_toggled(if node.value == "1" { Toggled::True } else { Toggled::False });
+            if node.enabled {
+                ax.add_action(Action::Click);
+                ax.add_action(Action::Focus);
+            }
         }
         "input" => {
             ax.set_value(&node.value);

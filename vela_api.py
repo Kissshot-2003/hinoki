@@ -31,6 +31,7 @@ class El:
             "scroll_y": kw.get("scroll_y", 0.0),
             "cull": kw.get("cull", False),
             "tooltip": kw.get("tooltip"),
+            "columns": kw.get("columns"),
             "children": [],
         }
 
@@ -79,6 +80,21 @@ def radio(key, label, selected=False, **kw):
 def progress(key, value, **kw):
     """0-100 progress bar (AccessKit ProgressIndicator)."""
     return El(key, "progress", value=str(value), **kw)
+
+
+def link(key, label, **kw):
+    """Hyperlink-styled text (AccessKit Link, click emits a click event)."""
+    return El(key, "link", label=label, **kw)
+
+
+def switch(key, label, checked=False, **kw):
+    """Toggle switch (AccessKit Switch with toggled state)."""
+    return El(key, "switch", label=label, value="1" if checked else "0", **kw)
+
+
+def grid(key="grid", columns=2, **kw):
+    """Column laid out as a grid of `columns` equal-width cells per row."""
+    return El(key, "column", columns=columns, **kw)
 
 
 def slider(key, value=50, **kw):
@@ -180,3 +196,106 @@ def patch(tx, *ops):
     """Build an atomic patch payload from ops (dicts)."""
     import json
     return json.dumps({"tx": tx, "ops": list(ops)}, ensure_ascii=False)
+
+
+def find_node(app, node_id):
+    """Depth-first search of the semantic tree; returns the node dict or None."""
+    stack = [json.loads(app.dump_tree(False))]
+    while stack:
+        n = stack.pop()
+        if n["id"] == node_id:
+            return n
+        stack.extend(n.get("children", []))
+    return None
+
+
+def sync_children(app, parent_id, children):
+    """Atomically replace all children of parent_id with the given El nodes."""
+    parent = find_node(app, parent_id)
+    ops = [{"op": "remove", "id": c["id"]} for c in (parent or {}).get("children", [])]
+    ops += [{"op": "insert", "parent": parent_id, "index": i, "node": c.data}
+            for i, c in enumerate(children)]
+    if ops:
+        return app.apply_patch(patch("sync-children", *ops))
+    return True
+
+
+class Dropdown:
+    """In-flow dropdown: owns open/selected state and patches only its own subtree."""
+
+    def __init__(self, key, options, width=180, placeholder="请选择", button_kw=None):
+        self.key = key
+        self.options = list(options)
+        self.width = width
+        self.placeholder = placeholder
+        self.button_kw = dict(button_kw or {})
+        self.open = False
+        self.selected = None
+
+    def el(self):
+        box = col(f"{self.key}_box", gap=4)
+        box.child(self._toggle())
+        if self.open:
+            box.child(*self._options())
+        return box
+
+    def _toggle(self):
+        label = str(self.selected) if self.selected is not None else self.placeholder
+        return button(f"{self.key}_toggle", label + (" ▲" if self.open else " ▼"),
+                      width=self.width, **self.button_kw)
+
+    def _options(self):
+        return [button(f"{self.key}_opt{i}", str(o), width=self.width, **self.button_kw)
+                for i, o in enumerate(self.options)]
+
+    def handle(self, app, ev):
+        """Apply a click event; returns True when the dropdown subtree was patched."""
+        if ev.get("type") != "click":
+            return False
+        eid = ev.get("id", "")
+        if eid == f"{self.key}_toggle":
+            self.open = not self.open
+        elif self.open and eid.startswith(f"{self.key}_opt"):
+            self.selected = self.options[int(eid[len(self.key) + 4:])]
+            self.open = False
+        else:
+            return False
+        kids = [self._toggle()] + (self._options() if self.open else [])
+        sync_children(app, f"{self.key}_box", kids)
+        return True
+
+
+class Tabs:
+    """Tab bar state; the app renders the content for `active`."""
+
+    def __init__(self, key, labels, width=110):
+        self.key = key
+        self.labels = list(labels)
+        self.width = width
+        self.active = 0
+
+    def _tabs(self):
+        out = []
+        for i, lab in enumerate(self.labels):
+            on = i == self.active
+            out.append(button(f"{self.key}_tab{i}", lab, width=self.width,
+                              bg=hex_color("#216EEA") if on else hex_color("#E5E9F2"),
+                              fg=hex_color("#FFFFFF") if on else hex_color("#33415C")))
+        return out
+
+    def el(self):
+        r = row(f"{self.key}_bar", gap=6)
+        r.child(*self._tabs())
+        return r
+
+    def handle(self, app, ev):
+        """Apply a click event; returns True when the active tab changed."""
+        eid = ev.get("id", "")
+        if ev.get("type") != "click" or not eid.startswith(f"{self.key}_tab"):
+            return False
+        i = int(eid[len(f"{self.key}_tab"):])
+        if i == self.active:
+            return False
+        self.active = i
+        sync_children(app, f"{self.key}_bar", self._tabs())
+        return True

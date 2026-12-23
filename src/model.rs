@@ -72,6 +72,9 @@ pub struct Node {
     /// their subtree is pruned from semantic/AX/display/hit-test and marked `culled`.
     #[serde(default)]
     pub cull: bool,
+    /// Columns for grid layout on column nodes (>1 arranges children in rows of N).
+    #[serde(default)]
+    pub columns: Option<u32>,
     #[serde(default)]
     pub children: Vec<Node>,
     #[serde(skip)]
@@ -145,7 +148,7 @@ pub fn remove_child(node: &mut Node, id: &str) -> bool {
 }
 
 fn interactive(role: &str) -> bool {
-    matches!(role, "button" | "input" | "checkbox" | "slider" | "radio")
+    matches!(role, "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch")
 }
 
 pub fn char_len(s: &str) -> usize { s.chars().count() }
@@ -231,7 +234,10 @@ fn leaf_height(node: &Node, scale: f32) -> f32 {
         "input" => 34.0 * scale,
         "checkbox" => 26.0 * scale,
         "slider" => 26.0 * scale,
-        "text" => (node.font_size * 1.55).max(18.0 * scale),
+        "radio" => 26.0 * scale,
+        "switch" => 26.0 * scale,
+        "text" | "link" => (node.font_size * 1.55).max(18.0 * scale),
+        "progress" => 16.0 * scale,
         "divider" => 1.0,
         _ => 0.0,
     }
@@ -255,8 +261,20 @@ fn measure(node: &mut Node, scale: f32) -> f32 {
         leaf_height(node, scale)
     } else {
         let pad = node.padding * scale * 2.0;
-        let gap = node.gap * scale * (node.children.len().saturating_sub(1)) as f32;
-        if node.role == "row" { kids_max } else { kids_sum + pad + gap }
+        if node.role == "row" {
+            kids_max
+        } else if let Some(cols) = node.columns.filter(|&c| c > 1) {
+            // Grid: rows of `cols`, height = sum of row maxima.
+            let cols = cols as usize;
+            let rows = node.children.len().div_ceil(cols);
+            let body: f32 = node.children.chunks(cols)
+                .map(|row| row.iter().map(|c| c.measured_h).fold(0.0, f32::max))
+                .sum();
+            body + pad + node.gap * scale * rows.saturating_sub(1) as f32
+        } else {
+            let gap = node.gap * scale * node.children.len().saturating_sub(1) as f32;
+            kids_sum + pad + gap
+        }
     };
     node.measured_h = h;
     h
@@ -286,6 +304,7 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
     if node.children.is_empty() { return; }
 
     let count = node.children.len();
+    let grid_cols = if node.role == "scroll" { None } else { node.columns.filter(|&c| c > 1).map(|c| c as usize) };
     if node.role == "scroll" {
         let kids: f32 = node.children.iter().map(|c| c.measured_h).sum();
         let gaps = gap * count.saturating_sub(1) as f32;
@@ -311,6 +330,18 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
             let ch_i = c.measured_h;
             layout_inner(c, cur_x, cy, cw_i, ch_i, scale, force_all);
             cur_x += cw_i + gap;
+        }
+    } else if let Some(cols) = grid_cols {
+        let cell_w = ((cw - gap * (cols - 1) as f32) / cols as f32).max(0.0);
+        let mut cur_y = cy;
+        for start in (0..node.children.len()).step_by(cols) {
+            let end = (start + cols).min(node.children.len());
+            let row_h = node.children[start..end].iter().map(|c| c.measured_h).fold(0.0, f32::max);
+            for (j, c) in node.children[start..end].iter_mut().enumerate() {
+                let cw_i = c.width.map(|v| v * scale).unwrap_or(cell_w);
+                layout_inner(c, cx + j as f32 * (cell_w + gap), cur_y, cw_i, row_h, scale, force_all);
+            }
+            cur_y += row_h + gap;
         }
     } else {
         let mut cur_y = if node.role == "scroll" { cy - node.scroll_y } else { cy };
@@ -680,6 +711,7 @@ pub fn default_tree() -> Node {
         scroll_y: 0.0,
         cull: false,
         tooltip: None,
+        columns: None,
         bounds: [0.0; 4],
         content_height: 0.0,
         scroll_max: 0.0,
@@ -729,7 +761,7 @@ impl Default for Node {
             bg: None, fg: None,
             font_size: default_font_size(),
             radius: 0.0, enabled: true,
-            selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None,
+            selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None, columns: None,
             children: Vec::new(), bounds: [0.0; 4],
             content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,
         }

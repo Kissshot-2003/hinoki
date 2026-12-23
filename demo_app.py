@@ -12,7 +12,8 @@ import time
 
 import vela
 from vela_api import (
-    DARK_THEME, col, checkbox, divider, hex_color, input as inp, patch, progress, row, scroll, text,
+    DARK_THEME, Dropdown, checkbox, col, divider, hex_color, input as inp, patch, progress,
+    row, scroll, text,
 )
 
 T = DARK_THEME
@@ -41,13 +42,14 @@ def percent(items):
     return round(100 * sum(1 for t in items if t["done"]) / len(items))
 
 
-def build(items):
+def build(items, prio_el):
     root = T.root("root").child(T.text("title", "Vela 任务清单", variant="h1", height=34))
     root.child(
         row("add_row", gap=10)
         .child(T.input("new_task", "", width=380))
         .child(T.button("add_btn", "添加", width=88))
         .child(T.button("toggle_all", "全部完成", variant="secondary", width=104))
+        .child(prio_el)
     )
     root.child(
         scroll("list", height=240, width=600, padding=10, gap=8,
@@ -70,7 +72,11 @@ class Session:
     def __init__(self, app, items):
         self.app = app
         self.items = items
-        self.app.set_tree(build(items).to_json())
+        self.priority = Dropdown(
+            "prio", ["高", "中", "低"], width=110, placeholder="优先级",
+            button_kw={"bg": hex_color("#243044"), "fg": hex_color("#E6EAF2"), "radius": 8},
+        )
+        self.app.set_tree(build(items, self.priority.el()).to_json())
 
     def find(self, node_id):
         stack = [json.loads(self.app.dump_tree(False))]
@@ -82,6 +88,8 @@ class Session:
         return None
 
     def handle(self, ev):
+        if self.priority.handle(self.app, ev):
+            return
         kind, eid = ev.get("type"), ev.get("id", "")
         if kind == "submit" and eid == "new_task":
             self.add(ev.get("value", ""))
@@ -108,6 +116,8 @@ class Session:
         label = (label or "").strip()
         if not label:
             return
+        if self.priority.selected:
+            label = f"[{self.priority.selected}] {label}"
         iid = max([i["id"] for i in self.items], default=0) + 1
         t = make_task(iid, label)
         self.items.append(t)

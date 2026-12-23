@@ -400,6 +400,18 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
             emit(out, Prim::quad(x, ty, w, 8.0 * scale, 4.0 * scale, track), clip);
             emit(out, Prim::quad(x, ty, w * pct, 8.0 * scale, 4.0 * scale, fill), clip);
         }
+        "switch" => {
+            let tw = 36.0 * scale;
+            let th = 18.0 * scale;
+            let bx = x + 1.0;
+            let by = y + (h - th) * 0.5;
+            let on = node.value == "1";
+            let track = if on { [0.13, 0.43, 0.92, 1.0] } else { [0.78, 0.82, 0.89, 1.0] };
+            emit(out, Prim::quad(bx, by, tw, th, th * 0.5, track), clip);
+            let d = th - 4.0;
+            let kx = if on { bx + tw - d - 2.0 } else { bx + 2.0 };
+            emit(out, Prim::quad(kx, by + 2.0, d, d, d * 0.5, white), clip);
+        }
         "slider" => {
             let pct = node.value.parse::<f32>().unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
             let ty = y + h * 0.5 - 2.0 * scale;
@@ -425,25 +437,30 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
 }
 
 /// Caret position (relative x to text origin, line top relative to text block top).
-fn caret_xy(buffer: &Buffer, byte_off: usize, line_h: f32) -> (f32, f32) {
-    let mut last = (0.0f32, 0.0f32);
+/// Picks the glyph edge closest to `byte_off` by byte distance instead of assuming
+/// logical order == visual order, so RTL runs place the caret correctly.
+fn caret_xy(buffer: &Buffer, byte_off: usize) -> (f32, f32) {
+    let mut best: Option<(f32, f32, usize)> = None; // (x, line_top, byte distance)
     for run in buffer.layout_runs() {
         if run.glyphs.is_empty() {
-            last = (0.0, run.line_top);
+            if best.is_none() { best = Some((0.0, run.line_top, usize::MAX / 2)); }
             continue;
         }
         for g in run.glyphs.iter() {
-            if byte_off <= g.start { return (g.x, run.line_top); }
-            if byte_off < g.end {
+            let (x, dist) = if byte_off <= g.start {
+                (g.x, g.start - byte_off)
+            } else if byte_off < g.end {
                 let span = (g.end - g.start).max(1) as f32;
-                let frac = (byte_off - g.start) as f32 / span;
-                return (g.x + g.w * frac, run.line_top);
+                (g.x + g.w * (byte_off - g.start) as f32 / span, 0)
+            } else {
+                (g.x + g.w, byte_off - g.end)
+            };
+            if best.map_or(true, |(_, _, d)| dist < d) {
+                best = Some((x, run.line_top, dist));
             }
-            last = (g.x + g.w, run.line_top);
         }
     }
-    let _ = line_h;
-    last
+    best.map(|(x, y, _)| (x, y)).unwrap_or((0.0, 0.0))
 }
 
 /// Per-run pixel highlight rectangles for a byte range [start, end) of the shaped text.
@@ -515,7 +532,7 @@ pub fn plan_input_text(
     );
     let lines = buffer.layout_runs().count() as f32;
     let y_off = if !node.multiline { (rh - lines.max(1.0) * line_h).max(0.0) * 0.5 } else { 6.0 * scale };
-    let (caret_rel_x, caret_rel_y) = caret_xy(&buffer, caret_byte, line_h);
+    let (caret_rel_x, caret_rel_y) = caret_xy(&buffer, caret_byte);
     let visible_w = (rw - x_off - 8.0 * scale).max(1.0);
     let scroll_dx = if !node.multiline { (caret_rel_x - visible_w).max(0.0) } else { 0.0 };
     let x_origin = x + x_off - scroll_dx;
@@ -586,7 +603,7 @@ fn push_node(
     // Hover feedback for interactive widgets.
     if node.enabled
         && hover == Some(node.id.as_str())
-        && matches!(node.role.as_str(), "button" | "checkbox" | "slider" | "radio")
+        && matches!(node.role.as_str(), "button" | "checkbox" | "slider" | "radio" | "link" | "switch")
     {
         let [hx, hy, hw, hh] = node.bounds;
         emit(out, Prim::quad(hx, hy, hw, hh, node.radius * scale, [1.0, 1.0, 1.0, 0.07]), clip);
@@ -614,7 +631,7 @@ fn push_node(
         }
     } else {
         let text = if !node.label.is_empty() { &node.label } else if !node.value.is_empty() { &node.value } else { "" };
-        let show_text = matches!(node.role.as_str(), "text" | "button" | "checkbox");
+        let show_text = matches!(node.role.as_str(), "text" | "button" | "checkbox" | "link" | "switch");
         if !text.is_empty() && show_text {
             let [x, y, rw, rh] = node.bounds;
             let size = node.font_size * scale;
@@ -623,18 +640,29 @@ fn push_node(
                 fs, text, size, line_h,
                 Some((rw - 10.0 * scale).max(1.0)), Some(rh.max(1.0)), false,
             );
-            let fg = node.fg.unwrap_or([0.08, 0.11, 0.16, 1.0]);
+            let fg = match (node.role.as_str(), node.fg) {
+                (_, Some(c)) => c,
+                ("link", None) => [0.13, 0.43, 0.92, 1.0],
+                _ => [0.08, 0.11, 0.16, 1.0],
+            };
             let lines = buffer.layout_runs().count() as f32;
             let centered = matches!(node.role.as_str(), "button" | "checkbox");
             let y_off = if centered { (rh - lines * line_h).max(0.0) * 0.5 } else { 1.0 * scale };
-            let base_x = if matches!(node.role.as_str(), "checkbox" | "radio") {
-                x + 26.0 * scale
-            } else {
-                x + 10.0 * scale
+            let base_x = match node.role.as_str() {
+                "checkbox" | "radio" => x + 26.0 * scale,
+                "switch" => x + 46.0 * scale,
+                _ => x + 10.0 * scale,
             };
             let y_origin = y + y_off;
             let glyphs = buffer.glyphs(atlas, sc, fs);
             emit_glyphs(out, &glyphs, base_x, y_origin, fg, clip);
+            if node.role == "link" {
+                let right = glyphs.iter().map(|p| p.rect[0] + p.rect[2]).fold(0.0, f32::max) + base_x;
+                if right > base_x {
+                    let uy = y_origin + line_h - 1.0;
+                    emit(out, Prim::line(base_x, uy, right, uy, 1.0, fg), clip);
+                }
+            }
         }
     }
 

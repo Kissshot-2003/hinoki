@@ -7,8 +7,9 @@ import time
 
 import vela
 from vela_api import (
-    badge, button, checkbox, col, divider, hex_color, input as inp, patch, progress,
-    radio, row, scroll, slider, text, textarea, Theme,
+    badge, button, checkbox, col, divider, Dropdown, find_node, grid, hex_color,
+    input as inp, link, patch, progress, radio, row, scroll, slider, switch, Tabs,
+    text, textarea, Theme,
 )
 
 
@@ -156,6 +157,47 @@ def main():
     sem_w = {n["id"]: n for n in _flatten(json.loads(wd.dump_tree(False)))}
     assert sem_w["r2"]["value"] == "1", sem_w["r2"]
     print("[PASS] radio/progress widgets: roles + AX click")
+
+    # 5.8b link/switch/grid: AX roles, toggling, 2-column layout
+    wd2 = vela.App()
+    wd2.set_tree(col("root", padding=10, gap=8)
+                 .child(link("ln", "打开文档"))
+                 .child(switch("sw", "夜间模式", checked=True))
+                 .child(grid("gr", columns=2, gap=6)
+                        .child(text("g1", "A", height=20)).child(text("g2", "B", height=20))
+                        .child(text("g3", "C", height=20)).child(text("g4", "D", height=20))).to_json())
+    ax2 = {n["id"]: n for n in json.loads(wd2.ax_tree())}
+    assert ax2["ln"]["role"] == "Link" and "Click" in ax2["ln"]["actions"], ax2["ln"]
+    assert ax2["sw"]["role"] == "Switch" and ax2["sw"]["toggled"] == "True", ax2["sw"]
+    sem2 = {n["id"]: n for n in _flatten(json.loads(wd2.dump_tree(False)))}
+    assert sem2["g1"]["bounds"][1] == sem2["g2"]["bounds"][1], "g1/g2 share a grid row"
+    assert sem2["g3"]["bounds"][1] > sem2["g1"]["bounds"][1], "g3 starts the next row"
+    assert sem2["g1"]["bounds"][0] == sem2["g3"]["bounds"][0]
+    assert sem2["g2"]["bounds"][0] > sem2["g1"]["bounds"][0], "second grid column is to the right"
+    wd2.simulate_ax_action("click", "sw")
+    assert {n["id"]: n for n in _flatten(json.loads(wd2.dump_tree(False)))}["sw"]["value"] == "0"
+    print("[PASS] link/switch/grid: roles, toggling, 2-column layout")
+
+    # 5.8c dropdown/tabs helpers: state + atomic subtree sync through the app
+    dd = Dropdown("prio", ["高", "中", "低"])
+    dapp = vela.App()
+    dapp.set_tree(col("root").child(dd.el()).to_json())
+    dapp.apply_patch(patch("open", {"op": "click", "id": "prio_toggle"}))
+    for ev in json.loads(dapp.events()):
+        dd.handle(dapp, ev)
+    assert dd.open and find_node(dapp, "prio_opt0") is not None
+    dapp.apply_patch(patch("pick", {"op": "click", "id": "prio_opt1"}))
+    for ev in json.loads(dapp.events()):
+        dd.handle(dapp, ev)
+    assert not dd.open and dd.selected == "中" and find_node(dapp, "prio_opt0") is None
+    tb = Tabs("vtab", ["一", "二"])
+    tapp = vela.App()
+    tapp.set_tree(col("root").child(tb.el()).to_json())
+    tapp.apply_patch(patch("tab", {"op": "click", "id": "vtab_tab1"}))
+    for ev in json.loads(tapp.events()):
+        tb.handle(tapp, ev)
+    assert tb.active == 1
+    print("[PASS] dropdown/tabs helpers: open/select/tab switch sync atomically")
 
     # 5.9 Tab focus traversal (forward, wrap, shift reverse)
     nav = vela.App()

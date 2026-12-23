@@ -25,8 +25,8 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 | 文本 / IME | 3.5 | preedit/commit 分离、UTF-8 边界严谨；缺字形簇、RTL 光标、emoji |
 | 无障碍 | 3.5 | AX 投影与语义树同构且有测试保证；角色集小、无增量更新 |
 | 布局 | 2.5 | 手写简化 flex，无约束/换行/基线，`measure_height` 重复递归 |
-| 控件与样式 | 2.5 | `Theme` token + 动画 + 基础控件集（含 radio/progress/tooltip/Tab）；仍无完整控件库、图片 |
-| 性能工程 | 4 | 脏帧门控、shaping/字形缓存、布局 O(n)、原地 patch、可选虚拟化 |
+| 控件与样式 | 3 | `Theme` token + 动画 + 基础控件集（link/switch/radio/progress/grid/Dropdown/Tabs/tooltip/Tab）；仍无完整控件库、图片 |
+| 性能工程 | 4 | 脏帧门控、shaping/字形缓存、布局 O(n)、原地 patch、可选虚拟化；同场景 CPU 帧构建约 egui 的 1/24 |
 | 工程化 | 2 | 16 组集成自测很扎实；但无 CI、无 Rust 单测、仓库以 base64 存文件 |
 
 ---
@@ -70,7 +70,7 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 
 | 框架 | 模式 | 渲染后端 | 文本 | 无障碍 | Python 绑定 | AI/自动化接口 | 成熟度 |
 |---|---|---|---|---|---|---|---|
-| **Vela** | 保留树 + 事务 patch | wgpu 自研 SDF | cosmic-text | AccessKit → UIA | **官方（PyO3/abi3）** | **一等公民**（inspect/diff/patch/replay） | 原型 |
+| **Vela** | 保留树 + 事务 patch | wgpu 自研 SDF | cosmic-text | AccessKit → UIA | **官方（PyO3/abi3）+ 纯 Rust API** | **一等公民**（inspect/diff/patch/replay） | 原型 |
 | egui | 即时模式 | 自研 tessellation（wgpu/glow） | 自研 epaint | AccessKit | 仅社区 | 无原生 | 成熟 |
 | iced | 保留 + Elm(MVU) | wgpu | cosmic-text | AccessKit | 无官方 | 无 | 成熟应用中 |
 | Slint | 声明式 DSL，编译 | femtovg / Skia / 软件 | 自研（嵌入导向） | AccessKit | **官方** | 无 | 商业稳定（1.16，2026） |
@@ -174,7 +174,9 @@ Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 
 
 （2026-12 第二轮追加：Tab 焦点遍历、hover 高亮、tooltip、双击选词/三击选行、`radio`/`progress` 控件、`bench_build` 基准接口。）
 
-仍缺：图片/图标、菜单/对话框/右键菜单、拖放、下拉/标签页/表格等控件、布局换行/约束、emoji 彩色字形、RTL 光标、多窗口、Web 目标。
+（2026-12 第三轮追加：纯 Rust API（`python` feature 可关）、`link`/`switch` 控件、`grid(columns=N)` 网格布局、`Dropdown`/`Tabs` 组合控件、bidi 感知的光标定位。）
+
+仍缺：图片/图标、菜单/对话框/右键菜单、拖放、表格/绘图控件、布局换行/约束、emoji 彩色字形、完整 RTL 编辑、多窗口、Web 目标。
 
 ### 工程
 

@@ -4,8 +4,8 @@ import time
 
 import vela
 from vela_api import (
-    button, checkbox, col, hex_color, input as inp, patch, progress, radio, row, scroll,
-    slider, text, textarea,
+    button, checkbox, col, hex_color, input as inp, link, patch, progress, radio, row,
+    scroll, slider, switch, text, textarea,
 )
 
 task_items = [
@@ -32,6 +32,8 @@ ui = (
             .child(radio("mode_a", "简洁模式", selected=True))
             .child(radio("mode_b", "详细模式"))
         )
+        .child(switch("dark_mode", "夜间模式", checked=False))
+        .child(link("docs_link", "查看文档"))
         .child(
             row("actions", gap=10)
             .child(button("btn_primary", "确认", width=120, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8))
