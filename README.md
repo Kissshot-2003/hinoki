@@ -1,0 +1,61 @@
+# Vela
+
+Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架原型。
+设计吸收 Rune 的核心思想：**UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
+
+## 核心特性（当前进度 v3.3）
+
+- **GPU 渲染**：单 pass WGSL SDF uber-quad instanced draw（`draw(0..6, 0..N)`），矩形/线段/字形统一 Prim（80B），cosmic-text + swash 光栅化到 R8 glyph atlas（1024² shelf 分配）。
+- **AI 原生接口**：`dump_tree` / `inspect(max_tokens, max_depth)`（token 预算，interactive 优先）/ `diff_tree` 差量 patch / 事务原子提交与回滚 / `start_trace`·`stop_trace`·`replay`（JSONL 确定性回放）/ `render_png`（headless 软件光栅化，与 GPU 同源 DisplayList）。
+- **统一输入路径**：AI patch、鼠标、键盘、IME、AccessKit 动作全部汇入 `commit_patch` / `dispatch_action` / `set_focus_inner`。
+- **中文输入（IME）**：Windows IMM/TSF 组合串（preedit）与提交串（commit）分离渲染，preedit 下划线、候选窗跟随光标（`set_ime_cursor_area`），IME 激活时屏蔽重复键盘文本。
+- **无障碍（AccessKit → Windows UIA）**：`TextInput/Label/CheckBox/Slider/Button/Group/ScrollView` 角色映射，`TextRun` 子节点与 `character_lengths`，支持 `SetValue/ReplaceSelectedText/SetTextSelection/Click/Focus/Scroll*` 等动作回灌输入路径。
+- **文本编辑与选区**：多行 `textarea` / 单行 `input`（Enter 提交）、Shift 扩选、Ctrl 词跳转、Ctrl+A/C/X/V（arboard 剪贴板 + 内存 fallback）、软换行感知的光标移动（line_starts）。
+- **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**。
+- **低占用**：`AppState.dirty` 脏帧门控，空闲零 CPU/GPU 提交（`draw_count` 可验证）；AX 树仅在 `ax_active` 且有唤醒时推送。
+
+## 目录结构
+
+| 文件 | 说明 |
+|---|---|
+| `src/model.rs` | `Node` 树、`PatchOp`、UTF-8 char 索引选区、布局与滚动、语义树/diff |
+| `src/display.rs` | DisplayList 构建（含 preedit/选区/光标/滚动条/clip 裁剪）、R8 Atlas、headless 光栅化 |
+| `src/renderer.rs` | wgpu + winit 事件循环、IME、键盘/鼠标编辑、滚动、AccessKit Adapter 与动作分发 |
+| `src/access.rs` | AccessKit `TreeUpdate` 构建与无障碍树 JSON 投影 |
+| `src/lib.rs` | PyO3 `App` 绑定（全部 Python API） |
+| `vela_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch` 等） |
+| `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表） |
+| `selftest.py` | 15 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测） |
+| `run.bat` | 一键编译 + 拷贝 `vela.pyd` + 运行 demo；`run.bat selftest` 跑自测 |
+
+## 构建与运行（Windows）
+
+前置：Rust stable（cargo）、Python 3.9+（开发机上 Python 3.13 验证过）。
+
+```bat
+run.bat            :: 编译并启动 demo
+run.bat selftest   :: 编译并运行 15 组自测
+```
+
+默认启用 `abi3-py39` + PyO3 extension-module，编译产物 `target/release/vela.dll` 复制为 `vela.pyd` 即可被 `import vela` 加载。
+若自定义了 `CARGO_TARGET_DIR` 环境变量，`run.bat` 会自动识别。
+
+环境变量：
+- `VELA_GPU=hardware`：默认 Windows 强制 `force_fallback_adapter`（WARP，规避本机 DX12 驱动 `request_device` 段错误），设置此项可切换硬件 GPU。
+
+## 关键排障备忘
+
+1. **Windows 非主线程建窗口**：需 `EventLoopBuilderExtWindows::with_any_thread(true)`。
+2. **颜色发白**：surface 用非 sRGB 的 `Bgra8Unorm`（不要用 `Bgra8UnormSrgb`）。
+3. **字形位置/发虚**：cosmic-text `placement.top` 需取负（`gy - p.top`）；atlas UV 必须精确映射且 shelf 留 2px padding，否则相邻字形 bleeding 出横线。
+4. **preedit 高亮**：`glyph.start/end` 已是整段字节索引，不要再加 `preedit_start`；selection 字节索引需对齐 UTF-8 边界。
+5. **AccessKit 0.25**：角色名是 `Role::Label`（无 `StaticText`），方法 `set_label`；focus 通过 `TreeUpdate.focus` 字段；winit 0.30 用 `EventLoop::<AppEvent>::with_user_event()` + `create_proxy()`，Adapter 需 `accesskit_winit` feature `rwh_06`。
+6. **非滚动容器裁剪**：`clip=None` 代表不裁剪（不可当不可见剔除）；滚动条要在子项之后绘制避免被遮挡。
+7. **截图验证置顶**：后台窗口用 `SetWindowPos(hwnd, HWND_TOPMOST, ...)` 而非仅 `SetForegroundWindow`（后者受 Windows 焦点锁拦截）。
+
+## 后续候选方向
+
+- 长列表节点级虚拟化（当前仅绘制层剔除，节点仍在树中）
+- 彩色 emoji / 位图字形渲染
+- 弹簧动画 / 过渡动画系统
+- 接入真实微软拼音人工实测（自动化注入受 IMM 上下文限制，已用合成 preedit/commit 覆盖逻辑）
