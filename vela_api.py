@@ -31,6 +31,7 @@ class El:
             "scroll_y": kw.get("scroll_y", 0.0),
             "cull": kw.get("cull", False),
             "tooltip": kw.get("tooltip"),
+            "image": kw.get("image"),
             "wrap": kw.get("wrap", False),
             "overlay": kw.get("overlay", False),
             "anchor": kw.get("anchor"),
@@ -92,6 +93,17 @@ def link(key, label, **kw):
     return El(key, "link", label=label, **kw)
 
 
+def img(key, path, width=None, height=80, **kw):
+    """PNG image stretched into the node bounds (decoded once per process)."""
+    return El(key, "image", image=path, width=width, height=height, **kw)
+
+
+def sparkline(key, values, **kw):
+    """Polyline chart from a sequence of numbers (normalized to the node height)."""
+    kw.setdefault("height", 40)
+    return El(key, "spark", value=",".join(str(v) for v in values), **kw)
+
+
 def switch(key, label, checked=False, **kw):
     """Toggle switch (AccessKit Switch with toggled state)."""
     return El(key, "switch", label=label, value="1" if checked else "0", **kw)
@@ -100,6 +112,25 @@ def switch(key, label, checked=False, **kw):
 def grid(key="grid", columns=2, **kw):
     """Column laid out as a grid of `columns` equal-width cells per row."""
     return El(key, "column", columns=columns, **kw)
+
+
+def table(key, headers, rows, widths=None, header_bg="#E5E9F2", row_bg=None, fg="#141E33"):
+    """Simple table: header row + divider + data rows (each row is a flex row)."""
+    widths = widths or [None] * len(headers)
+    box = col(key, gap=0)
+    hdr = row(f"{key}_head", gap=8, padding=6, bg=hex_color(header_bg))
+    for i, h in enumerate(headers):
+        hdr.child(text(f"{key}_h{i}", str(h), font_size=13, fg=hex_color(fg), width=widths[i]))
+    box.child(hdr).child(divider(f"{key}_sep"))
+    for r, cells in enumerate(rows):
+        rr = row(f"{key}_r{r}", gap=8, padding=4)
+        if row_bg:
+            rr.data["bg"] = hex_color(row_bg)
+        for i, cell in enumerate(cells):
+            rr.child(text(f"{key}_c{r}_{i}", str(cell), font_size=13, fg=hex_color(fg),
+                          width=widths[i]))
+        box.child(rr)
+    return box
 
 
 def modal(key, *content, width=460, height=None, bg="#FFFFFF", backdrop=True, dim=0.55):

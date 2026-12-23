@@ -29,6 +29,8 @@ fn role_of(node: &Node, is_root: bool) -> Role {
         "switch" => Role::Switch,
         "radio" => Role::RadioButton,
         "progress" => Role::ProgressIndicator,
+        "spark" => Role::Image,
+        "image" => Role::Image,
         "slider" => Role::Slider,
         "scroll" => Role::ScrollView,
         "divider" => Role::GenericContainer,

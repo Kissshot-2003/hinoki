@@ -12,8 +12,8 @@ import time
 
 import vela
 from vela_api import (
-    DARK_THEME, Dropdown, checkbox, col, divider, hex_color, input as inp, patch, progress,
-    row, scroll, text,
+    DARK_THEME, Dropdown, button, checkbox, col, divider, find_node, hex_color, input as inp,
+    menu, patch, progress, row, scroll, text,
 )
 
 T = DARK_THEME
@@ -72,6 +72,7 @@ class Session:
     def __init__(self, app, items):
         self.app = app
         self.items = items
+        self.menu_target = None
         self.priority = Dropdown(
             "prio", ["高", "中", "低"], width=110, placeholder="优先级",
             button_kw={"bg": hex_color("#243044"), "fg": hex_color("#E6EAF2"), "radius": 8},
@@ -91,6 +92,23 @@ class Session:
         if self.priority.handle(self.app, ev):
             return
         kind, eid = ev.get("type"), ev.get("id", "")
+        if kind == "context":
+            tid = eid
+            if tid.startswith("done_"):
+                tid = f"task_{tid.split('_')[1]}"
+            if tid.startswith("task_"):
+                self.open_task_menu(tid, int(ev["x"]), int(ev["y"]))
+            return
+        if kind == "click":
+            if eid == "menu_delete":
+                self.delete_task(self.menu_target)
+                self.close_menu()
+                return
+            if eid == "menu_close":
+                self.close_menu()
+                return
+            if self.menu_target is not None:
+                self.close_menu()
         if kind == "submit" and eid == "new_task":
             self.add(ev.get("value", ""))
         elif kind == "click" and eid == "add_btn":
@@ -137,6 +155,31 @@ class Session:
             {"op": "set_label", "id": "count", "label": counts(self.items)},
             {"op": "set_value", "id": "progress", "value": str(percent(self.items))},
         ))
+
+    # --- right-click context menu (overlay layer) ---
+
+    def open_task_menu(self, tid, x, y):
+        self.close_menu()
+        m = menu("task_menu",
+                 button("menu_delete", "删除任务", width=140),
+                 button("menu_close", "关闭", width=140),
+                 x=x, y=y, width=148)
+        self.menu_target = tid
+        n = len((find_node(self.app, "root") or {}).get("children", []))
+        self.app.apply_patch(patch("open-menu",
+            {"op": "insert", "parent": "root", "index": n, "node": m.data}))
+
+    def close_menu(self):
+        if find_node(self.app, "task_menu") is not None:
+            self.app.apply_patch(patch("close-menu", {"op": "remove", "id": "task_menu"}))
+        self.menu_target = None
+
+    def delete_task(self, tid):
+        if not tid:
+            return
+        self.items = [i for i in self.items if f"task_{i['id']}" != tid]
+        self.app.apply_patch(patch("delete-task", {"op": "remove", "id": tid}))
+        self.sync_status()
 
 
 def main():

@@ -16,6 +16,7 @@ pub const KIND_ROUNDRECT: f32 = 0.0;
 pub const KIND_LINE: f32 = 1.0;
 pub const KIND_GLYPH: f32 = 2.0;
 pub const KIND_COLOR_GLYPH: f32 = 3.0;
+pub const KIND_IMAGE: f32 = 4.0;
 
 pub const ATLAS_SIZE: u32 = 1024;
 
@@ -68,6 +69,8 @@ pub struct Atlas {
     pub data: Vec<u8>,
     pub channels: u32,
     pub map: HashMap<CacheKey, (u32, u32, u32, u32)>,
+    /// Image allocations keyed by path (share the RGBA atlas with color glyphs).
+    image_map: HashMap<String, (u32, u32, u32, u32)>,
     cursor_x: u32,
     cursor_y: u32,
     row_h: u32,
@@ -95,6 +98,7 @@ impl Atlas {
             data: vec![0u8; (ATLAS_SIZE * ATLAS_SIZE * channels) as usize],
             channels,
             map: HashMap::new(),
+            image_map: HashMap::new(),
             cursor_x: 1,
             cursor_y: 1,
             row_h: 0,
@@ -122,6 +126,7 @@ impl Atlas {
         if !self.exhausted { return; }
         self.data.fill(0);
         self.map.clear();
+        self.image_map.clear();
         self.cursor_x = 1;
         self.cursor_y = 1;
         self.row_h = 0;
@@ -134,6 +139,20 @@ impl Atlas {
     /// Allocate a glyph mask and copy its pixels; returns (ax, ay, width, height).
     pub fn alloc(&mut self, key: CacheKey, w: u32, h: u32, pixels: &[u8]) -> Option<(u32, u32, u32, u32)> {
         if let Some(hit) = self.map.get(&key) { return Some(*hit); }
+        let rect = self.alloc_rect(w, h, pixels)?;
+        self.map.insert(key, rect);
+        Some(rect)
+    }
+
+    /// Allocate an decoded image (keyed by path) in this atlas; deduplicated.
+    pub fn alloc_image(&mut self, key: &str, w: u32, h: u32, pixels: &[u8]) -> Option<(u32, u32, u32, u32)> {
+        if let Some(hit) = self.image_map.get(key) { return Some(*hit); }
+        let rect = self.alloc_rect(w, h, pixels)?;
+        self.image_map.insert(key.to_owned(), rect);
+        Some(rect)
+    }
+
+    fn alloc_rect(&mut self, w: u32, h: u32, pixels: &[u8]) -> Option<(u32, u32, u32, u32)> {
         let row_bytes = (w * self.channels) as usize;
         if w == 0 || h == 0 || w + 2 > ATLAS_SIZE || h + 2 > ATLAS_SIZE
             || pixels.len() < row_bytes * h as usize
@@ -162,9 +181,21 @@ impl Atlas {
         self.mark_dirty(ax, ay, w, h);
         self.cursor_x += w + 2;
         self.row_h = self.row_h.max(h);
-        let rect = (ax, ay, w, h);
-        self.map.insert(key, rect);
-        Some(rect)
+        Some((ax, ay, w, h))
+    }
+
+    /// Decode a PNG once per process and cache the RGBA pixels (Arc: cache is global).
+    fn load_image(path: &str) -> Option<std::sync::Arc<(Vec<u8>, u32, u32)>> {
+        use std::sync::{Arc, Mutex, OnceLock};
+        static IMAGES: OnceLock<Mutex<HashMap<String, Arc<(Vec<u8>, u32, u32)>>>> = OnceLock::new();
+        let cache = IMAGES.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Some(hit) = cache.lock().unwrap().get(path) {
+            return Some(hit.clone());
+        }
+        let decoded = decode_png_rgba(path)?;
+        let rc = Arc::new(decoded);
+        cache.lock().unwrap().insert(path.to_owned(), rc.clone());
+        Some(rc)
     }
 
     /// Exact texel-aligned UVs; shelf padding prevents linear bleeding between glyphs.
@@ -172,6 +203,34 @@ impl Atlas {
         let s = ATLAS_SIZE as f32;
         [ax as f32 / s, ay as f32 / s, (ax + w) as f32 / s, (ay + h) as f32 / s]
     }
+}
+
+/// Decode an 8-bit PNG into RGBA8 pixels.
+fn decode_png_rgba(path: &str) -> Option<(Vec<u8>, u32, u32)> {
+    let file = std::io::BufReader::new(std::fs::File::open(path).ok()?);
+    let mut reader = png::Decoder::new(file).read_info().ok()?;
+    if reader.info().bit_depth != png::BitDepth::Eight {
+        return None; // 16-bit PNGs unsupported
+    }
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    buf.truncate(info.buffer_size());
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => buf,
+        png::ColorType::Rgb => buf.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Indexed => {
+            let palette = reader.info().palette.as_ref()?;
+            let trns = reader.info().trns.as_ref();
+            buf.iter().flat_map(|&i| {
+                let p = i as usize * 3;
+                let a = trns.and_then(|t| t.get(i as usize).copied()).unwrap_or(255);
+                [palette[p], palette[p + 1], palette[p + 2], a]
+            }).collect()
+        }
+    };
+    Some((rgba, info.width, info.height))
 }
 
 pub struct DisplayList {
@@ -423,6 +482,23 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
             emit(out, Prim::quad(x, ty, w, 8.0 * scale, 4.0 * scale, track), clip);
             emit(out, Prim::quad(x, ty, w * pct, 8.0 * scale, 4.0 * scale, fill), clip);
         }
+        "spark" => {
+            let vals: Vec<f32> = node.value.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+            if vals.len() >= 2 {
+                let mn = vals.iter().copied().fold(f32::MAX, f32::min);
+                let mx = vals.iter().copied().fold(f32::MIN, f32::max);
+                let span = (mx - mn).max(0.0001);
+                let step = w / (vals.len() - 1) as f32;
+                let col = node.fg.unwrap_or([0.13, 0.43, 0.92, 1.0]);
+                for i in 0..vals.len() - 1 {
+                    let x0 = x + i as f32 * step;
+                    let y0 = y + h - (vals[i] - mn) / span * h;
+                    let x1 = x + (i + 1) as f32 * step;
+                    let y1 = y + h - (vals[i + 1] - mn) / span * h;
+                    emit(out, Prim::line(x0, y0, x1, y1, 1.5 * scale, col), clip);
+                }
+            }
+        }
         "switch" => {
             let tw = 36.0 * scale;
             let th = 18.0 * scale;
@@ -624,6 +700,21 @@ fn push_node(
     }
     let focused = focus == Some(node.id.as_str()) && node.enabled;
     push_decoration(node, scale, focused, clip, out);
+    // Bitmap image (decoded once per process, allocated in the RGBA atlas).
+    if let Some(path) = &node.image {
+        if let Some(img) = Atlas::load_image(path) {
+            if let Some((ax, ay, aw, ah)) = color_atlas.alloc_image(path, img.1, img.2, &img.0) {
+                let [ix, iy, iw, ih] = node.bounds;
+                emit(out, Prim {
+                    rect: [ix, iy, iw, ih],
+                    color: [1.0; 4],
+                    params: [0.0, KIND_IMAGE, 0.0, 0.0],
+                    seg: [ax as f32, ay as f32, 0.0, 0.0],
+                    uv: color_atlas.uv(ax, ay, aw, ah),
+                }, clip);
+            }
+        }
+    }
     // Hover feedback for interactive widgets.
     if node.enabled
         && hover == Some(node.id.as_str())
@@ -878,7 +969,7 @@ pub fn rasterize_display_list(
             for px in x0..x1 {
                 // Source color + alpha per pixel: solid prims use SDF coverage,
                 // color glyphs sample the RGBA atlas.
-                let (src_rgb, sa) = if p.params[1] == KIND_COLOR_GLYPH {
+                let (src_rgb, sa) = if p.params[1] == KIND_COLOR_GLYPH || p.params[1] == KIND_IMAGE {
                     let t = color_glyph_texel(p, px as f32 + 0.5, py as f32 + 0.5, color_atlas);
                     ([t[0], t[1], t[2]], t[3] * p.color[3])
                 } else {

@@ -8,8 +8,8 @@ import time
 import vela
 from vela_api import (
     badge, button, checkbox, col, divider, Dropdown, find_node, grid, hex_color,
-    input as inp, link, menu, modal, patch, progress, radio, row, scroll, slider,
-    switch, Tabs, text, textarea, Theme,
+    img, input as inp, link, menu, modal, patch, progress, radio, row, scroll,
+    slider, sparkline, switch, table, Tabs, text, textarea, Theme,
 )
 
 
@@ -552,6 +552,64 @@ def main():
     os.remove("emoji_check.png")
     assert colored > 20, f"color glyph path produced too few colored pixels: {colored}"
     print(f"[PASS] color emoji glyphs (RGBA atlas): {colored} colored pixels")
+
+    # 9.11 image primitive: render a source PNG, display it, verify pixels
+    src = vela.App()
+    src.set_tree(col("root", bg=hex_color("#FF0000"), padding=0)
+                 .child(text("t", "", height=40)).to_json())
+    src.render_png("img_src.png", 40, 40)
+    im_app = vela.App()
+    im_app.set_tree(col("root", bg=hex_color("#FFFFFF"))
+                    .child(img("pic", "img_src.png", width=40, height=40)).to_json())
+    im_app.render_png("img_dst.png", 80, 80)
+    _im = _Img.open("img_dst.png").convert("RGB")
+    _px = _im.load()
+    assert _px[10, 10][0] > 200 and _px[10, 10][1] < 60, _px[10, 10]
+    os.remove("img_src.png")
+    os.remove("img_dst.png")
+    print("[PASS] image primitive (PNG decode -> RGBA atlas -> quad)")
+
+    # 9.12 sparkline: polyline prims inside the node
+    sp = vela.App()
+    sp.set_tree(col("root", bg=hex_color("#FFFFFF"))
+                .child(sparkline("sp", [1, 5, 2, 8, 3], width=100, height=40,
+                                 fg=hex_color("#0000FF"))).to_json())
+    sp.render_png("spark_check.png", 120, 60)
+    _im = _Img.open("spark_check.png").convert("RGB")
+    _px = _im.load()
+    blue = sum(1 for yy in range(60) for xx in range(120)
+               if _px[xx, yy][2] > 200 and _px[xx, yy][0] < 60)
+    os.remove("spark_check.png")
+    assert blue > 20, blue
+    print(f"[PASS] sparkline: {blue} line pixels")
+
+    # 9.13 RTL text: selection, editing and caret rendering do not panic
+    rt = vela.App()
+    rt.set_tree(col("root").child(inp("rtl", "שלום abc 世界", width=300)).to_json())
+    rt.set_focus("rtl")
+    rt.set_selection("rtl", 2, 4)
+    assert json.loads(rt.selection_state("rtl"))["selected"] == "ום"
+    before = json.loads(rt.dump_tree(False))["children"][0]["value"]
+    rt.edit_key("backspace")
+    after = json.loads(rt.dump_tree(False))["children"][0]["value"]
+    assert len(after) < len(before)
+    rt.edit_key("left")
+    rt.edit_key("left")
+    rt.edit_key("right")
+    rt.render_png("rtl_check.png", 320, 120)
+    os.remove("rtl_check.png")
+    print("[PASS] RTL text: selection, editing and caret rendering do not panic")
+
+    # 9.14 table helper composes header + rows into a column
+    tb2 = vela.App()
+    tb2.set_tree(col("root").child(
+        table("tbl", ["名称", "状态"], [["a", "完成"], ["b", "进行中"]], widths=[120, 80])
+    ).to_json())
+    tnodes = {n["id"]: n for n in _flatten(json.loads(tb2.dump_tree(False)))}
+    assert tnodes["tbl_r0"]["bounds"][1] > tnodes["tbl_head"]["bounds"][1]
+    assert tnodes["tbl_r1"]["bounds"][1] > tnodes["tbl_r0"]["bounds"][1]
+    assert tnodes["tbl_c0_1"]["bounds"][0] > tnodes["tbl_c0_0"]["bounds"][0]
+    print("[PASS] table helper: header + rows layout")
 
     # 10. trace replay determinism (includes ime_commit + AX-driven patches)
     app.stop_trace()

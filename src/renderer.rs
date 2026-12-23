@@ -1519,6 +1519,17 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                     gpu.window.request_redraw();
                 }
             }
+            WindowEvent::MouseInput { state: btn_state, button: MouseButton::Right, .. } => {
+                if btn_state == ElementState::Pressed {
+                    // Context-menu workflow: apps react to this event by opening an overlay menu.
+                    let (px, py) = self.last_cursor;
+                    let hit = hit_test(&self.state.tree.read().unwrap(), px, py);
+                    self.state.push_event(json!({
+                        "type": "context", "id": hit, "x": px.round(), "y": py.round()
+                    }));
+                    self.state.dirty.store(true, Ordering::SeqCst);
+                }
+            }
             WindowEvent::MouseInput { state: btn_state, button: MouseButton::Left, .. } => {
                 if btn_state == ElementState::Released {
                     self.drag_select = None;

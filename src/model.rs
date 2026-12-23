@@ -42,6 +42,9 @@ pub struct Node {
     /// Optional tooltip shown on hover (and exposed to AI/AX consumers).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tooltip: Option<String>,
+    /// Optional PNG path drawn stretched into the node bounds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
     #[serde(default)]
     pub width: Option<f32>,
     #[serde(default)]
@@ -253,6 +256,8 @@ fn leaf_height(node: &Node, scale: f32) -> f32 {
         "switch" => 26.0 * scale,
         "text" | "link" => (node.font_size * 1.55).max(18.0 * scale),
         "progress" => 16.0 * scale,
+        "image" => 80.0 * scale,
+        "spark" => 40.0 * scale,
         "divider" => 1.0,
         _ => 0.0,
     }
@@ -550,6 +555,9 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
     if let Some(t) = &node.tooltip {
         out["tooltip"] = json!(t);
     }
+    if let Some(p) = &node.image {
+        out["image"] = json!(p);
+    }
     if node.role == "input" {
         out["selection"] = json!(effective_sel(node));
         if node.multiline { out["multiline"] = json!(true); }
@@ -817,6 +825,7 @@ pub fn default_tree() -> Node {
         scroll_y: 0.0,
         cull: false,
         tooltip: None,
+        image: None,
         wrap: false,
         overlay: false,
         anchor: None,
@@ -872,7 +881,7 @@ impl Default for Node {
             bg: None, fg: None,
             font_size: default_font_size(),
             radius: 0.0, enabled: true,
-            selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None,
+            selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None, image: None,
             wrap: false, overlay: false, anchor: None, min_width: None, max_width: None, columns: None,
             children: Vec::new(), bounds: [0.0; 4],
             content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,

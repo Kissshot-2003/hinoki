@@ -72,6 +72,14 @@ ax = {n["id"]: n for n in json.loads(app.ax_tree())}
 assert ax["done_64"]["role"] == "CheckBox", ax["done_64"]["role"]
 assert "done_1" not in ax, "culled rows must be pruned from AX too"
 assert ax["new_task"]["role"] == "TextInput"
+
+# 9) 右键菜单工作流（context 事件由窗口层产生，这里注入同一事件）
+sess.handle({"type": "context", "id": "task_5", "x": 120, "y": 200})
+assert sess.find("task_menu") is not None, "context menu overlay should open"
+app.apply_patch(patch("menu-del", {"op": "click", "id": "menu_delete"}))
+drain()
+assert sess.find("task_5") is None, "task row should be deleted"
+assert sess.find("task_menu") is None, "menu overlay should close"
 print("AX nodes:", len(ax), "| culled rows:", sum(1 for c in sess.find("list")["children"] if c.get("culled")))
 print("ALL PRACTICALITY CHECKS PASS")
 
