@@ -35,3 +35,29 @@ jobs:
           Copy-Item target/release/vela.dll vela.pyd
           python -m pip install --disable-pip-version-check pillow
           python -u selftest.py
+
+  cross-platform-check:
+    # Compile-level validation on the other desktop platforms (no window tests).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cargo check (pure Rust, no Python)
+        run: cargo check --no-default-features
+
+      - name: Rust unit tests
+        run: cargo test --release --no-default-features
+
+      - name: wasm32 check (web target, compile-level)
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check --target wasm32-unknown-unknown --no-default-features

@@ -83,6 +83,9 @@ pub struct Node {
     pub selection: Option<[usize; 2]>,
     #[serde(default)]
     pub multiline: bool,
+    /// Mask the input's text (bullets) in rendering and the AI semantic tree.
+    #[serde(default)]
+    pub password: bool,
     #[serde(default)]
     pub scroll_y: f32,
     /// Scroll containers only: skip layout of off-viewport subtrees (node-level
@@ -230,6 +233,16 @@ pub fn line_col_to_char(s: &str, target_line: usize, target_col: usize) -> usize
     let seg = &s[start..end];
     let local = seg.char_indices().nth(target_col).map(|(b, _)| b).unwrap_or(seg.len());
     byte_to_char(s, start + local)
+}
+
+/// Text as displayed and hit-tested: password inputs are masked 1:1 per char
+/// (bullet U+2022) so char indices stay valid for selection and editing.
+pub fn shown_value(node: &Node) -> std::borrow::Cow<'_, str> {
+    if node.password {
+        std::borrow::Cow::Owned(node.value.chars().map(|_| '•').collect())
+    } else {
+        std::borrow::Cow::Borrowed(&node.value)
+    }
 }
 
 /// Current [anchor, focus] in char indices (defaults to caret at end of value).
@@ -579,6 +592,11 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
     if node.role == "input" {
         out["selection"] = json!(effective_sel(node));
         if node.multiline { out["multiline"] = json!(true); }
+        if node.password {
+            // Never leak the secret to AI consumers; keep the length readable.
+            out["password"] = json!(true);
+            out["value"] = json!("•".repeat(char_len(&node.value)));
+        }
     }
     if node.role == "scroll" {
         out["scroll_y"] = json!(round1(node.scroll_y));
@@ -840,6 +858,7 @@ pub fn default_tree() -> Node {
         enabled: true,
         selection: None,
         multiline: false,
+        password: false,
         scroll_y: 0.0,
         cull: false,
         tooltip: None,
@@ -900,8 +919,8 @@ impl Default for Node {
             bg: None, fg: None,
             font_size: default_font_size(),
             radius: 0.0, enabled: true,
-            selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None, image: None,
-            spans: Vec::new(),
+            selection: None, multiline: false, password: false, scroll_y: 0.0, cull: false,
+            tooltip: None, image: None, spans: Vec::new(),
             wrap: false, overlay: false, anchor: None, min_width: None, max_width: None, columns: None,
             children: Vec::new(), bounds: [0.0; 4],
             content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,

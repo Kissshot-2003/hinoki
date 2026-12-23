@@ -27,7 +27,7 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 | 布局 | 4 | flex + 换行 + 网格 + min/max 约束 + 弹层 + 虚拟化；仍无基线对齐/内在尺寸 |
 | 控件与样式 | 4 | `Theme` token + 动画 + 控件集 + 弹层组件 + 图片/表格/折线/下拉/标签页；仍无完整控件库 |
 | 性能工程 | 4 | 脏帧门控、shaping/字形缓存、布局 O(n)、原地 patch、可选虚拟化；同场景 CPU 帧构建约 egui 的 1/23 |
-| 工程化 | 3 | 34 组集成自测 + 14 个 Rust 单测 + CI；仍无 fuzz/发布流程 |
+| 工程化 | 3.5 | 37 组集成自测 + 14 个 Rust 单测 + 三平台 CI 矩阵；仍无 fuzz/发布流程 |
 
 ---
 
@@ -184,7 +184,9 @@ Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 
 
 （2026-12 第七轮追加：富文本 spans（单节点多段颜色/粗体，语义树可见）。）
 
-仍缺：完整 RTL 编辑、Web 目标；绘图控件的交互（缩放/提示）也尚浅。
+（2026-12 第八轮追加：密码输入（PasswordInput + 掩码语义树）、Collapsing 折叠区、Toast 通知、`viewport()`；RTL 混排逻辑测试；CI 增加 ubuntu/macOS 的 `cargo check` 与单测矩阵。）
+
+仍缺：Web(wasm) 目标（需线程/剪贴板/winit wasm 事件循环的平台抽象）、完整 RTL 视觉顺序交互；绘图控件的交互（缩放/提示）也尚浅。
 
 ### 工程
 
@@ -274,3 +276,12 @@ Vela 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent
 - 对 **Python GUI 生态**（Qt、Dear PyGui、Tkinter…）：Vela 是唯一同时具备真无障碍、中文 IME、AI 协议与 GPU 渲染的 Python 可编程框架；短板是没有控件库积累。
 
 **结论**：从「原型」进入「可用于内部工具与 agent 场景的小型框架」。剩余大项：完整 RTL 编辑、Web(wasm) 移植、控件库纵深、跨平台验证。关键风险不再是架构或性能，而是生态与工程纵深。
+
+### 9.1 第八轮评价补充（密码/折叠/通知/RTL/跨平台 CI）
+
+- **控件库纵深**：新增 `password`（掩码渲染 + 掩码语义树 + AX `PasswordInput`）、`Collapsing`、`Toast`、`viewport()`；配合此前的 dropdown/tabs/table/sparkline/image/modal/menu，组合件已覆盖常见应用形态。
+- **RTL**：混排文本的选区、插入、跨行移动都在逻辑索引上验证通过；剩余是视觉顺序的细节交互（拖选锚点、上下行视觉列），属渐进完善。
+- **跨平台**：CI 增加 ubuntu/macOS 的 `cargo check` 与单测矩阵（Linux 事件循环补了 x11/wayland `with_any_thread`）；本机仍只有 Windows 实测。
+- **Web 目标**：`wasm32-unknown-unknown` 编译通过（`cargo check --no-default-features`；剪贴板按平台门控、wasm 单线程事件循环路径）。浏览器运行时仍需异步 GPU 初始化（pollster 在 wasm 不可用）、Web 剪贴板与 canvas 集成。
+- **测试**：37 组集成自测、14 个 Rust 单测、实用性测试、窗口冒烟全部通过。
+- **判断不变**：性能与架构已不是短板，控件生态与平台覆盖是。

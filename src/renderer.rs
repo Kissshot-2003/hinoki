@@ -36,6 +36,7 @@ use crate::model::{
 
 static CLIP_FALLBACK: OnceLock<Mutex<String>> = OnceLock::new();
 
+#[cfg(not(target_arch = "wasm32"))]
 fn clipboard_write(text: &str) {
     if let Ok(mut cb) = arboard::Clipboard::new() {
         let _ = cb.set_text(text.to_owned());
@@ -46,10 +47,26 @@ fn clipboard_write(text: &str) {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn clipboard_read() -> String {
     if let Ok(mut cb) = arboard::Clipboard::new() {
         if let Ok(s) = cb.get_text() { return s; }
     }
+    CLIP_FALLBACK.get().map(|m| m.lock().unwrap().clone()).unwrap_or_default()
+}
+
+// wasm has no native clipboard here: keep an in-memory fallback (the browser
+// clipboard needs async user-gesture APIs, a later step).
+#[cfg(target_arch = "wasm32")]
+fn clipboard_write(text: &str) {
+    match CLIP_FALLBACK.get() {
+        Some(m) => *m.lock().unwrap() = text.to_owned(),
+        None => { let _ = CLIP_FALLBACK.set(Mutex::new(text.to_owned())); }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn clipboard_read() -> String {
     CLIP_FALLBACK.get().map(|m| m.lock().unwrap().clone()).unwrap_or_default()
 }
 
@@ -1791,6 +1808,18 @@ static LOOP_STATE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::ne
 /// winit allows only one EventLoop per process, so every window shares one loop.
 pub fn start_window(state: Arc<AppState>) {
     state.running.store(true, Ordering::SeqCst);
+    #[cfg(target_arch = "wasm32")]
+    {
+        // Single-threaded: no event-loop thread; the browser drives the loop.
+        pending_queue().lock().unwrap().push(state);
+        if LOOP_STATE.swap(1, Ordering::SeqCst) == 0 {
+            run_multi_loop();
+        } else if let Some(p) = loop_proxy().lock().unwrap().as_ref() {
+            let _ = p.send_event(AppEvent::Wake);
+        }
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     loop {
         match LOOP_STATE.load(Ordering::SeqCst) {
             2 => {
@@ -1817,26 +1846,50 @@ pub fn start_window(state: Arc<AppState>) {
 }
 
 fn run_multi_loop() {
+    // The loop runs on its own thread, so every platform must allow off-main-thread
+    // event loops explicitly.
     #[cfg(target_os = "windows")]
     let event_loop = {
         use winit::platform::windows::EventLoopBuilderExtWindows;
         EventLoop::<AppEvent>::with_user_event().with_any_thread(true).build().expect("event loop")
     };
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
+    let event_loop = {
+        use winit::platform::{
+            wayland::EventLoopBuilderExtWayland, x11::EventLoopBuilderExtX11,
+        };
+        let mut b = EventLoop::<AppEvent>::with_user_event();
+        let _ = EventLoopBuilderExtX11::with_any_thread(&mut b, true);
+        let _ = EventLoopBuilderExtWayland::with_any_thread(&mut b, true);
+        b.build().expect("event loop")
+    };
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
     let event_loop = EventLoop::<AppEvent>::with_user_event().build().expect("event loop");
     let proxy = event_loop.create_proxy();
     *loop_proxy().lock().unwrap() = Some(proxy.clone());
+    #[allow(unused_mut)]
     let mut handler = AppHandler { windows: Vec::new(), proxy };
-    if let Err(e) = event_loop.run_app(&mut handler) {
-        eprintln!("[vela] event loop error: {e}");
+    #[cfg(target_arch = "wasm32")]
+    {
+        use winit::platform::web::EventLoopExtWebSys;
+        // The browser owns the loop: spawn_app returns immediately and the app
+        // keeps running through requestAnimationFrame callbacks.
+        event_loop.spawn_app(handler);
+        return;
     }
-    // The loop is gone for good: winit cannot recreate it in this process.
-    for u in &mut handler.windows {
-        u.close();
-        u.state.running.store(false, Ordering::SeqCst);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if let Err(e) = event_loop.run_app(&mut handler) {
+            eprintln!("[vela] event loop error: {e}");
+        }
+        // The loop is gone for good: winit cannot recreate it in this process.
+        for u in &mut handler.windows {
+            u.close();
+            u.state.running.store(false, Ordering::SeqCst);
+        }
+        *loop_proxy().lock().unwrap() = None;
+        LOOP_STATE.store(2, Ordering::SeqCst);
     }
-    *loop_proxy().lock().unwrap() = None;
-    LOOP_STATE.store(2, Ordering::SeqCst);
 }
 
 /// Blocking convenience for pure-Rust apps: open a window and wait until it closes.

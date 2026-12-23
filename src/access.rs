@@ -24,7 +24,7 @@ fn role_of(node: &Node, is_root: bool) -> Role {
         "text" => Role::Label,
         "button" => Role::Button,
         "link" => Role::Link,
-        "input" => Role::TextInput,
+        "input" => if node.password { Role::PasswordInput } else { Role::TextInput },
         "checkbox" => Role::CheckBox,
         "switch" => Role::Switch,
         "radio" => Role::RadioButton,
@@ -120,10 +120,12 @@ fn visit(
             }
         }
         "input" => {
-            ax.set_value(&node.value);
+            // Password fields expose masking characters only (per AccessKit contract).
+            let shown = crate::model::shown_value(node);
+            ax.set_value(shown.as_ref());
             // UIA TextPattern requires a Role::TextRun child with per-char UTF-8 byte lengths.
             // One entry per Unicode scalar => character_index == our char index.
-            let lengths: Vec<u8> = node.value.chars().map(|c| c.len_utf8() as u8).collect();
+            let lengths: Vec<u8> = shown.chars().map(|c| c.len_utf8() as u8).collect();
             let tr_key = text_run_key(&node.id);
             let tr_raw = match ids.get(&tr_key) {
                 Some(&v) => v,
@@ -135,7 +137,7 @@ fn visit(
             };
             rev.insert(tr_raw, tr_key);
             let mut tr = AxNode::new(Role::TextRun);
-            tr.set_value(&node.value);
+            tr.set_value(shown.as_ref());
             tr.set_bounds(rect_of(node));
             tr.set_character_lengths(lengths);
             tr.set_text_direction(TextDirection::LeftToRight);

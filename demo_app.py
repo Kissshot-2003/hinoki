@@ -12,8 +12,8 @@ import time
 
 import vela
 from vela_api import (
-    DARK_THEME, Dropdown, button, checkbox, col, divider, find_node, hex_color, input as inp,
-    menu, patch, progress, row, scroll, text,
+    DARK_THEME, Dropdown, Toast, button, checkbox, col, divider, find_node, hex_color,
+    input as inp, menu, patch, progress, row, scroll, text,
 )
 
 T = DARK_THEME
@@ -73,6 +73,7 @@ class Session:
         self.app = app
         self.items = items
         self.menu_target = None
+        self.toast = Toast(ttl=2.0)
         self.priority = Dropdown(
             "prio", ["高", "中", "低"], width=110, placeholder="优先级",
             button_kw={"bg": hex_color("#243044"), "fg": hex_color("#E6EAF2"), "radius": 8},
@@ -148,6 +149,10 @@ class Session:
         ))
         # The new row springs its padding open instead of popping in.
         self.app.animate(f"task_{iid}", "padding", 8.0)
+        self.toast.show(self.app, f"已添加：{label}")
+
+    def tick(self, dt):
+        self.toast.tick(self.app, dt)
 
     def sync_status(self):
         self.app.apply_patch(patch(
@@ -191,6 +196,7 @@ def main():
         while app.is_running():
             for ev in json.loads(app.events()):
                 sess.handle(ev)
+            sess.tick(0.1)
             time.sleep(0.1)
     except KeyboardInterrupt:
         app.stop()

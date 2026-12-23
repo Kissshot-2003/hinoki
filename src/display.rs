@@ -707,20 +707,22 @@ pub fn plan_input_text(
     let line_h = size * 1.35;
     let x_off = 10.0 * scale;
     let sel = effective_sel(node);
-    let b0 = char_to_byte(&node.value, sel[0].min(sel[1]));
-    let b1 = char_to_byte(&node.value, sel[0].max(sel[1]));
-    let caret_vbyte = char_to_byte(&node.value, sel[1]);
+    // Password inputs shape the masked text; char indices map 1:1 to the value.
+    let shown = crate::model::shown_value(node);
+    let b0 = char_to_byte(&shown, sel[0].min(sel[1]));
+    let b1 = char_to_byte(&shown, sel[0].max(sel[1]));
+    let caret_vbyte = char_to_byte(&shown, sel[1]);
     let preedit = if focused { ime.map(|i| i.preedit.as_str()).unwrap_or("") } else { "" };
     let ime_sel = if preedit.is_empty() { None } else { ime.and_then(|i| i.selection) };
 
     let (display, caret_byte, hl_range, preedit_span) = if !preedit.is_empty() {
-        let d = format!("{}{}{}", &node.value[..b0], preedit, &node.value[b1..]);
+        let d = format!("{}{}{}", &shown[..b0], preedit, &shown[b1..]);
         let cb = b0 + preedit.len();
         let hl = ime_sel.filter(|(s, e)| s != e).map(|(s, e)| (b0 + s, b0 + e));
         (d, cb, hl, Some((b0, b0 + preedit.len())))
     } else {
         let hl = if b0 < b1 { Some((b0, b1)) } else { None };
-        (node.value.clone(), caret_vbyte, hl, None)
+        (shown.into_owned(), caret_vbyte, hl, None)
     };
 
     let buffer = cache.shape(
@@ -764,16 +766,17 @@ pub fn hit_input_char_index(
     let plan = plan_input_text(node, true, None, scale, fs, cache);
     let lx = px - plan.x_origin;
     let ly = py - plan.y_origin;
+    let shown = crate::model::shown_value(node);
     let Some(cur) = plan.buffer.hit(lx, ly) else {
-        return if ly < 0.0 { 0 } else { char_len(&node.value) };
+        return if ly < 0.0 { 0 } else { char_len(&shown) };
     };
-    let starts = line_starts(&node.value);
+    let starts = line_starts(&shown);
     let line = cur.line.min(starts.len().saturating_sub(1));
     let start = starts[line];
-    let mut end = starts.get(line + 1).copied().unwrap_or(node.value.len());
-    if end > start && node.value.as_bytes()[end - 1] == b'\n' { end -= 1; }
+    let mut end = starts.get(line + 1).copied().unwrap_or(shown.len());
+    if end > start && shown.as_bytes()[end - 1] == b'\n' { end -= 1; }
     let global = (start + cur.index.min(end - start)).clamp(start, end);
-    byte_to_char(&node.value, global)
+    byte_to_char(&shown, global)
 }
 
 #[allow(clippy::too_many_arguments)]

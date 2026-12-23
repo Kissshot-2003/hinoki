@@ -7,9 +7,10 @@ import time
 
 import vela
 from vela_api import (
-    badge, button, checkbox, col, divider, Dropdown, find_node, grid, hex_color,
-    img, input as inp, link, menu, modal, patch, progress, radio, row, scroll,
-    slider, span, sparkline, switch, table, Tabs, text, textarea, Theme,
+    badge, button, checkbox, col, Collapsing, divider, Dropdown, find_node, grid,
+    hex_color, img, input as inp, link, menu, modal, patch, password, progress,
+    radio, row, scroll, slider, span, sparkline, switch, table, Tabs, text,
+    textarea, Theme, Toast,
 )
 
 
@@ -627,6 +628,63 @@ def main():
     os.remove("rich_check.png")
     assert red > 20 and dark > 20, (red, dark)
     print(f"[PASS] rich text spans: {red} red px, {dark} dark px")
+
+    # 9.16 password input: masked in rendering, AI tree and AX; real value edits
+    pw = vela.App()
+    pw.set_tree(col("root").child(password("pin", "1234", width=200)).to_json())
+    psem = {n["id"]: n for n in _flatten(json.loads(pw.dump_tree(False)))}
+    assert psem["pin"]["value"] == "••••" and psem["pin"]["password"] is True, psem["pin"]
+    pax = {n["id"]: n for n in json.loads(pw.ax_tree())}
+    assert pax["pin"]["role"] == "PasswordInput", pax["pin"]["role"]
+    assert pax["pin"]["value"] == "••••", pax["pin"]["value"]
+    pw.set_focus("pin")
+    pw.edit_key("insert", "5")
+    assert {n["id"]: n for n in _flatten(json.loads(pw.dump_tree(False)))}["pin"]["value"] == "•••••"
+    pw.edit_key("backspace")
+    assert {n["id"]: n for n in _flatten(json.loads(pw.dump_tree(False)))}["pin"]["value"] == "••••"
+    pw.render_png("pw_check.png", 240, 60)
+    _im = _Img.open("pw_check.png").convert("RGB")
+    _px = _im.load()
+    dark = sum(1 for yy in range(60) for xx in range(240) if max(_px[xx, yy]) < 120)
+    os.remove("pw_check.png")
+    assert dark > 20, dark
+    print("[PASS] password input: masked render/AI/AX, real value still edits")
+
+    # 9.17 collapsing section + toast overlays
+    clp = Collapsing("sec", "高级设置", text("inner", "内容"))
+    capp = vela.App()
+    capp.set_tree(col("root").child(clp.el()).to_json())
+    assert find_node(capp, "sec_body") is None
+    capp.apply_patch(patch("open-sec", {"op": "click", "id": "sec_head"}))
+    for ev in json.loads(capp.events()):
+        clp.handle(capp, ev)
+    assert find_node(capp, "sec_body") is not None
+    toast = Toast(ttl=1.0)
+    toast.show(capp, "已保存")
+    assert find_node(capp, "toast") is not None
+    toast.tick(capp, 0.5)
+    assert find_node(capp, "toast") is not None
+    toast.tick(capp, 0.6)
+    assert find_node(capp, "toast") is None
+    print("[PASS] collapsing section + toast helpers")
+
+    # 9.18 RTL mixed text: selection/editing stay logical (bidi is display-only)
+    rb = vela.App()
+    rb.set_tree(col("root")
+                .child(inp("mix", "שלום abc 世界", width=300))
+                .child(textarea("ml", "abc שלום\nשלום abc", height=80)).to_json())
+    rb.set_focus("mix")
+    rb.set_selection("mix", 0, 3)
+    assert json.loads(rb.selection_state("mix"))["selected"] == "שלו"
+    rb.edit_key("insert", "X")
+    assert json.loads(rb.dump_tree(False))["children"][0]["value"] == "Xם abc 世界"
+    rb.set_focus("ml")
+    rb.set_selection("ml", 5, 5)
+    rb.edit_key("down")
+    assert json.loads(rb.selection_state("ml"))["focus"] > 8, "down must leave line 0"
+    rb.render_png("rtl_mix.png", 360, 160)
+    os.remove("rtl_mix.png")
+    print("[PASS] RTL mixed text: logical selection/edit + bidi render")
 
     # 10. trace replay determinism (includes ime_commit + AX-driven patches)
     app.stop_trace()

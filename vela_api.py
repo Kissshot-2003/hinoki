@@ -28,6 +28,7 @@ class El:
             "radius": kw.get("radius", 0.0),
             "enabled": kw.get("enabled", True),
             "multiline": kw.get("multiline", False),
+            "password": kw.get("password", False),
             "scroll_y": kw.get("scroll_y", 0.0),
             "cull": kw.get("cull", False),
             "tooltip": kw.get("tooltip"),
@@ -166,6 +167,12 @@ def slider(key, value=50, **kw):
 def textarea(key, value="", **kw):
     kw.setdefault("multiline", True)
     kw.setdefault("height", 96)
+    return El(key, "input", value=value, **kw)
+
+
+def password(key, value="", **kw):
+    """Masked single-line input (AccessKit PasswordInput; AI tree sees bullets)."""
+    kw.setdefault("password", True)
     return El(key, "input", value=value, **kw)
 
 
@@ -325,6 +332,74 @@ class Dropdown:
         kids = [self._toggle()] + (self._options() if self.open else [])
         sync_children(app, f"{self.key}_box", kids)
         return True
+
+
+class Collapsing:
+    """Collapsible section: the header button toggles a child column in place."""
+
+    def __init__(self, key, title, *children, open=False, width=None):
+        self.key = key
+        self.title = title
+        self.children = list(children)
+        self.open = open
+        self.width = width
+
+    def _head(self):
+        return button(f"{self.key}_head",
+                      ("▾ " if self.open else "▸ ") + self.title, width=self.width)
+
+    def _body(self):
+        return col(f"{self.key}_body", gap=6).child(*self.children)
+
+    def el(self):
+        box = col(f"{self.key}_box", gap=4)
+        box.child(self._head())
+        if self.open:
+            box.child(self._body())
+        return box
+
+    def handle(self, app, ev):
+        """Returns True when the section was toggled and patched."""
+        if ev.get("type") != "click" or ev.get("id") != f"{self.key}_head":
+            return False
+        self.open = not self.open
+        kids = [self._head()] + ([self._body()] if self.open else [])
+        sync_children(app, f"{self.key}_box", kids)
+        return True
+
+
+class Toast:
+    """Transient overlay notification (bottom-right); the app loop ticks it."""
+
+    def __init__(self, key="toast", width=320, ttl=3.0):
+        self.key = key
+        self.width = width
+        self.ttl = ttl
+        self.remaining = 0.0
+
+    def show(self, app, message, ttl=None):
+        self.close(app)
+        self.remaining = self.ttl if ttl is None else ttl
+        vw, vh = app.viewport()
+        box = col(self.key, gap=4, padding=10, bg=hex_color("#1F2937"), radius=8,
+                  overlay=True, anchor=[vw - self.width - 20, vh - 64, self.width, 44])
+        box.child(text(f"{self.key}_text", message, font_size=13, fg=hex_color("#FFFFFF")))
+        n = len((find_node(app, "root") or {}).get("children", []))
+        app.apply_patch(patch("toast", {"op": "insert", "parent": "root", "index": n, "node": box.data}))
+
+    def tick(self, app, dt):
+        if self.remaining <= 0:
+            return False
+        self.remaining -= dt
+        if self.remaining <= 0:
+            self.close(app)
+            return True
+        return False
+
+    def close(self, app):
+        if find_node(app, self.key) is not None:
+            app.apply_patch(patch("toast-close", {"op": "remove", "id": self.key}))
+        self.remaining = 0.0
 
 
 class Tabs:

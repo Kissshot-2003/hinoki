@@ -97,6 +97,11 @@ impl App {
         set_focus_inner(&self.state, id);
     }
 
+    /// Current viewport size in logical pixels.
+    fn viewport(&self) -> (u32, u32) {
+        *self.state.viewport.read().unwrap()
+    }
+
     /// What is under a point right now (overlays win): node id or None.
     fn hit_test(&self, x: f32, y: f32) -> Option<String> {
         let (w, h) = *self.state.viewport.read().unwrap();
