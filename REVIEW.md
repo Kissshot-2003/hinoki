@@ -15,19 +15,19 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 
 一句话判断：**架构思想在同类中少见且自洽，渲染与文本内核扎实，工程成熟度仍是原型级。**
 
-### 评分（1–5，主观）
+### 评分（1–5，主观；2026-12-23 重新评价后的最终分）
 
 | 维度 | 分 | 依据 |
 |---|---|---|
 | 架构清晰度 | 4.5 | 单树三投影、统一输入路径、事务化提交，没有任何第二套模型 |
-| AI 可操作接口 | 5 | `inspect`/`diff_tree`/`apply_patch`/`trace`/`replay`，同类项目几乎空白 |
-| 渲染内核 | 4 | 80B Prim、单 draw call SDF uber-quad、CPU 裁剪保持单 pass，设计优雅 |
-| 文本 / IME | 3.5 | preedit/commit 分离、UTF-8 边界严谨；缺字形簇、RTL 光标、emoji |
-| 无障碍 | 3.5 | AX 投影与语义树同构且有测试保证；角色集小、无增量更新 |
-| 布局 | 3.5 | flex + 换行 + 网格 + min/max 约束 + 弹层；仍无基线对齐/内在尺寸 |
-| 控件与样式 | 4 | `Theme` token + 动画 + 控件集 + 弹层组件 + 图片/表格/折线；仍无完整控件库 |
-| 性能工程 | 4 | 脏帧门控、shaping/字形缓存、布局 O(n)、原地 patch、可选虚拟化；同场景 CPU 帧构建约 egui 的 1/24 |
-| 工程化 | 3 | 29 组集成自测 + 14 个 Rust 单测 + CI；仍无 fuzz/发布流程 |
+| AI 可操作接口 | 5 | `inspect`/`diff_tree`/`apply_patch`/`trace`/`replay`/`hit_test` + MCP 服务器，同类项目几乎空白 |
+| 渲染内核 | 4 | 80B Prim、单 draw call SDF uber-quad、双图集（R8 + RGBA）、脏区域上传、CPU 裁剪保持单 pass |
+| 文本 / IME | 4 | preedit/commit 分离、UTF-8/字形簇严谨、undo/redo、bidi 光标、富文本 spans、双击选词；完整 RTL 编辑仍欠 |
+| 无障碍 | 4 | AX 投影与语义树同构且有测试保证，增量推送，角色覆盖 link/switch/radio/progress/TextRun |
+| 布局 | 4 | flex + 换行 + 网格 + min/max 约束 + 弹层 + 虚拟化；仍无基线对齐/内在尺寸 |
+| 控件与样式 | 4 | `Theme` token + 动画 + 控件集 + 弹层组件 + 图片/表格/折线/下拉/标签页；仍无完整控件库 |
+| 性能工程 | 4 | 脏帧门控、shaping/字形缓存、布局 O(n)、原地 patch、可选虚拟化；同场景 CPU 帧构建约 egui 的 1/23 |
+| 工程化 | 3 | 34 组集成自测 + 14 个 Rust 单测 + CI；仍无 fuzz/发布流程 |
 
 ---
 
@@ -252,3 +252,25 @@ Vela 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent
 - **适合**：AI 可编程的轻量桌面工具、开发者面板、agent 可操作的原生 UI、原型与演示。
 - **暂不适合**：复杂业务桌面应用——控件库、图片、菜单、多窗口、富文本、跨平台验证仍然缺失。
 - **关键风险**：控件生态与跨平台，而不是性能。
+
+---
+
+## 9. 重新评价（2026-12-23，全部优化之后）
+
+**规模**：Rust 4,884 行（access 362 / display 1,137 / model 1,164 / python 357 / renderer 1,848 / lib 16）+ Python 1,814 行；0 `unsafe`；依赖仍是 wgpu/winit/cosmic-text/accesskit/pyo3 一线组合。
+
+**验证资产**：34 组 Python 集成自测（含真实 Win32 IME、真实 UIA provider、多窗口、MCP 往返、彩色 emoji、富文本像素校验）、14 个 Rust 单测、GitHub Actions CI、实用性测试（任务清单应用全链路）。
+
+**同场景 CPU 帧构建（2026-12-23 复测）**：egui 0.37 为 0.176 ms/帧（布局 + tessellation），Vela 为 0.0077 ms/帧（布局 + 图元生成），约 **23×**。Vela 在 2 万行列表时仍只有 0.35 ms/帧（近线性）。口径差异（egui 含控件交互逻辑、Vela 不含命中测试）远小于量级差。
+
+**自初评以来的实质变化**：
+1. 性能：shaping/字形缓存、布局 O(n)、原地 patch、图集脏区域上传、虚拟化。
+2. 能力：动画、主题、弹层（modal/menu）、图片、表格、折线、下拉、标签页、富文本、多窗口、纯 Rust API。
+3. 工程：CI、Rust 单测、MCP 服务器、headless 测试模式。
+
+**与同类框架的最终定位**：
+- 对 **egui**：CPU 帧成本与空闲成本占优，无障碍/文本编辑/AI 接口相当或更强；控件库与生态仍显著落后。
+- 对 **iced / Slint / gpui**：架构方向不同（数据树 + 协议 vs MVU/编译期/自研编辑器引擎）；生产级特性（布局系统、控件、多平台）仍需多年打磨，但 Vela 在「AI 可读写运行时」上没有对手。
+- 对 **Python GUI 生态**（Qt、Dear PyGui、Tkinter…）：Vela 是唯一同时具备真无障碍、中文 IME、AI 协议与 GPU 渲染的 Python 可编程框架；短板是没有控件库积累。
+
+**结论**：从「原型」进入「可用于内部工具与 agent 场景的小型框架」。剩余大项：完整 RTL 编辑、Web(wasm) 移植、控件库纵深、跨平台验证。关键风险不再是架构或性能，而是生态与工程纵深。
