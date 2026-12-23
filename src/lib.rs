@@ -236,6 +236,28 @@ impl App {
         crate::renderer::tick_animations(&self.state, dt)
     }
 
+    /// Mean milliseconds per display-list build (layout + cached shaping + prim
+    /// emission; no rasterization or GPU). Warm cache, for framework comparisons.
+    #[pyo3(signature = (width = 960, height = 640, iters = 50))]
+    fn bench_build(&self, width: u32, height: u32, iters: usize) -> f64 {
+        let mut tree = self.state.tree.read().unwrap().clone();
+        let mut fs = cosmic_text::FontSystem::new();
+        let mut sc = cosmic_text::SwashCache::new();
+        let mut atlas = crate::display::Atlas::new();
+        let mut cache = crate::display::ShapeCache::new();
+        let mut run = |tree: &mut crate::model::Node| {
+            crate::display::build_display_list(
+                tree, width, height, 1.0, &mut fs, &mut sc, &mut atlas, &mut cache,
+                None, None, None, None,
+            );
+        };
+        for _ in 0..3 { run(&mut tree); }
+        let t0 = std::time::Instant::now();
+        let n = iters.max(1);
+        for _ in 0..n { run(&mut tree); }
+        t0.elapsed().as_secs_f64() * 1000.0 / n as f64
+    }
+
     /// Start JSONL trace recording (tree / patch / event).
     fn start_trace(&self, path: &str) -> PyResult<()> {
         let f = std::fs::File::create(path).map_err(|e| PyValueError::new_err(e.to_string()))?;

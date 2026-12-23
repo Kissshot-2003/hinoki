@@ -30,6 +30,7 @@ class El:
             "multiline": kw.get("multiline", False),
             "scroll_y": kw.get("scroll_y", 0.0),
             "cull": kw.get("cull", False),
+            "tooltip": kw.get("tooltip"),
             "children": [],
         }
 
@@ -68,6 +69,16 @@ def input(key, value="", **kw):
 
 def checkbox(key, label, checked=False, **kw):
     return El(key, "checkbox", label=label, value="1" if checked else "0", **kw)
+
+
+def radio(key, label, selected=False, **kw):
+    """Radio option. Exclusivity within a group is the caller's responsibility."""
+    return El(key, "radio", label=label, value="1" if selected else "0", **kw)
+
+
+def progress(key, value, **kw):
+    """0-100 progress bar (AccessKit ProgressIndicator)."""
+    return El(key, "progress", value=str(value), **kw)
 
 
 def slider(key, value=50, **kw):

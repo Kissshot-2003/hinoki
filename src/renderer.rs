@@ -331,6 +331,11 @@ pub fn dispatch_action(
                     value: if old_value == "1" { "0" } else { "1" }.into(),
                 });
             }
+            "radio" => {
+                // Radios are set, never toggled off; exclusivity is the app's job.
+                focus_change = Some(Some(id.to_owned()));
+                ops.push(PatchOp::SetValue { id: id.to_owned(), value: "1".into() });
+            }
             "slider" => {
                 focus_change = Some(Some(id.to_owned()));
                 if let Some(x) = px {
@@ -620,6 +625,31 @@ fn word_prev_char(s: &str, pos: usize) -> usize {
     i
 }
 
+/// Word segment (char range) around `char_idx`, for double-click selection.
+fn word_range(s: &str, char_idx: usize) -> (usize, usize) {
+    let mut n = 0usize;
+    let mut fallback = (char_idx, char_idx);
+    for seg in s.split_word_bounds() {
+        let len = seg.chars().count();
+        if len == 0 { continue; }
+        if char_idx >= n && char_idx < n + len { return (n, n + len); }
+        fallback = (n, n + len);
+        n += len;
+    }
+    fallback
+}
+
+/// Logical line (char range, without the trailing newline), for triple-click.
+fn line_range(s: &str, char_idx: usize) -> (usize, usize) {
+    let byte = char_to_byte(s, char_idx);
+    let starts = line_starts(s);
+    let line = starts.iter().rposition(|&st| st <= byte).unwrap_or(0);
+    let start = starts[line];
+    let mut end = starts.get(line + 1).copied().unwrap_or(s.len());
+    if end > start && s.as_bytes()[end - 1] == b'\n' { end -= 1; }
+    (byte_to_char(s, start), byte_to_char(s, end))
+}
+
 /// Char index of the previous grapheme-cluster boundary (emoji/combining marks
 /// move and delete as one unit).
 fn prev_grapheme_char(s: &str, pos: usize) -> usize {
@@ -688,6 +718,38 @@ fn word_next_char(s: &str, pos: usize) -> usize {
 
 /// Unified keyboard/text editing entry. Both winit `KeyboardInput` and Python `edit_key`
 /// call this; every mutation is committed atomically through `commit_patch`.
+/// Enabled interactive nodes in tree order, skipping culled subtrees (Tab order).
+fn collect_interactive(node: &Node, out: &mut Vec<String>) {
+    if node.culled { return; }
+    if node.enabled && matches!(node.role.as_str(), "button" | "input" | "checkbox" | "slider" | "radio") {
+        out.push(node.id.clone());
+    }
+    for c in &node.children {
+        collect_interactive(c, out);
+    }
+}
+
+/// Move focus to the next/previous interactive node (Tab / Shift+Tab), wrapping.
+fn tab_focus(state: &AppState, back: bool, window: Option<&Window>) -> bool {
+    let mut order = Vec::new();
+    {
+        let tree = state.tree.read().unwrap();
+        collect_interactive(&tree, &mut order);
+    }
+    if order.is_empty() { return false; }
+    let cur = state.focus.lock().unwrap().clone();
+    let idx = cur.as_deref().and_then(|c| order.iter().position(|id| id == c));
+    let next = match (idx, back) {
+        (None, false) => 0,
+        (None, true) => order.len() - 1,
+        (Some(i), false) => (i + 1) % order.len(),
+        (Some(i), true) => (i + order.len() - 1) % order.len(),
+    };
+    set_focus_inner(state, Some(order[next].clone()));
+    sync_ime(state, window);
+    true
+}
+
 pub fn handle_edit_key(
     state: &AppState,
     key: &str,
@@ -696,6 +758,11 @@ pub fn handle_edit_key(
     ctrl: bool,
     window: Option<&Window>,
 ) -> bool {
+    // Tab is global focus traversal, independent of the focused input.
+    if key.eq_ignore_ascii_case("tab") {
+        tab_focus(state, shift, window);
+        return true;
+    }
     let Some(id) = state.focus.lock().unwrap().clone() else { return false };
     let info = {
         let tree = state.tree.read().unwrap();
@@ -909,7 +976,7 @@ pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Resu
         let (fs_slot, cache) = &mut *guard;
         let fs = fs_slot.get_or_insert_with(FontSystem::new);
         build_display_list(&mut tree, width, height, 1.0, fs, &mut sc, &mut atlas, cache,
-            focus.as_deref(), Some(&ime))
+            focus.as_deref(), Some(&ime), None, None)
     });
     let rgba = rasterize_display_list(&dl, width, height, &atlas);
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
@@ -1156,7 +1223,7 @@ impl Gpu {
         self.surface.configure(&self.device, &self.config);
     }
 
-    fn draw(&mut self, state: &AppState) {
+    fn draw(&mut self, state: &AppState, hover: Option<&str>, pointer: (f32, f32)) {
         *state.viewport.write().unwrap() = (self.width, self.height);
         *state.ax_scale.lock().unwrap() = self.window.scale_factor();
         // Dirty-frame gating: idle windows do zero CPU work and zero GPU submission.
@@ -1171,6 +1238,7 @@ impl Gpu {
                 &mut self.font_system, &mut self.swash_cache, &mut self.atlas,
                 &mut self.shape_cache,
                 focus.as_deref(), Some(&ime),
+                hover, Some(pointer),
             )
         };
         state.draw_count.fetch_add(1, Ordering::SeqCst);
@@ -1257,6 +1325,8 @@ struct AppHandler {
     drag_select: Option<(String, usize)>,
     drag_scroll: Option<String>,
     last_tick: std::time::Instant,
+    /// (time, x, y, click count) for double/triple click detection.
+    last_click: Option<(std::time::Instant, f32, f32, u8)>,
 }
 
 impl AppHandler {
@@ -1356,7 +1426,7 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                 if tick_animations(&self.state, dt) > 0 {
                     gpu.window.request_redraw();
                 }
-                gpu.draw(&self.state);
+                gpu.draw(&self.state, self.last_hover.as_deref(), self.last_cursor);
             }
             WindowEvent::ModifiersChanged(m) => {
                 self.modifiers = m.state();
@@ -1408,6 +1478,9 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                     self.state.push_event(json!({
                         "type": "hover", "id": hit, "x": px.round(), "y": py.round()
                     }));
+                    // Hover feedback / tooltip are part of the frame: repaint.
+                    self.state.dirty.store(true, Ordering::SeqCst);
+                    gpu.window.request_redraw();
                 }
             }
             WindowEvent::MouseInput { state: btn_state, button: MouseButton::Left, .. } => {
@@ -1418,6 +1491,14 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                 }
                 let (px, py) = self.last_cursor;
                 let scale = gpu.window.scale_factor() as f32;
+                // Double/triple click detection (500 ms, 4 px radius).
+                let now = std::time::Instant::now();
+                let click_count = match self.last_click {
+                    Some((t, lx, ly, c)) if now.duration_since(t).as_millis() < 500
+                        && (lx - px).abs() < 4.0 && (ly - py).abs() < 4.0 => (c + 1).min(3),
+                    _ => 1,
+                };
+                self.last_click = Some((now, px, py, click_count));
                 // 1. Scrollbar track takes precedence over content.
                 let sb_hit = {
                     let mut tree = self.state.tree.write().unwrap();
@@ -1446,8 +1527,18 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                                 let mut tree = self.state.tree.write().unwrap();
                                 let n = find_mut_in_tree(&mut tree, &id).unwrap();
                                 let c = hit_input_char_index(n, px, py, scale, &mut gpu.font_system, &mut gpu.shape_cache);
-                                let a = if self.modifiers.shift_key() { effective_sel(n)[0] } else { c };
-                                (c, a)
+                                if click_count >= 2 {
+                                    // Double click selects the word, triple click the line.
+                                    let (s, e) = if click_count == 2 {
+                                        word_range(&n.value, c)
+                                    } else {
+                                        line_range(&n.value, c)
+                                    };
+                                    (e, s)
+                                } else {
+                                    let a = if self.modifiers.shift_key() { effective_sel(n)[0] } else { c };
+                                    (c, a)
+                                }
                             };
                             set_focus_inner(&self.state, Some(id.clone()));
                             let _ = commit_patch(&self.state, &PatchRequest {
@@ -1515,6 +1606,7 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                     Key::Named(NamedKey::ArrowRight) => handle_edit_key(&self.state, "right", None, shift, ctrl, Some(&gpu.window)),
                     Key::Named(NamedKey::ArrowUp) => handle_edit_key(&self.state, "up", None, shift, ctrl, Some(&gpu.window)),
                     Key::Named(NamedKey::ArrowDown) => handle_edit_key(&self.state, "down", None, shift, ctrl, Some(&gpu.window)),
+                    Key::Named(NamedKey::Tab) => handle_edit_key(&self.state, "tab", None, shift, ctrl, Some(&gpu.window)),
                     Key::Named(NamedKey::Home) => handle_edit_key(&self.state, "home", None, shift, ctrl, Some(&gpu.window)),
                     Key::Named(NamedKey::End) => handle_edit_key(&self.state, "end", None, shift, ctrl, Some(&gpu.window)),
                     Key::Named(NamedKey::Escape) => handle_edit_key(&self.state, "escape", None, shift, ctrl, Some(&gpu.window)),
@@ -1559,7 +1651,7 @@ pub fn run_loop(state: Arc<AppState>) {
     let mut handler = AppHandler {
         state, gpu: None, last_cursor: (0.0, 0.0), last_hover: None,
         modifiers: ModifiersState::empty(), drag_select: None, drag_scroll: None,
-        last_tick: std::time::Instant::now(),
+        last_tick: std::time::Instant::now(), last_click: None,
     };
     if let Err(e) = event_loop.run_app(&mut handler) {
         eprintln!("[vela] event loop error: {e}");

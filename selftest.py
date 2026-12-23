@@ -7,8 +7,8 @@ import time
 
 import vela
 from vela_api import (
-    badge, button, checkbox, col, divider, hex_color, input as inp, patch, row, scroll,
-    slider, text, textarea, Theme,
+    badge, button, checkbox, col, divider, hex_color, input as inp, patch, progress,
+    radio, row, scroll, slider, text, textarea, Theme,
 )
 
 
@@ -135,12 +135,46 @@ def main():
     assert b.data["bg"] == hex_color("#FF0000") and b.data["radius"] == 4, b.data
     assert b.data["fg"] == [1.0, 1.0, 1.0, 1.0]
     thui = vela.App()
-    thui.set_tree(col("root").child(b).child(divider("d")).child(badge("bd", "NEW")).to_json())
+    thui.set_tree(col("root").child(b).child(divider("d")).child(badge("bd", "NEW", tooltip="新的徽章")).to_json())
     sem = {n["id"]: n for n in _flatten(json.loads(thui.dump_tree(False)))}
     assert sem["bd"]["bounds"][2] > 0 and sem["d"]["role"] == "divider", sem["bd"]
+    assert sem["bd"]["tooltip"] == "新的徽章", sem["bd"]
     ax_ids = {n["id"] for n in json.loads(thui.ax_tree())}
     assert "d" not in ax_ids and "bd" in ax_ids, ax_ids
-    print("[PASS] theme tokens -> node data + divider skipped in AX")
+    print("[PASS] theme tokens -> node data + tooltip in semantic tree + divider skipped in AX")
+
+    # 5.8 radio/progress widgets: rendered roles + AX actions
+    wd = vela.App()
+    wd.set_tree(col("root", padding=10, gap=8)
+                .child(radio("r1", "选项 A", selected=True))
+                .child(radio("r2", "选项 B"))
+                .child(progress("pg", 42)).to_json())
+    ax_w = {n["id"]: n for n in json.loads(wd.ax_tree())}
+    assert ax_w["r1"]["role"] == "RadioButton" and ax_w["r1"]["toggled"] == "True", ax_w["r1"]
+    assert ax_w["pg"]["role"] == "ProgressIndicator" and ax_w["pg"]["numeric_value"] == 42.0, ax_w["pg"]
+    wd.simulate_ax_action("click", "r2")
+    sem_w = {n["id"]: n for n in _flatten(json.loads(wd.dump_tree(False)))}
+    assert sem_w["r2"]["value"] == "1", sem_w["r2"]
+    print("[PASS] radio/progress widgets: roles + AX click")
+
+    # 5.9 Tab focus traversal (forward, wrap, shift reverse)
+    nav = vela.App()
+    nav.set_tree(col("root").child(button("b1", "B1")).child(inp("i1", "")).child(checkbox("c1", "C")).to_json())
+
+    def focused():
+        return json.loads(nav.selection_state())["id"]
+
+    nav.edit_key("tab")
+    assert focused() == "b1", focused()
+    nav.edit_key("tab")
+    assert focused() == "i1", focused()
+    nav.edit_key("tab")
+    assert focused() == "c1", focused()
+    nav.edit_key("tab")
+    assert focused() == "b1", "tab must wrap"
+    nav.edit_key("tab", shift=True)
+    assert focused() == "c1", "shift+tab must go backwards"
+    print("[PASS] Tab focus traversal: forward, wrap, shift reverse")
 
     # 6. headless PNG
     app.render_png("screenshot.png", 960, 640)

@@ -25,7 +25,7 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 | 文本 / IME | 3.5 | preedit/commit 分离、UTF-8 边界严谨；缺字形簇、RTL 光标、emoji |
 | 无障碍 | 3.5 | AX 投影与语义树同构且有测试保证；角色集小、无增量更新 |
 | 布局 | 2.5 | 手写简化 flex，无约束/换行/基线，`measure_height` 重复递归 |
-| 控件与样式 | 2 | `Theme` token + 动画 + 少量控件；仍无完整控件库、图片 |
+| 控件与样式 | 2.5 | `Theme` token + 动画 + 基础控件集（含 radio/progress/tooltip/Tab）；仍无完整控件库、图片 |
 | 性能工程 | 4 | 脏帧门控、shaping/字形缓存、布局 O(n)、原地 patch、可选虚拟化 |
 | 工程化 | 2 | 16 组集成自测很扎实；但无 CI、无 Rust 单测、仓库以 base64 存文件 |
 
@@ -91,6 +91,7 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 ### 2.2 与 Rust 原生框架的差异
 
 - **对 egui**：egui 是即时模式，每帧重建控件树并 tessellate 成三角形批次。Vela 是保留模式 + patch，天然支持「空闲零工作」和增量提交；代价是状态与子树的同步复杂度。egui 的生态与控件丰富度领先一个量级。文本上 egui 用自己的 epaint/galley，Vela 用 cosmic-text，二者都做 shaping 缓存（egui 的 `Galley` 缓存与本轮的 `ShapeCache` 是同一类优化）。
+  **实测（同场景 CPU 帧构建）**：Vela 0.0067 ms vs egui 0.161 ms（约 24×，口径见 3.1）。Vela 的线性扩展在 20k 行时仍只有 0.35 ms/帧。差距来源：Vela 的图元按视口裁剪后只生成可见部分，egui 则要为全部控件生成 shape 并 tessellate；另外 egui 的帧内还包含完整控件交互逻辑。egui 的优势不在 CPU 帧成本，而在生态、控件与即时模式的开发体验。
 - **对 iced**：iced 用 Elm 架构（Message → update → view），应用最清晰，但没有官方 Python 绑定和 AI 协议；文本同样用 cosmic-text。Vela 的 patch 协议可以看作「跨进程/跨语言的 update 消息」，但以 JSON 为协议而非 Rust 类型。
 - **对 Slint**：Slint 用声明式 DSL 在编译期生成高效 IR，嵌入导向、内存小、多语言绑定齐全（含 Python），是无障碍与商业支持最完整的 Rust 方案之一。Vela 走运行时数据树路线，换来 AI 可读写与热检查，牺牲了编译期优化与控件生态。
 - **对 Xilem/Masonry**：同为「树」的思路但 Xilem 是类型化 view tree + 反应式重建，渲染走 Vello（GPU compute 路径）。Xilem 的性能模型与 Vela 的 instanced SDF 不同：前者精确路径光栅化，后者靠 SDF 近似 + 单 pass。
@@ -129,6 +130,13 @@ Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 
 | 300 次 patch（改标签） | **3.0 ms**（优化前 11.5 ms） | 原地应用 + 撤销日志，无整树克隆 |
 | 200 次按键输入（1800 字符 textarea） | 2.1 ms | 每次约 10 µs |
 | 100 次布局（300 节点、30 层嵌套） | 54 ms | 每帧约 0.54 ms；测量缓存后 O(n) |
+| **同场景 CPU 帧构建 vs egui 0.37** | **Vela 0.0067 ms vs egui 0.161 ms** | 200 行文本 + 10 输入框 + 按钮行 + 滚动区，暖缓存，各取 50 帧均值 |
+| Vela 规模标定 | 2k 行 0.035 ms；20k 行 0.346 ms | 近似线性，确认基准不是空转 |
+
+> 对比口径：egui 数字包含 `Context::run_ui`（布局 + 控件逻辑）与 `tessellate`（三角网格生成）；
+> Vela 数字为 `bench_build`（布局 + 缓存 shaping + 图元生成），不含命中测试/事件处理与光栅化。
+> 这不是同代码同功能的严格基准，但两者都是"一帧 UI 的 CPU 构建成本"，量级差异（约 24×）远超口径误差。
+> egui 版本以当日 crates.io 解析结果为准（0.37.x）。
 
 ### 3.2 横向定性比较
 
@@ -164,7 +172,9 @@ Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 
 
 （2026-12 优化后已补齐：弹簧动画、`Theme` 样式 token、`scroll(cull=True)` 节点级虚拟化、AX 增量推送、MCP 服务器。）
 
-仍缺：图片/图标、菜单/对话框/右键菜单、拖放、完整控件库（仅 text/button/input/checkbox/slider/scroll/divider）、emoji 彩色字形、字形簇级编辑、RTL 光标、文本 undo/redo、多窗口、Web 目标。
+（2026-12 第二轮追加：Tab 焦点遍历、hover 高亮、tooltip、双击选词/三击选行、`radio`/`progress` 控件、`bench_build` 基准接口。）
+
+仍缺：图片/图标、菜单/对话框/右键菜单、拖放、下拉/标签页/表格等控件、布局换行/约束、emoji 彩色字形、RTL 光标、多窗口、Web 目标。
 
 ### 工程
 

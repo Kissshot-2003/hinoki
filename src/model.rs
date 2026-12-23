@@ -39,6 +39,9 @@ pub struct Node {
     pub label: String,
     #[serde(default)]
     pub value: String,
+    /// Optional tooltip shown on hover (and exposed to AI/AX consumers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
     #[serde(default)]
     pub width: Option<f32>,
     #[serde(default)]
@@ -142,7 +145,7 @@ pub fn remove_child(node: &mut Node, id: &str) -> bool {
 }
 
 fn interactive(role: &str) -> bool {
-    matches!(role, "button" | "input" | "checkbox" | "slider")
+    matches!(role, "button" | "input" | "checkbox" | "slider" | "radio")
 }
 
 pub fn char_len(s: &str) -> usize { s.chars().count() }
@@ -407,6 +410,9 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
         "enabled": node.enabled,
         "bounds": [round1(x), round1(y), round1(w), round1(h)],
     });
+    if let Some(t) = &node.tooltip {
+        out["tooltip"] = json!(t);
+    }
     if node.role == "input" {
         out["selection"] = json!(effective_sel(node));
         if node.multiline { out["multiline"] = json!(true); }
@@ -673,6 +679,7 @@ pub fn default_tree() -> Node {
         multiline: false,
         scroll_y: 0.0,
         cull: false,
+        tooltip: None,
         bounds: [0.0; 4],
         content_height: 0.0,
         scroll_max: 0.0,
@@ -722,7 +729,7 @@ impl Default for Node {
             bg: None, fg: None,
             font_size: default_font_size(),
             radius: 0.0, enabled: true,
-            selection: None, multiline: false, scroll_y: 0.0, cull: false,
+            selection: None, multiline: false, scroll_y: 0.0, cull: false, tooltip: None,
             children: Vec::new(), bounds: [0.0; 4],
             content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,
         }

@@ -12,7 +12,7 @@ import time
 
 import vela
 from vela_api import (
-    DARK_THEME, col, checkbox, divider, hex_color, input as inp, patch, row, scroll, text,
+    DARK_THEME, col, checkbox, divider, hex_color, input as inp, patch, progress, row, scroll, text,
 )
 
 T = DARK_THEME
@@ -22,9 +22,9 @@ def make_task(i, label):
     return {"id": i, "label": label, "done": False}
 
 
-def task_node(t):
+def task_node(t, pad=8):
     return (
-        col(f"task_{t['id']}", padding=8, gap=4,
+        col(f"task_{t['id']}", padding=pad, gap=4,
             bg=hex_color(T._t("card_alt")), radius=8)
         .child(checkbox(f"done_{t['id']}", t["label"], checked=t["done"], fg=hex_color(T._t("fg"))))
     )
@@ -37,8 +37,8 @@ def counts(items):
 
 def percent(items):
     if not items:
-        return "0%"
-    return f"{round(100 * sum(1 for t in items if t['done']) / len(items))}%"
+        return 0
+    return round(100 * sum(1 for t in items if t["done"]) / len(items))
 
 
 def build(items):
@@ -58,9 +58,8 @@ def build(items):
     root.child(
         row("status", gap=12)
         .child(T.text("count", counts(items), variant="small", width=220))
-        .child(T.text("progress", percent(items), variant="small", width=64,
-                      bg=hex_color("#13233F"), fg=hex_color(T._t("primary")),
-                      radius=9, padding=6))
+        .child(progress("progress", percent(items), width=200, height=16,
+                        bg=hex_color("#243044"), fg=hex_color(T._t("primary"))))
     )
     return root
 
@@ -114,18 +113,19 @@ class Session:
         self.items.append(t)
         self.app.apply_patch(patch(
             "add-task",
-            {"op": "insert", "parent": "list", "node": task_node(t).data},
+            {"op": "insert", "parent": "list", "node": task_node(t, pad=0).data},
             {"op": "set_value", "id": "new_task", "value": ""},
             {"op": "set_label", "id": "count", "label": counts(self.items)},
-            {"op": "set_label", "id": "progress", "label": percent(self.items)},
+            {"op": "set_value", "id": "progress", "value": str(percent(self.items))},
         ))
-        self.app.animate("progress", "width", 40.0)
+        # The new row springs its padding open instead of popping in.
+        self.app.animate(f"task_{iid}", "padding", 8.0)
 
     def sync_status(self):
         self.app.apply_patch(patch(
             "status",
             {"op": "set_label", "id": "count", "label": counts(self.items)},
-            {"op": "set_label", "id": "progress", "label": percent(self.items)},
+            {"op": "set_value", "id": "progress", "value": str(percent(self.items))},
         ))
 
 

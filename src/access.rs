@@ -25,6 +25,8 @@ fn role_of(node: &Node, is_root: bool) -> Role {
         "button" => Role::Button,
         "input" => Role::TextInput,
         "checkbox" => Role::CheckBox,
+        "radio" => Role::RadioButton,
+        "progress" => Role::ProgressIndicator,
         "slider" => Role::Slider,
         "scroll" => Role::ScrollView,
         "divider" => Role::GenericContainer,
@@ -147,6 +149,19 @@ fn visit(
                 ax.add_action(Action::Click);
                 ax.add_action(Action::Focus);
             }
+        }
+        "radio" => {
+            ax.set_toggled(if node.value == "1" { Toggled::True } else { Toggled::False });
+            if node.enabled {
+                ax.add_action(Action::Click);
+                ax.add_action(Action::Focus);
+            }
+        }
+        "progress" => {
+            let v = node.value.parse::<f64>().unwrap_or(0.0).clamp(0.0, 100.0);
+            ax.set_numeric_value(v);
+            ax.set_min_numeric_value(0.0);
+            ax.set_max_numeric_value(100.0);
         }
         "slider" => {
             let v = node.value.parse::<f64>().unwrap_or(0.0).clamp(0.0, 100.0);

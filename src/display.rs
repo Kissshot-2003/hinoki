@@ -8,7 +8,7 @@ use bytemuck::{Pod, Zeroable};
 use cosmic_text::{Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent, Wrap};
 
 use crate::model::{
-    byte_to_char, char_len, char_to_byte, effective_sel, inner_bounds, layout,
+    byte_to_char, char_len, char_to_byte, effective_sel, find, inner_bounds, layout,
     line_starts, scrollbar_geometry, ImeState, Node,
 };
 
@@ -379,6 +379,27 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
                 emit(out, Prim::line(bx + 8.0 * scale, by + 13.0 * scale, bx + 14.0 * scale, by + 5.5 * scale, 2.0 * scale, white), clip);
             }
         }
+        "radio" => {
+            let s = 18.0 * scale;
+            let bx = x + 1.0;
+            let by = y + (h - s) * 0.5;
+            let checked = node.value == "1";
+            let col = if checked { [0.13, 0.43, 0.92, 1.0] } else { border };
+            emit(out, Prim::quad(bx, by, s, s, s * 0.5, col), clip);
+            emit(out, Prim::quad(bx + 2.0, by + 2.0, s - 4.0, s - 4.0, (s - 4.0) * 0.5, white), clip);
+            if checked {
+                let d = s - 10.0;
+                emit(out, Prim::quad(bx + 5.0, by + 5.0, d, d, d * 0.5, [0.13, 0.43, 0.92, 1.0]), clip);
+            }
+        }
+        "progress" => {
+            let pct = node.value.parse::<f32>().unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
+            let ty = y + h * 0.5 - 4.0 * scale;
+            let track = node.bg.unwrap_or([0.87, 0.90, 0.95, 1.0]);
+            let fill = node.fg.unwrap_or([0.13, 0.43, 0.92, 1.0]);
+            emit(out, Prim::quad(x, ty, w, 8.0 * scale, 4.0 * scale, track), clip);
+            emit(out, Prim::quad(x, ty, w * pct, 8.0 * scale, 4.0 * scale, fill), clip);
+        }
         "slider" => {
             let pct = node.value.parse::<f32>().unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
             let ty = y + h * 0.5 - 2.0 * scale;
@@ -391,6 +412,15 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
                 if focused { [0.08, 0.30, 0.72, 1.0] } else { [0.13, 0.43, 0.92, 1.0] }), clip);
         }
         _ => {}
+    }
+    // Keyboard focus ring for non-input widgets (inputs draw their own border).
+    if focused && node.role != "input" {
+        let ring = [0.13, 0.43, 0.92, 1.0];
+        let t = 1.5;
+        emit(out, Prim::quad(x, y - 1.0, w, t, 0.0, ring), clip);
+        emit(out, Prim::quad(x, y + h - t + 1.0, w, t, 0.0, ring), clip);
+        emit(out, Prim::quad(x - 1.0, y, t, h, 0.0, ring), clip);
+        emit(out, Prim::quad(x + w - t + 1.0, y, t, h, 0.0, ring), clip);
     }
 }
 
@@ -541,6 +571,7 @@ fn push_node(
     cache: &mut ShapeCache,
     focus: Option<&str>,
     ime: Option<&ImeState>,
+    hover: Option<&str>,
     clip: Option<[f32; 4]>,
     out: &mut Vec<Prim>,
 ) {
@@ -552,6 +583,14 @@ fn push_node(
     }
     let focused = focus == Some(node.id.as_str()) && node.enabled;
     push_decoration(node, scale, focused, clip, out);
+    // Hover feedback for interactive widgets.
+    if node.enabled
+        && hover == Some(node.id.as_str())
+        && matches!(node.role.as_str(), "button" | "checkbox" | "slider" | "radio")
+    {
+        let [hx, hy, hw, hh] = node.bounds;
+        emit(out, Prim::quad(hx, hy, hw, hh, node.radius * scale, [1.0, 1.0, 1.0, 0.07]), clip);
+    }
 
     if node.role == "input" {
         // Preedit is only shown while focused, so "has value or focused" covers it.
@@ -588,7 +627,11 @@ fn push_node(
             let lines = buffer.layout_runs().count() as f32;
             let centered = matches!(node.role.as_str(), "button" | "checkbox");
             let y_off = if centered { (rh - lines * line_h).max(0.0) * 0.5 } else { 1.0 * scale };
-            let base_x = if node.role == "checkbox" { x + 26.0 * scale } else { x + 10.0 * scale };
+            let base_x = if matches!(node.role.as_str(), "checkbox" | "radio") {
+                x + 26.0 * scale
+            } else {
+                x + 10.0 * scale
+            };
             let y_origin = y + y_off;
             let glyphs = buffer.glyphs(atlas, sc, fs);
             emit_glyphs(out, &glyphs, base_x, y_origin, fg, clip);
@@ -612,7 +655,7 @@ fn push_node(
                 if cx + cw <= x0 || cx >= x1 || cy + ch <= y0 || cy >= y1 { continue; }
             }
         }
-        push_node(c, scale, fs, sc, atlas, cache, focus, ime, child_clip, out);
+        push_node(c, scale, fs, sc, atlas, cache, focus, ime, hover, child_clip, out);
     }
 
     // Scrollbar overlays scrolled content, clipped only by ancestor viewports.
@@ -638,6 +681,8 @@ pub fn build_display_list(
     cache: &mut ShapeCache,
     focus: Option<&str>,
     ime: Option<&ImeState>,
+    hover: Option<&str>,
+    pointer: Option<(f32, f32)>,
 ) -> DisplayList {
     let w = w.max(1);
     let h = h.max(1);
@@ -645,8 +690,36 @@ pub fn build_display_list(
     atlas.begin_frame();
     let bg = root.bg.unwrap_or([0.96, 0.97, 0.99, 1.0]);
     let mut prims = Vec::with_capacity(128);
-    push_node(root, scale, fs, sc, atlas, cache, focus, ime, None, &mut prims);
+    push_node(root, scale, fs, sc, atlas, cache, focus, ime, hover, None, &mut prims);
+    // Tooltip overlay: drawn above everything, unclipped.
+    if let (Some(hid), Some((px, py))) = (hover, pointer) {
+        if let Some(tip) = find(root, hid).and_then(|n| n.tooltip.clone()) {
+            draw_tooltip(&tip, px, py, w as f32, h as f32, scale, fs, sc, atlas, cache, &mut prims);
+        }
+    }
     DisplayList { prims, bg }
+}
+
+/// Floating tooltip box for the hovered node (opt-in via `tooltip`).
+#[allow(clippy::too_many_arguments)]
+fn draw_tooltip(
+    text: &str, px: f32, py: f32, vw: f32, vh: f32, scale: f32,
+    fs: &mut FontSystem, sc: &mut SwashCache, atlas: &mut Atlas, cache: &mut ShapeCache,
+    out: &mut Vec<Prim>,
+) {
+    let size = 12.0 * scale;
+    let line_h = 16.0 * scale;
+    let buffer = cache.shape(fs, text, size, line_h, None, None, true);
+    let tw = buffer.layout_runs().map(|r| r.line_w).fold(0.0f32, f32::max);
+    let lines = buffer.layout_runs().count().max(1) as f32;
+    let pad = 6.0 * scale;
+    let bw = tw + pad * 2.0;
+    let bh = lines * line_h + pad * 2.0;
+    let x = (px + 14.0).min((vw - bw - 4.0).max(0.0)).max(0.0);
+    let y = (py + 20.0).min((vh - bh - 4.0).max(0.0)).max(0.0);
+    emit(out, Prim::quad(x, y, bw, bh, 6.0 * scale, [0.10, 0.13, 0.18, 0.95]), None);
+    let glyphs = buffer.glyphs(atlas, sc, fs);
+    emit_glyphs(out, &glyphs, x + pad, y + pad, [1.0, 1.0, 1.0, 1.0], None);
 }
 
 fn coverage(p: &Prim, px: f32, py: f32, atlas: &Atlas) -> f32 {

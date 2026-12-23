@@ -4,7 +4,8 @@ import time
 
 import vela
 from vela_api import (
-    button, checkbox, col, hex_color, input as inp, patch, row, scroll, slider, text, textarea,
+    button, checkbox, col, hex_color, input as inp, patch, progress, radio, row, scroll,
+    slider, text, textarea,
 )
 
 task_items = [
@@ -24,13 +25,21 @@ ui = (
         .child(inp("username", "洛橙", width=240, fg=hex_color("#141E33")))
         .child(checkbox("agree", "启用 AI 自动操作", checked=True, fg=hex_color("#1F2A40")))
         .child(slider("volume", 65, width=240))
+        .child(progress("progress", 65, width=240, height=14,
+                        bg=hex_color("#E3E8F0"), fg=hex_color("#216EEA")))
+        .child(
+            row("mode_row", gap=12)
+            .child(radio("mode_a", "简洁模式", selected=True))
+            .child(radio("mode_b", "详细模式"))
+        )
         .child(
             row("actions", gap=10)
             .child(button("btn_primary", "确认", width=120, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8))
             .child(button("btn_cancel", "取消", width=120, bg=hex_color("#E5E9F2"), fg=hex_color("#33415C"), radius=8))
         )
     )
-    .child(button("btn_hello", "点击我", width=180, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8))
+    .child(button("btn_hello", "点击我", width=180, bg=hex_color("#216EEA"), fg=hex_color("#FFFFFF"), radius=8,
+                  tooltip="AI 也可以通过 apply_patch 触发我"))
     .child(
         row("bottom_row", gap=16)
         .child(scroll("task_list", height=150, width=300, padding=8, gap=6, bg=hex_color("#FFFFFF"), radius=8, cull=True)

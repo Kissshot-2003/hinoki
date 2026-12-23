@@ -65,7 +65,8 @@ while app.tick_animations(1 / 60) > 0:
     if ticked > 500: raise AssertionError("animation never settled")
 assert ticked > 0
 
-# 8) 截图 + AX
+# 8) 截图 + AX（动画把行撑高后重新滚到底，保证尾部行可见）
+app.scroll_to("list", 99999)
 app.render_png("demo_app.png", 960, 640)
 ax = {n["id"]: n for n in json.loads(app.ax_tree())}
 assert ax["done_64"]["role"] == "CheckBox", ax["done_64"]["role"]
