@@ -942,7 +942,7 @@ pub fn default_tree() -> Node {
         children: vec![
             Node {
                 id: "title".into(), role: "text".into(),
-                label: "Vela · Rust wgpu + Python".into(),
+                label: "Hinoki · Rust wgpu + Python".into(),
                 font_size: 22.0, height: Some(34.0),
                 fg: Some([0.08, 0.12, 0.20, 1.0]),
                 ..Default::default()

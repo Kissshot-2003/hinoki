@@ -1,9 +1,9 @@
-"""Vela v3 demo: declarative UI + AI protocol + IME + dirty-frame rendering."""
+"""Hinoki v3 demo: declarative UI + AI protocol + IME + dirty-frame rendering."""
 import json
 import time
 
-import vela
-from vela_api import (
+import hinoki
+from hinoki_api import (
     button, checkbox, col, hex_color, input as inp, link, patch, progress, radio, row,
     scroll, slider, switch, text, textarea,
 )
@@ -17,7 +17,7 @@ task_items = [
 
 ui = (
     col("root", padding=24, gap=12, bg=hex_color("#F4F6FA"))
-    .child(text("title", "Vela · Rust wgpu + Python", font_size=22, height=34, fg=hex_color("#141E33")))
+    .child(text("title", "Hinoki · Rust wgpu + Python", font_size=22, height=34, fg=hex_color("#141E33")))
     .child(text("subtitle", "UI 即数据：语义树 = 无障碍树 = AI 检查树", font_size=14, fg=hex_color("#4B5870")))
     .child(
         col("card", padding=16, gap=10, bg=hex_color("#FFFFFF"), radius=10)
@@ -50,7 +50,7 @@ ui = (
     )
 )
 
-app = vela.App()
+app = hinoki.App()
 app.start_trace("trace.jsonl")
 app.set_tree(ui.to_json())
 app.start()
@@ -66,7 +66,7 @@ print(
     app.apply_patch(
         patch(
             "tx-1",
-            {"op": "set_label", "id": "title", "label": "Vela · AI 已接管界面"},
+            {"op": "set_label", "id": "title", "label": "Hinoki · AI 已接管界面"},
             {"op": "set_value", "id": "volume", "value": "88"},
             {"op": "set_bg", "id": "btn_hello", "bg": hex_color("#0D9488")},
             {
@@ -138,7 +138,7 @@ app.render_png("screenshot.png", 960, 640)
 print("saved: screenshot.png")
 
 print("=== 确定性 trace 回放 ===")
-app2 = vela.App()
+app2 = hinoki.App()
 print("replay:", app2.replay("trace.jsonl"))
 assert app2.dump_tree(True) == app.dump_tree(True)
 print("replay matches live tree: True")

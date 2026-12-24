@@ -1,11 +1,11 @@
-//! Pure-Rust Vela app: no Python involved.
+//! Pure-Rust Hinoki app: no Python involved.
 //!
 //! Run: cargo run --example native --no-default-features
 
 use std::sync::Arc;
 
-use vela::model::{default_tree, layout};
-use vela::renderer::{run_loop, AppState};
+use hinoki::model::{default_tree, layout};
+use hinoki::renderer::{run_loop, AppState};
 
 fn main() {
     let state = Arc::new(AppState::new());

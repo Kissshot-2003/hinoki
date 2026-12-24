@@ -1,4 +1,6 @@
-# Vela
+# Hinoki
+
+> 原名 **Vela**；因与已有项目重名，2026-12-24 起更名为 **Hinoki**（crate / Python 模块名 `hinoki`，环境变量前缀 `HINOKI_`，仓库 `Kissshot-2003/hinoki`）。
 
 Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架原型。
 设计吸收 Rune 的核心思想：**UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
@@ -6,7 +8,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 ## 核心特性（当前进度 v3.5）
 
 - **GPU 渲染**：单 pass WGSL SDF uber-quad instanced draw（`draw(0..6, 0..N)`），矩形/线段/字形统一 Prim（80B），cosmic-text + swash 光栅化到 R8 遮罩图集 + RGBA 图集（1024² shelf 分配）。
-- **清晰文字（ClearType 式亚像素抗锯齿）**：自研 `GlyphRasterizer` 直接驱动 swash 输出 `Format::Subpixel`（每像素 R/G/B 三通道覆盖率）→ RGBA 图集 + `KIND_SUBPIXEL_GLYPH` 图元；GPU 端用 **dual-source blending**（`@blend_src(0/1)` + `One / OneMinusSrc1`）逐通道混合，适配器不支持时自动降级为单源着色器；headless CPU 光栅化同公式逐通道混合。字形图元使用整数像素单元（仅整块原点取整、固定整数行高），彻底消除此前「小数行高 + 逐字取整 → 采样器重采样 → 文字发虚」。**GPU 顶点裙边只给 SDF 形状（圆角矩形/线段，`kind < 1.5`）留 2px 外扩；字形/图片等纹理图元 `margin = 0`**——此前对所有图元统一外扩 2px，会把图集单元最外圈 AA 纹素行/列向外重复 2px（字形上下端出现 2~4 行半透明重影，即「上下端发虚」）。随包字体：`App.load_font(path)` 注册 TTF/OTF、`App.set_sans_font(family)` 覆盖默认无衬线族（须在 `start()` / 首次 `render_png()` 前调用），窗口与 headless 同一 `FontSystem` 配置路径。
+- **清晰文字（ClearType 式亚像素抗锯齿）**：自研 `GlyphRasterizer` 直接驱动 swash 输出 `Format::Subpixel`（每像素 R/G/B 三通道覆盖率）→ RGBA 图集 + `KIND_SUBPIXEL_GLYPH` 图元；GPU 端用 **dual-source blending**（`@blend_src(0/1)` + `One / OneMinusSrc1`）逐通道混合，适配器不支持时自动降级为单源着色器；headless CPU 光栅化同公式逐通道混合。字形图元使用整数像素单元（仅整块原点取整、固定整数行高），彻底消除此前「小数行高 + 逐字取整 → 采样器重采样 → 文字发虚」。**GPU 顶点裙边只给 SDF 形状（圆角矩形/线段，`kind < 1.5`）留 2px 外扩；字形/图片等纹理图元 `margin = 0`**——此前对所有图元统一外扩 2px，会把图集单元最外圈 AA 纹素行/列向外重复 2px（字形上下端出现 2~4 行半透明重影，即「上下端发虚」）。随包字体：`App.load_font(path)` 注册 TTF/OTF、`App.set_sans_font(family)` 覆盖默认无衬线族、`App.set_system_fonts(False)` 跳过系统字体库扫描（仅用注册字体，省内存/启动时间；须在 `start()` / 首次 `render_png()` 前调用），窗口与 headless 同一 `FontSystem` 配置路径（`new_font_system`），注册字体以 `Arc<Vec<u8>>` 共享、多个 FontSystem 不重复拷贝字体字节。
 - **AI 原生接口**：`dump_tree` / `inspect(max_tokens, max_depth)`（token 预算，interactive 优先）/ `diff_tree` 差量 patch / 事务原子提交与回滚 / `start_trace`·`stop_trace`·`replay`（JSONL 确定性回放）/ `render_png`（headless 软件光栅化，与 GPU 同源 DisplayList）/ `bench_build`（CPU 帧构建基准，供框架对比）。
 - **统一输入路径**：AI patch、鼠标、键盘、IME、AccessKit 动作全部汇入 `commit_patch` / `dispatch_action` / `set_focus_inner`。
 - **中文输入（IME）**：Windows IMM/TSF 组合串（preedit）与提交串（commit）分离渲染，preedit 下划线、候选窗跟随光标（`set_ime_cursor_area`），IME 激活时屏蔽重复键盘文本。
@@ -22,7 +24,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **更多组合件**：`password()` 掩码输入（AccessKit `PasswordInput`，AI 语义树只见圆点）、`Collapsing` 折叠区、`Toast` 浮层通知（定时自动消失）、`viewport()` 查询。
 - **纯 Rust API**：`python` 是可选 feature（`cargo build --release --no-default-features` 即纯 Rust 构建），`examples/native.rs` 直接驱动 `AppState` + `run_loop`，不需要 Python 解释器。
 - **多窗口**：多个 `App` 实例共享同一个进程级 winit 事件循环（winit 每进程仅允许一个 EventLoop），每个窗口独立的树、GPU 表面、IME 与无障碍适配器；关闭一个窗口不影响其他窗口。注意：事件循环退出后进程内不能再开新窗口（winit 限制）。
-- **浏览器 wasm 运行时**：`wasm32-unknown-unknown` 目标包含异步 `Gpu::new`（`wasm-bindgen-futures::spawn_local` + 事件循环唤醒挂载）、`navigator.clipboard` 读写、winit web canvas/事件循环，并导出 JS 入口 `vela_start/set_tree/apply_patch/dispatch/edit_key/events/dump_tree/ax_tree`；`web/` 提供示例页、`build.ps1`（cargo + wasm-bindgen CLI）与 `serve.py`。
+- **浏览器 wasm 运行时**：`wasm32-unknown-unknown` 目标包含异步 `Gpu::new`（`wasm-bindgen-futures::spawn_local` + 事件循环唤醒挂载）、`navigator.clipboard` 读写、winit web canvas/事件循环，并导出 JS 入口 `hinoki_start/set_tree/apply_patch/dispatch/edit_key/events/dump_tree/ax_tree`；`web/` 提供示例页、`build.ps1`（cargo + wasm-bindgen CLI）与 `serve.py`。
 - **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**；`cull=True` 时启用**节点级虚拟化**（视口外子树跳过布局，语义/AX/绘制/命中统一剪枝并标记 `culled`）。
 - **布局**：行/列 flex、`wrap=True` 自动换行、`grid(columns=N)` 等宽网格、`min_width/max_width` 约束、内边距/间距/滚动。
 - **弹层**：`overlay` 节点不占布局、最后绘制、命中优先（backdrop 天然拦截底层点击）；组件 `modal()`/`menu()`；`hit_test(x, y)` 可观测任意点的命中节点。
@@ -30,7 +32,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **弹簧动画**：`animate(id, prop, to, stiffness, damping)`，可动画 `width/height/padding/gap/radius/font_size/scroll_y`；窗口循环按帧钟推进并在动画期间持续请求帧，`tick_animations(dt)` 可无窗口确定性步进。动画是时间驱动的树变更，**不进入 trace/replay**（需要确定性时用 patch 设值）。
 - **样式与主题**：`Theme` 设计 token（内置 `LIGHT_THEME`/`DARK_THEME`），在构造时解析为具体节点字段——样式保持为数据，AI/AX 看到的就是实际渲染的值；新增 `divider/spacer/badge` 等控件。
 - **MCP 服务器**：`mcp_server.py` 以 stdio JSON-RPC 暴露 `set_tree/patch/inspect/dump_tree/events/ax_tree/screenshot/focus/edit_key/scroll/animate`，agent 可直接构建、检查、操作并截图 UI。
-- **低占用**：`AppState.dirty` 脏帧门控，空闲零 CPU/GPU 提交（`draw_count` 可验证）；AX 树仅在 `ax_active` 且有唤醒时推送，且**增量推送**（只发送变化的节点，`ax_update_stats` 可验证）。
+- **低占用**：`AppState.dirty` 脏帧门控，空闲零 CPU/GPU 提交（`draw_count` 可验证）；AX 树仅在 `ax_active` 且有唤醒时推送，且**增量推送**（只发送变化的节点，`ax_update_stats` 可验证）。首帧实例缓冲按 4096 图元起配、不足时按需翻倍（原先固定 80×1024×80B≈6.4MB）；`App.adapter_info()` 报告当前实时窗口实际使用的适配器/后端/是否支持 dual-source blending。
 - **性能细节**：跨帧文本 shaping 缓存改为**分桶 + 借用查询**（命中零分配）且满时按 LRU 淘汰 1/8（不再整表清空；200 行文本密集树从 15.5 ms/帧降到 0.42 ms/帧，约 37×；同树重复渲染约 6× 提速；拖选/IME 不再每次重新排版）、字形→Prim 缓存（按图集代际失效，重复帧零字形查找）、布局测量后序一遍缓存（O(n·depth)→O(n)）、R8 图集脏区域增量上传（打字不再整张 1MB 上传）、atlas 耗尽延迟到帧边界重置（不破坏同帧已生成图元）、patch 原地应用 + 撤销日志（失败原子回滚，不再整树克隆）、事件队列 1024 上限、整树提交互斥锁防并发丢更新、headless PNG 复用 FontSystem。
 
 ## 目录结构
@@ -41,19 +43,19 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 | `src/display.rs` | DisplayList 构建（含 preedit/选区/光标/滚动条/clip 裁剪）、R8 Atlas、headless 光栅化 |
 | `src/renderer.rs` | wgpu + winit 事件循环、IME、键盘/鼠标编辑、滚动、AccessKit Adapter 与动作分发 |
 | `src/access.rs` | AccessKit `TreeUpdate` 构建与无障碍树 JSON 投影 |
-| `src/lib.rs` | crate 入口：模块导出 + `python` feature 开关 + wasm 浏览器导出（`vela_start` 等） |
+| `src/lib.rs` | crate 入口：模块导出 + `python` feature 开关 + wasm 浏览器导出（`hinoki_start` 等） |
 | `src/python.rs` | PyO3 `App` 绑定（全部 Python API，仅 `python` feature） |
 | `examples/native.rs` | 纯 Rust 示例：无需 Python 直接运行窗口（`--no-default-features`） |
-| `vela_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme/alert/tag/avatar/toolbar/breadcrumb/TabList/Stepper` 等） |
+| `hinoki_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme/alert/tag/avatar/toolbar/breadcrumb/TabList/Stepper` 等） |
 | `web/` | 浏览器 wasm 运行时示例页 `index.html`/`app.js`、`build.ps1`（cargo + wasm-bindgen）、`serve.py` 静态服务 |
 | `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
 | `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |
 | `selftest.py` | 44 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji、多窗口、密码掩码、RTL 视觉导航、亚像素/自动高度/布局戳、控件库、shaping 缓存淘汰） |
-| `.github/workflows/ci.yml` | CI：纯 Rust 单测（26 个）+ 示例构建 + headless 自测 + 跨平台 check + wasm32 check |
+| `.github/workflows/ci.yml` | CI：纯 Rust 单测（27 个）+ 示例构建 + headless 自测 + 跨平台 check + wasm32 check |
 | `practicality_test.py` | 实用性评价：headless 驱动 `demo_app` 全交互链路并截图 |
 | `mcp_server.py` | MCP stdio 服务器：把 App 的 AI 接口暴露为 agent 可调用的工具 |
 | `REVIEW.md` | 项目评审、同类框架对比与实用性评价 |
-| `run.bat` | 一键编译 + 拷贝 `vela.pyd` + 运行 demo；`run.bat selftest` 跑自测 |
+| `run.bat` | 一键编译 + 拷贝 `hinoki.pyd` + 运行 demo；`run.bat selftest` 跑自测 |
 
 ## 构建与运行（Windows）
 
@@ -72,16 +74,21 @@ cargo run --release --example native --no-default-features
 ```json
 {
   "mcpServers": {
-    "vela": { "command": "python", "args": ["mcp_server.py", "--window"], "cwd": "<repo>" }
+    "hinoki": { "command": "python", "args": ["mcp_server.py", "--window"], "cwd": "<repo>" }
   }
 }
 ```
 
-默认启用 `abi3-py39` + PyO3 extension-module，编译产物 `target/release/vela.dll` 复制为 `vela.pyd` 即可被 `import vela` 加载。
+默认启用 `abi3-py39` + PyO3 extension-module，编译产物 `target/release/hinoki.dll` 复制为 `hinoki.pyd` 即可被 `import hinoki` 加载。
 若自定义了 `CARGO_TARGET_DIR` 环境变量，`run.bat` 会自动识别。
 
-环境变量：
-- `VELA_GPU=hardware`：默认 Windows 强制 `force_fallback_adapter`（WARP，规避本机 DX12 驱动 `request_device` 段错误），设置此项可切换硬件 GPU。
+环境变量（仅实时窗口，均须在 `App.start()` 前设置）：
+- `HINOKI_GPU=hardware`：默认 Windows 强制 `force_fallback_adapter`（即 WARP / “Microsoft Basic Render Driver” 软件光栅）。本机实测 DX12 与 Vulkan 的 `request_device` 在 Intel UHD 630 驱动上会崩溃，所以默认走 WARP；`HINOKI_GPU=hardware` 放开硬件适配器选择。
+- `HINOKI_BACKEND=vulkan` / `dx12` / `gl` / 逗号组合（`Backends::from_comma_list` 语法）：限定 `wgpu::Instance` 后端。本机硬件路径只有 `HINOKI_BACKEND=gl HINOKI_GPU=hardware` 可用（OpenGL 4.6，支持 dual-source blending）；该组合下内存/提交量显著低于 WARP。
+- `HINOKI_NO_DUAL=1`：调试用，强制单源降级着色器。
+- `HINOKI_DEBUG=1`：stderr 打印适配器与设备创建阶段（`[hinoki] ...`），用于排查驱动卡死/崩溃发生在 `request_device` 还是渲染阶段。
+
+**内存构成参考（Windows）**：默认 WARP 软件光栅会在进程提交里占数百 MB；换硬件后端（如上面的 GL 组合）后提交降到与普通 GPU 应用相当。系统字体库扫描（`FontSystem::new`）拿到的只是元数据，真正的大头是随包字体原始字节（MiSans Regular+Bold 约 16MB）与扩展模块本身；自绘字形图集恒定 1024²（R8 1MB + RGBA 4MB）。
 
 平台：Windows 实测；ubuntu/macOS 在 CI 中 `cargo check` + 单测；**wasm32-unknown-unknown 浏览器运行时已接入**（`cargo check --target wasm32-unknown-unknown --no-default-features` 通过；实际打包需 `rustup target add wasm32-unknown-unknown` 与 `cargo install wasm-bindgen-cli --version 0.2.130`，再运行 `web/build.ps1`，`python web/serve.py` 打开 `http://127.0.0.1:8000/`）。浏览器剪贴板为异步镜像语义（外部复制的内容需一次粘贴后进入镜像）。
 

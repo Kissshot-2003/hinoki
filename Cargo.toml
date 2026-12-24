@@ -1,11 +1,11 @@
 [package]
-name = "vela"
+name = "hinoki"
 version = "0.1.0"
 edition = "2021"
-description = "Vela: Rust-native wgpu GUI core with Python declarative API and AI semantic tree"
+description = "Hinoki: Rust-native wgpu GUI core with Python declarative API and AI semantic tree"
 
 [lib]
-name = "vela"
+name = "hinoki"
 crate-type = ["cdylib", "rlib"]
 
 [features]

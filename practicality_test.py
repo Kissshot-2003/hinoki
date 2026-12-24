@@ -1,10 +1,10 @@
 import json
-import vela
-from vela_api import patch
+import hinoki
+from hinoki_api import patch
 from demo_app import Session, make_task, build, counts, percent
 
-app = vela.App()
-items = [make_task(1, "评审 Vela 架构"), make_task(2, "验证中文输入"), make_task(3, "写 MCP 工具")]
+app = hinoki.App()
+items = [make_task(1, "评审 Hinoki 架构"), make_task(2, "验证中文输入"), make_task(3, "写 MCP 工具")]
 sess = Session(app, items)
 
 def drain():

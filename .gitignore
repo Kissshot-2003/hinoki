@@ -1,5 +1,5 @@
 /target/
-vela.pyd
+hinoki.pyd
 *.pyd
 *.dll
 __pycache__/

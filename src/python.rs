@@ -89,12 +89,13 @@ impl App {
     }
 
     /// Register a font file (TTF/OTF) for all text rendering, on top of the
-    /// system fonts. Call before `start()` or the first `render_png()`; every
-    /// FontSystem created afterwards loads it (bundled UI typefaces).
+    /// system fonts (or as the only fonts when `set_system_fonts(False)`).
+    /// Call before `start()` or the first `render_png()`; every FontSystem
+    /// created afterwards loads it (bundled UI typefaces).
     fn load_font(&self, path: &str) -> PyResult<()> {
         let data = std::fs::read(path)
             .map_err(|e| PyValueError::new_err(format!("cannot read font {path}: {e}")))?;
-        self.state.fonts.lock().unwrap().push(data);
+        self.state.fonts.lock().unwrap().push(std::sync::Arc::new(data));
         Ok(())
     }
 
@@ -102,6 +103,20 @@ impl App {
     /// typeface's family name). Call before `start()` / the first `render_png()`.
     fn set_sans_font(&self, family: &str) {
         *self.state.sans_family.lock().unwrap() = Some(family.to_owned());
+    }
+
+    /// Whether FontSystems scan the OS font directories (default true). Pass
+    /// false before `start()` / the first `render_png()` when every face the
+    /// UI needs is registered with `load_font`: avoids loading the whole
+    /// system font database into memory.
+    fn set_system_fonts(&self, enabled: bool) {
+        self.state.system_fonts.store(enabled, Ordering::SeqCst);
+    }
+
+    /// Adapter string of the live window (name · backend · device type ·
+    /// dual-source-blending note). Empty until `start()` created the GPU.
+    fn adapter_info(&self) -> String {
+        self.state.gpu_info.lock().unwrap().clone()
     }
 
     /// Drain user interaction events (click / hover / focus / change).
@@ -380,7 +395,7 @@ impl App {
 }
 
 #[pymodule]
-fn vela(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn hinoki(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<App>()?;
     Ok(())
 }

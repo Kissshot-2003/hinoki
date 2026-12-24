@@ -1,12 +1,12 @@
-"""Vela v2 self-test: AI protocol, diff, trace replay, controls, dirty-frame gating."""
+"""Hinoki v2 self-test: AI protocol, diff, trace replay, controls, dirty-frame gating."""
 import json
 import os
 import subprocess
 import sys
 import time
 
-import vela
-from vela_api import (
+import hinoki
+from hinoki_api import (
     alert, avatar, badge, breadcrumb, button, checkbox, col, Collapsing, divider, Dropdown,
     find_node, grid, hex_color, img, input as inp, link, menu, modal, patch, password,
     progress, radio, row, scroll, slider, span, sparkline, Stepper, switch, table, TabList,
@@ -23,7 +23,7 @@ def _flatten(node):
 def build_ui():
     return (
         col("root", padding=24, gap=12, bg=hex_color("#F4F6FA"))
-        .child(text("title", "Vela · Rust wgpu + Python", font_size=22, height=34, fg=hex_color("#141E33")))
+        .child(text("title", "Hinoki · Rust wgpu + Python", font_size=22, height=34, fg=hex_color("#141E33")))
         .child(text("subtitle", "UI 即数据：语义树 = 无障碍树 = AI 检查树", font_size=14, fg=hex_color("#4B5870")))
         .child(
             col("card", padding=16, gap=10, bg=hex_color("#FFFFFF"), radius=10)
@@ -43,7 +43,7 @@ def build_ui():
 
 def main():
     ui = build_ui()
-    app = vela.App()
+    app = hinoki.App()
     app.start_trace("trace.jsonl")
     app.set_tree(ui.to_json())
 
@@ -110,7 +110,7 @@ def main():
     print("[PASS] event queue capped at 1024 (oldest dropped)")
 
     # 5.6 spring animation: deterministic ticks, monotonic approach, auto-settle
-    an = vela.App()
+    an = hinoki.App()
     an.set_tree(col("root", padding=10).child(button("a", "A", width=100, height=32)).to_json())
     an.animate("a", "width", 200)
     widths = []
@@ -136,7 +136,7 @@ def main():
     b = th.button("b", "B")
     assert b.data["bg"] == hex_color("#FF0000") and b.data["radius"] == 4, b.data
     assert b.data["fg"] == [1.0, 1.0, 1.0, 1.0]
-    thui = vela.App()
+    thui = hinoki.App()
     thui.set_tree(col("root").child(b).child(divider("d")).child(badge("bd", "NEW", tooltip="新的徽章")).to_json())
     sem = {n["id"]: n for n in _flatten(json.loads(thui.dump_tree(False)))}
     assert sem["bd"]["bounds"][2] > 0 and sem["d"]["role"] == "divider", sem["bd"]
@@ -146,7 +146,7 @@ def main():
     print("[PASS] theme tokens -> node data + tooltip in semantic tree + divider skipped in AX")
 
     # 5.8 radio/progress widgets: rendered roles + AX actions
-    wd = vela.App()
+    wd = hinoki.App()
     wd.set_tree(col("root", padding=10, gap=8)
                 .child(radio("r1", "选项 A", selected=True))
                 .child(radio("r2", "选项 B"))
@@ -160,7 +160,7 @@ def main():
     print("[PASS] radio/progress widgets: roles + AX click")
 
     # 5.8b link/switch/grid: AX roles, toggling, 2-column layout
-    wd2 = vela.App()
+    wd2 = hinoki.App()
     wd2.set_tree(col("root", padding=10, gap=8)
                  .child(link("ln", "打开文档"))
                  .child(switch("sw", "夜间模式", checked=True))
@@ -181,7 +181,7 @@ def main():
 
     # 5.8c dropdown/tabs helpers: state + atomic subtree sync through the app
     dd = Dropdown("prio", ["高", "中", "低"])
-    dapp = vela.App()
+    dapp = hinoki.App()
     dapp.set_tree(col("root").child(dd.el()).to_json())
     dapp.apply_patch(patch("open", {"op": "click", "id": "prio_toggle"}))
     for ev in json.loads(dapp.events()):
@@ -192,7 +192,7 @@ def main():
         dd.handle(dapp, ev)
     assert not dd.open and dd.selected == "中" and find_node(dapp, "prio_opt0") is None
     tb = Tabs("vtab", ["一", "二"])
-    tapp = vela.App()
+    tapp = hinoki.App()
     tapp.set_tree(col("root").child(tb.el()).to_json())
     tapp.apply_patch(patch("tab", {"op": "click", "id": "vtab_tab1"}))
     for ev in json.loads(tapp.events()):
@@ -201,7 +201,7 @@ def main():
     print("[PASS] dropdown/tabs helpers: open/select/tab switch sync atomically")
 
     # 5.8d wrapping row + min/max width constraints
-    wp = vela.App()
+    wp = hinoki.App()
     wp.set_tree(col("root", padding=10, gap=0, width=200)
                 .child(row("tags", wrap=True, gap=4, width=200)
                        .child(*[button(f"tag{i}", f"T{i}", width=60, height=24) for i in range(5)])).to_json())
@@ -215,7 +215,7 @@ def main():
     print("[PASS] wrapping row + max_width constraint")
 
     # 5.9 Tab focus traversal (forward, wrap, shift reverse)
-    nav = vela.App()
+    nav = hinoki.App()
     nav.set_tree(col("root").child(button("b1", "B1")).child(inp("i1", "")).child(checkbox("c1", "C")).to_json())
 
     def focused():
@@ -234,7 +234,7 @@ def main():
     print("[PASS] Tab focus traversal: forward, wrap, shift reverse")
 
     # 5.9b keyboard operation of focused controls (same dispatch_action path as clicks)
-    kb = vela.App()
+    kb = hinoki.App()
     kb.set_tree(col("root", padding=10, gap=8)
                 .child(button("kbtn", "执行"))
                 .child(checkbox("kchk", "同意"))
@@ -288,7 +288,7 @@ def main():
     print("[PASS] keyboard operation of focused controls: Enter/Space/arrows/Home/End/Escape")
 
     # 5.9c shape cache beyond its 1024-entry cap: eviction stays correct (same pixels)
-    ch = vela.App()
+    ch = hinoki.App()
     ch.set_tree(col("root", padding=8, gap=0)
                 .child(*[text(f"t{i:04d}", f"项{i}号 标签{i % 7}") for i in range(1150)]).to_json())
     ch.render_png("cache_lru_a.png", 640, 480)
@@ -370,7 +370,7 @@ def main():
     print("[PASS] AccessKit actions -> unified patch/event/trace path")
 
     # 9.5 selection, multi-line text editing, clipboard, IME replace-selection, AX text actions
-    ed = vela.App()
+    ed = hinoki.App()
     ed.start_trace("trace_edit.jsonl")
     edit_ui = (
         col("root", padding=20, gap=12, bg=hex_color("#F4F6FA"))
@@ -464,7 +464,7 @@ def main():
     assert json.loads(ed.dump_tree(False))["children"][0]["value"] == "abXYf"
     ed.stop_trace()
     ed_expected = ed.dump_tree(True)
-    ed2 = vela.App()
+    ed2 = hinoki.App()
     ed2.replay("trace_edit.jsonl")
     assert ed2.dump_tree(True) == ed_expected, "edit/selection trace replay diverged"
     ed.set_focus("name")
@@ -473,7 +473,7 @@ def main():
     print("[PASS] char-index selection + multi-line editing + clipboard + IME/AX replace selection + replay")
 
     # 9.6 scroll container: layout offset, clamp, wheel/patch/AX scroll, ensure_visible, clip culling
-    sc = vela.App()
+    sc = hinoki.App()
     rows = [button(f"item_{i}", f"Row {i}", height=32, radius=4,
                    bg=hex_color("#FF3B30") if i == 19 else hex_color("#216EEA"), fg=hex_color("#FFFFFF"))
             for i in range(20)]
@@ -548,7 +548,7 @@ def main():
     print("[PASS] scroll container layout/clamp/culling/ensure_visible + patch/AX scroll actions")
 
     # 9.7 node-level virtualization: off-viewport subtrees are kept but not laid out
-    vz = vela.App()
+    vz = hinoki.App()
     rows_ui = [col(f"row_{i}", height=20).child(text(f"t_{i}", f"Item {i}")) for i in range(50)]
     vz.set_tree(col("root", padding=10)
                 .child(scroll("list", height=100, width=300, cull=True).child(*rows_ui)).to_json())
@@ -578,7 +578,7 @@ def main():
     print("[PASS] node-level virtualization: culled subtrees pruned from semantic/AX + ensure_visible")
 
     # 9.8 overlay layer: zero layout cost, centered/anchored placement, hit priority
-    ov = vela.App()
+    ov = hinoki.App()
     ov.set_tree(col("root", padding=10, gap=6)
                 .child(button("base", "底层按钮", width=200, height=32))
                 .child(*modal("dlg", text("dlg_title", "确认操作"), button("ok", "确定"),
@@ -592,12 +592,12 @@ def main():
     # The backdrop is a modal barrier: it intercepts everything behind the dialog.
     assert ov.hit_test(100, 20) == "dlg_backdrop", ov.hit_test(100, 20)
     assert ov.hit_test(900, 600) == "dlg_backdrop", ov.hit_test(900, 600)
-    nob = vela.App()
+    nob = hinoki.App()
     nob.set_tree(col("root", padding=10, gap=6)
                  .child(button("base", "底层按钮", width=200, height=32))
                  .child(*modal("dlg2", button("ok2", "确定"), width=300, backdrop=False)).to_json())
     assert nob.hit_test(100, 20) == "base", nob.hit_test(100, 20)
-    ov2 = vela.App()
+    ov2 = hinoki.App()
     ov2.set_tree(col("root", padding=10)
                  .child(menu("mnu", button("m1", "一"), button("m2", "二"),
                              x=50, y=60, width=120)).to_json())
@@ -607,7 +607,7 @@ def main():
     print("[PASS] overlay layer: zero layout cost, centered/anchor placement, hit-test priority")
 
     # 9.10 color emoji: RGBA glyph path renders actual colored pixels
-    em = vela.App()
+    em = hinoki.App()
     em.set_tree(col("root", bg=hex_color("#FFFFFF"), padding=0)
                 .child(text("e", "😀 彩色", font_size=32, height=40)).to_json())
     em.render_png("emoji_check.png", 220, 80)
@@ -621,11 +621,11 @@ def main():
     print(f"[PASS] color emoji glyphs (RGBA atlas): {colored} colored pixels")
 
     # 9.11 image primitive: render a source PNG, display it, verify pixels
-    src = vela.App()
+    src = hinoki.App()
     src.set_tree(col("root", bg=hex_color("#FF0000"), padding=0)
                  .child(text("t", "", height=40)).to_json())
     src.render_png("img_src.png", 40, 40)
-    im_app = vela.App()
+    im_app = hinoki.App()
     im_app.set_tree(col("root", bg=hex_color("#FFFFFF"))
                     .child(img("pic", "img_src.png", width=40, height=40)).to_json())
     im_app.render_png("img_dst.png", 80, 80)
@@ -637,7 +637,7 @@ def main():
     print("[PASS] image primitive (PNG decode -> RGBA atlas -> quad)")
 
     # 9.12 sparkline: polyline prims inside the node
-    sp = vela.App()
+    sp = hinoki.App()
     sp.set_tree(col("root", bg=hex_color("#FFFFFF"))
                 .child(sparkline("sp", [1, 5, 2, 8, 3], width=100, height=40,
                                  fg=hex_color("#0000FF"))).to_json())
@@ -651,7 +651,7 @@ def main():
     print(f"[PASS] sparkline: {blue} line pixels")
 
     # 9.13 RTL text: selection, editing and caret rendering do not panic
-    rt = vela.App()
+    rt = hinoki.App()
     rt.set_tree(col("root").child(inp("rtl", "שלום abc 世界", width=300)).to_json())
     rt.set_focus("rtl")
     rt.set_selection("rtl", 2, 4)
@@ -668,7 +668,7 @@ def main():
     print("[PASS] RTL text: selection, editing and caret rendering do not panic")
 
     # 9.14 table helper composes header + rows into a column
-    tb2 = vela.App()
+    tb2 = hinoki.App()
     tb2.set_tree(col("root").child(
         table("tbl", ["名称", "状态"], [["a", "完成"], ["b", "进行中"]], widths=[120, 80])
     ).to_json())
@@ -679,7 +679,7 @@ def main():
     print("[PASS] table helper: header + rows layout")
 
     # 9.15 rich text: per-span color and bold inside one shaped buffer
-    rtx = vela.App()
+    rtx = hinoki.App()
     rtx.set_tree(col("root", bg=hex_color("#FFFFFF"), padding=4)
                  .child(text("rt", "红色文字 RED", font_size=20,
                              spans=[span(0, 4, "#FF0000")])).to_json())
@@ -696,7 +696,7 @@ def main():
     print(f"[PASS] rich text spans: {red} red px, {dark} dark px")
 
     # 9.16 password input: masked in rendering, AI tree and AX; real value edits
-    pw = vela.App()
+    pw = hinoki.App()
     pw.set_tree(col("root").child(password("pin", "1234", width=200)).to_json())
     psem = {n["id"]: n for n in _flatten(json.loads(pw.dump_tree(False)))}
     assert psem["pin"]["value"] == "••••" and psem["pin"]["password"] is True, psem["pin"]
@@ -718,7 +718,7 @@ def main():
 
     # 9.17 collapsing section + toast overlays
     clp = Collapsing("sec", "高级设置", text("inner", "内容"))
-    capp = vela.App()
+    capp = hinoki.App()
     capp.set_tree(col("root").child(clp.el()).to_json())
     assert find_node(capp, "sec_body") is None
     capp.apply_patch(patch("open-sec", {"op": "click", "id": "sec_head"}))
@@ -735,7 +735,7 @@ def main():
     print("[PASS] collapsing section + toast helpers")
 
     # 9.18 RTL mixed text: selection/editing stay logical (bidi is display-only)
-    rb = vela.App()
+    rb = hinoki.App()
     rb.set_tree(col("root")
                 .child(inp("mix", "שלום abc 世界", width=300))
                 .child(textarea("ml", "abc שלום\nשלום abc", height=80)).to_json())
@@ -753,7 +753,7 @@ def main():
     print("[PASS] RTL mixed text: logical selection/edit + bidi render")
 
     # 9.19 crisp text: subpixel (RGB) antialiasing produces channel fringes at glyph edges
-    cr = vela.App()
+    cr = hinoki.App()
     cr.set_tree(col("root", bg=hex_color("#FFFFFF"), padding=8)
                 .child(text("cr", "Crisp 清晰文字 lI1", font_size=16, height=28,
                             fg=hex_color("#000000"))).to_json())
@@ -774,7 +774,7 @@ def main():
     print(f"[PASS] crisp text: RGB subpixel AA ({dark} core px, {fringe} fringe px)")
 
     # 9.20 layout stamp: unchanged trees reuse the completed layout; mutations re-run it
-    lc = vela.App()
+    lc = hinoki.App()
     lc.set_tree(col("root", padding=8, gap=6)
                 .child(text("lt", "layout stamp"))
                 .child(button("lb", "按钮", width=80)).to_json())
@@ -791,7 +791,7 @@ def main():
     print(f"[PASS] layout stamp: inspect/hit/dump reuse layout (count {n0}->{n1}->{lc.layout_count()})")
 
     # 9.21 wrapped text auto-grow + multiline input soft-wrap height
-    wh = vela.App()
+    wh = hinoki.App()
     long_para = "自动换行的文本节点会按照实际宽度计算视觉行数并自动增高，" * 2
     wh.set_tree(col("root", padding=8, gap=6)
                 .child(text("para", long_para, wrap=True, width=160, font_size=14)).to_json())
@@ -806,7 +806,7 @@ def main():
     plain_h = {n["id"]: n for n in _flatten(json.loads(wh.dump_tree(False)))}["plain"]["bounds"][3]
     assert plain_h < narrow_para, (plain_h, narrow_para)
     # Multiline input: one logical line long enough to soft-wrap grows with line count.
-    ml = vela.App()
+    ml = hinoki.App()
     ml.set_tree(col("root", padding=8, width=160)
                 .child(inp("ta", "很长的单行输入内容" * 8, multiline=True, width=140)).to_json())
     h_wrap = {n["id"]: n for n in _flatten(json.loads(ml.dump_tree(False)))}["ta"]["bounds"][3]
@@ -821,7 +821,7 @@ def main():
     print(f"[PASS] auto height: wrap text {wide_para}->{narrow_para}px, multiline input {h_one}->{h_wrap}px, 2 lines {h_two}px")
 
     # 9.22 RTL visual-order navigation: arrows/caret follow visual (bidi) order
-    rn = vela.App()
+    rn = hinoki.App()
     rn.set_tree(col("root")
                 .child(inp("heb", "אבגד", width=300))
                 .child(inp("mix", "abc אבג", width=300))
@@ -861,7 +861,7 @@ def main():
     print("[PASS] RTL visual-order navigation: arrows in bidi order, visual column up/down, visual home/end")
 
     # 9.23 widget kit: alert / tag / avatar / toolbar / breadcrumb / TabList / Stepper
-    wk = vela.App()
+    wk = hinoki.App()
     tabs = TabList("wt", ["概览", "设置"], active=0, width=90)
     stepper = Stepper("qty", value=2, lo=0, hi=3, step=1)
     wk.set_tree(col("root", padding=10, gap=8)
@@ -922,7 +922,7 @@ def main():
     # 10. trace replay determinism (includes ime_commit + AX-driven patches)
     app.stop_trace()
     expected = app.dump_tree(True)
-    app2 = vela.App()
+    app2 = hinoki.App()
     stats = json.loads(app2.replay("trace.jsonl"))
     assert stats["applied"] >= 4, stats
     assert app2.dump_tree(True) == expected, "replay diverged"
@@ -943,7 +943,7 @@ def main():
     init = rpc({"jsonrpc": "2.0", "id": 1, "method": "initialize",
                 "params": {"protocolVersion": "2024-11-05", "capabilities": {},
                            "clientInfo": {"name": "selftest", "version": "0"}}})
-    assert init["result"]["serverInfo"]["name"] == "vela", init
+    assert init["result"]["serverInfo"]["name"] == "hinoki", init
     proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
     proc.stdin.flush()
     tl = rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
@@ -967,7 +967,7 @@ def main():
     proc.wait(timeout=10)
     print("[PASS] MCP stdio server: initialize / tools/list / tools/call roundtrip")
 
-    if os.environ.get("VELA_HEADLESS_ONLY"):
+    if os.environ.get("HINOKI_HEADLESS_ONLY"):
         print("\nALL PASS (headless groups; window/IME/UIA tests skipped)")
         return
 
@@ -991,7 +991,7 @@ def main():
     print(f"[PASS] GPU SDF instanced pass ({prims} prims) + dirty-frame gating: idle {c0}->{c1}, after patch {c1}->{c2}")
 
     # 12.5 multiple windows share one event loop (winit allows one loop per process)
-    app2 = vela.App()
+    app2 = hinoki.App()
     app2.set_tree(col("root2", padding=10, bg=hex_color("#E8F0E8"))
                   .child(text("t2", "第二个窗口", font_size=20)).to_json())
     app2.start()
@@ -1022,7 +1022,7 @@ def main():
     u32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     hwnd = 0
     for _ in range(30):
-        hwnd = u32.FindWindowW(None, "Vela · Rust wgpu + Python")
+        hwnd = u32.FindWindowW(None, "Hinoki · Rust wgpu + Python")
         if hwnd:
             break
         time.sleep(0.05)

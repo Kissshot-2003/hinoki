@@ -1,4 +1,4 @@
-"""Rune-style declarative element builder for Vela (Python side)."""
+"""Rune-style declarative element builder for Hinoki (Python side)."""
 import json
 
 

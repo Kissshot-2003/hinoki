@@ -1,4 +1,4 @@
-"""Minimal MCP (Model Context Protocol) server exposing a Vela App over stdio.
+"""Minimal MCP (Model Context Protocol) server exposing a Hinoki App over stdio.
 
 An agent can build, inspect, patch and screenshot the UI through the same
 semantic tree the window renders from. Transport: newline-delimited JSON-RPC 2.0
@@ -13,7 +13,7 @@ import argparse
 import json
 import sys
 
-import vela
+import hinoki
 
 
 TOOLS = [
@@ -132,7 +132,7 @@ def main() -> int:
     ap.add_argument("--tree", help="initial UI tree JSON file")
     args = ap.parse_args()
 
-    app = vela.App()
+    app = hinoki.App()
     if args.tree:
         with open(args.tree, encoding="utf-8") as f:
             app.set_tree(f.read())
@@ -192,7 +192,7 @@ def main() -> int:
             result = {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "vela", "version": "0.1.0"},
+                "serverInfo": {"name": "hinoki", "version": "0.1.0"},
             }
         elif method == "ping":
             result = {}

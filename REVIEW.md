@@ -1,7 +1,7 @@
-# Vela 评审报告
+# Hinoki 评审报告
 
 - **日期**：2026-12-23
-- **对象**：`Kissshot-2003/vela` @ `05b55be`（本地克隆；本轮优化未提交）
+- **对象**：`Kissshot-2003/hinoki` @ `05b55be`（本地克隆；本轮优化未提交）
 - **方法**：通读全部源码（3,419 行 Rust + 555 行 Python）、本机编译、运行 16 组自测、微基准，并与同类框架的公开资料对照。
 - **数据说明**：未特别标注的数字均为本机（Windows 11 / WARP 软件适配器）实测，是单机结果，不是跨框架基准。
 
@@ -9,7 +9,7 @@
 
 ## 0. 摘要
 
-Vela 是一个「**单语义树 → 三投影**」的 GUI 框架原型：同一棵 `Node` 树同时生成
+Hinoki 是一个「**单语义树 → 三投影**」的 GUI 框架原型：同一棵 `Node` 树同时生成
 GPU 显示列表、AI 语义树（token 预算 / 差分 / 事务 patch / 确定性回放）和
 AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 
@@ -70,7 +70,7 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 
 | 框架 | 模式 | 渲染后端 | 文本 | 无障碍 | Python 绑定 | AI/自动化接口 | 成熟度 |
 |---|---|---|---|---|---|---|---|
-| **Vela** | 保留树 + 事务 patch | wgpu 自研 SDF | cosmic-text | AccessKit → UIA | **官方（PyO3/abi3）+ 纯 Rust API** | **一等公民**（inspect/diff/patch/replay） | 原型 |
+| **Hinoki** | 保留树 + 事务 patch | wgpu 自研 SDF | cosmic-text | AccessKit → UIA | **官方（PyO3/abi3）+ 纯 Rust API** | **一等公民**（inspect/diff/patch/replay） | 原型 |
 | egui | 即时模式 | 自研 tessellation（wgpu/glow） | 自研 epaint | AccessKit | 仅社区 | 无原生 | 成熟 |
 | iced | 保留 + Elm(MVU) | wgpu | cosmic-text | AccessKit | 无官方 | 无 | 成熟应用中 |
 | Slint | 声明式 DSL，编译 | femtovg / Skia / 软件 | 自研（嵌入导向） | AccessKit | **官方** | 无 | 商业稳定（1.16，2026） |
@@ -90,24 +90,24 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 
 ### 2.2 与 Rust 原生框架的差异
 
-- **对 egui**：egui 是即时模式，每帧重建控件树并 tessellate 成三角形批次。Vela 是保留模式 + patch，天然支持「空闲零工作」和增量提交；代价是状态与子树的同步复杂度。egui 的生态与控件丰富度领先一个量级。文本上 egui 用自己的 epaint/galley，Vela 用 cosmic-text，二者都做 shaping 缓存（egui 的 `Galley` 缓存与本轮的 `ShapeCache` 是同一类优化）。
-  **实测（同场景 CPU 帧构建）**：Vela 0.0067 ms vs egui 0.161 ms（约 24×，口径见 3.1）。Vela 的线性扩展在 20k 行时仍只有 0.35 ms/帧。差距来源：Vela 的图元按视口裁剪后只生成可见部分，egui 则要为全部控件生成 shape 并 tessellate；另外 egui 的帧内还包含完整控件交互逻辑。egui 的优势不在 CPU 帧成本，而在生态、控件与即时模式的开发体验。
-- **对 iced**：iced 用 Elm 架构（Message → update → view），应用最清晰，但没有官方 Python 绑定和 AI 协议；文本同样用 cosmic-text。Vela 的 patch 协议可以看作「跨进程/跨语言的 update 消息」，但以 JSON 为协议而非 Rust 类型。
-- **对 Slint**：Slint 用声明式 DSL 在编译期生成高效 IR，嵌入导向、内存小、多语言绑定齐全（含 Python），是无障碍与商业支持最完整的 Rust 方案之一。Vela 走运行时数据树路线，换来 AI 可读写与热检查，牺牲了编译期优化与控件生态。
-- **对 Xilem/Masonry**：同为「树」的思路但 Xilem 是类型化 view tree + 反应式重建，渲染走 Vello（GPU compute 路径）。Xilem 的性能模型与 Vela 的 instanced SDF 不同：前者精确路径光栅化，后者靠 SDF 近似 + 单 pass。
-- **对 Floem**：细粒度信号驱动，适合编辑器类复杂 UI；Vela 的信号机制是 patch/事件，粒度更粗，但对 AI 更友好（全部是序列化数据）。
+- **对 egui**：egui 是即时模式，每帧重建控件树并 tessellate 成三角形批次。Hinoki 是保留模式 + patch，天然支持「空闲零工作」和增量提交；代价是状态与子树的同步复杂度。egui 的生态与控件丰富度领先一个量级。文本上 egui 用自己的 epaint/galley，Hinoki 用 cosmic-text，二者都做 shaping 缓存（egui 的 `Galley` 缓存与本轮的 `ShapeCache` 是同一类优化）。
+  **实测（同场景 CPU 帧构建）**：Hinoki 0.0067 ms vs egui 0.161 ms（约 24×，口径见 3.1）。Hinoki 的线性扩展在 20k 行时仍只有 0.35 ms/帧。差距来源：Hinoki 的图元按视口裁剪后只生成可见部分，egui 则要为全部控件生成 shape 并 tessellate；另外 egui 的帧内还包含完整控件交互逻辑。egui 的优势不在 CPU 帧成本，而在生态、控件与即时模式的开发体验。
+- **对 iced**：iced 用 Elm 架构（Message → update → view），应用最清晰，但没有官方 Python 绑定和 AI 协议；文本同样用 cosmic-text。Hinoki 的 patch 协议可以看作「跨进程/跨语言的 update 消息」，但以 JSON 为协议而非 Rust 类型。
+- **对 Slint**：Slint 用声明式 DSL 在编译期生成高效 IR，嵌入导向、内存小、多语言绑定齐全（含 Python），是无障碍与商业支持最完整的 Rust 方案之一。Hinoki 走运行时数据树路线，换来 AI 可读写与热检查，牺牲了编译期优化与控件生态。
+- **对 Xilem/Masonry**：同为「树」的思路但 Xilem 是类型化 view tree + 反应式重建，渲染走 Vello（GPU compute 路径）。Xilem 的性能模型与 Hinoki 的 instanced SDF 不同：前者精确路径光栅化，后者靠 SDF 近似 + 单 pass。
+- **对 Floem**：细粒度信号驱动，适合编辑器类复杂 UI；Hinoki 的信号机制是 patch/事件，粒度更粗，但对 AI 更友好（全部是序列化数据）。
 - **对 gpui**：Zed 的生产级引擎，证明「自研 GPU 保留模式」可行；但它是 Rust-only、无 AI 协议，架构封闭度高。
-- **对 Dioxus**：React 式组件 + WebView 路线，生态大；Vela 是自绘 GPU，不共享 HTML/CSS 生态，换来像素级一致与单树语义。
-- **对 Makepad**：同样自研 shader 驱动与 live design；Makepad 的 DSL 更激进，Vela 的 Python 声明层更平易。
+- **对 Dioxus**：React 式组件 + WebView 路线，生态大；Hinoki 是自绘 GPU，不共享 HTML/CSS 生态，换来像素级一致与单树语义。
+- **对 Makepad**：同样自研 shader 驱动与 live design；Makepad 的 DSL 更激进，Hinoki 的 Python 声明层更平易。
 
 ### 2.3 与 Python GUI 生态的差异
 
-- **PySide6 / Qt**：工业级控件、无障碍、IME、打印、多窗口一应俱全，但重、启动慢、样式体系复杂。Vela 目前的定位更像「AI 可编程的轻量自绘面板」，短期无法替代 Qt。
-- **Dear PyGui**：同为 GPU 即时模式、Python 官方绑定，速度快；但无障碍与中文 IME 是弱项，没有语义树。Vela 的 16 组自测覆盖真实 Win32 IME 与 UIA provider，这在 Python GUI 里并不常见。
-- **Tkinter / Toga / Kivy / Flet**：分别在原生控件、跨平台原生、自绘移动端、Web 渲染方向上成熟；Vela 的差异化只有两点：**AccessKit 真无障碍** 与 **AI 协议**。
-- 共同短板：Vela 没有控件库、样式系统、图片、动画、多窗口、菜单、对话框、打印、富文本。作为「框架」它现在更接近「可编程渲染 + 语义运行时」。
+- **PySide6 / Qt**：工业级控件、无障碍、IME、打印、多窗口一应俱全，但重、启动慢、样式体系复杂。Hinoki 目前的定位更像「AI 可编程的轻量自绘面板」，短期无法替代 Qt。
+- **Dear PyGui**：同为 GPU 即时模式、Python 官方绑定，速度快；但无障碍与中文 IME 是弱项，没有语义树。Hinoki 的 16 组自测覆盖真实 Win32 IME 与 UIA provider，这在 Python GUI 里并不常见。
+- **Tkinter / Toga / Kivy / Flet**：分别在原生控件、跨平台原生、自绘移动端、Web 渲染方向上成熟；Hinoki 的差异化只有两点：**AccessKit 真无障碍** 与 **AI 协议**。
+- 共同短板：Hinoki 没有控件库、样式系统、图片、动画、多窗口、菜单、对话框、打印、富文本。作为「框架」它现在更接近「可编程渲染 + 语义运行时」。
 
-### 2.4 AI/自动化接口维度（Vela 的主场）
+### 2.4 AI/自动化接口维度（Hinoki 的主场）
 
 现行 agent 操作 UI 的主流路径：
 
@@ -115,7 +115,7 @@ AccessKit(UIA) 无障碍树，Rust 内核经 PyO3 暴露给 Python。
 2. **浏览器自动化**：Playwright/CDP、WebDriver。生态最成熟，只覆盖 Web 与 Web 壳。
 3. **视觉/坐标**：截图 + 视觉模型 + 鼠标坐标。通用但慢且脆。
 
-Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 预算树）、写入（语义 patch）、审计（事件/trace）、复现（确定性回放）直接做进运行时**。同类框架里没有可直接对标的项目；最接近的思想源头是 Rune 的「一切皆数据」和 Flutter 的语义树，但都未把「AI 可读写」作为一等目标。生成式 UI 生态（React/CopilotKit 等）解决的是「AI 产出界面」，不是「AI 检查与操作界面」，两者互补。
+Hinoki 的接口是第三条路的前置化：**把 agent 需要的读取（token 预算树）、写入（语义 patch）、审计（事件/trace）、复现（确定性回放）直接做进运行时**。同类框架里没有可直接对标的项目；最接近的思想源头是 Rune 的「一切皆数据」和 Flutter 的语义树，但都未把「AI 可读写」作为一等目标。生成式 UI 生态（React/CopilotKit 等）解决的是「AI 产出界面」，不是「AI 检查与操作界面」，两者互补。
 
 ---
 
@@ -130,18 +130,18 @@ Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 
 | 300 次 patch（改标签） | **3.0 ms**（优化前 11.5 ms） | 原地应用 + 撤销日志，无整树克隆 |
 | 200 次按键输入（1800 字符 textarea） | 2.1 ms | 每次约 10 µs |
 | 100 次布局（300 节点、30 层嵌套） | 54 ms | 每帧约 0.54 ms；测量缓存后 O(n) |
-| **同场景 CPU 帧构建 vs egui 0.37** | **Vela 0.0067 ms vs egui 0.161 ms** | 200 行文本 + 10 输入框 + 按钮行 + 滚动区，暖缓存，各取 50 帧均值 |
-| Vela 规模标定 | 2k 行 0.035 ms；20k 行 0.346 ms | 近似线性，确认基准不是空转 |
+| **同场景 CPU 帧构建 vs egui 0.37** | **Hinoki 0.0067 ms vs egui 0.161 ms** | 200 行文本 + 10 输入框 + 按钮行 + 滚动区，暖缓存，各取 50 帧均值 |
+| Hinoki 规模标定 | 2k 行 0.035 ms；20k 行 0.346 ms | 近似线性，确认基准不是空转 |
 
 > 对比口径：egui 数字包含 `Context::run_ui`（布局 + 控件逻辑）与 `tessellate`（三角网格生成）；
-> Vela 数字为 `bench_build`（布局 + 缓存 shaping + 图元生成），不含命中测试/事件处理与光栅化。
+> Hinoki 数字为 `bench_build`（布局 + 缓存 shaping + 图元生成），不含命中测试/事件处理与光栅化。
 > 这不是同代码同功能的严格基准，但两者都是"一帧 UI 的 CPU 构建成本"，量级差异（约 24×）远超口径误差。
 > egui 版本以当日 crates.io 解析结果为准（0.37.x）。
 
 ### 3.2 横向定性比较
 
-- **空闲成本**：Vela 与保留模式框架（iced、Slint、gpui）相当，空闲零提交；egui/Dear PyGui 这类即时模式框架默认持续重绘，需要手动节流。
-- **交互帧成本**：Vela 每帧全量布局 O(n·depth)（`measure_height` 在布局中重复递归）是主要 CPU 成本；egui 每帧全量重建 widget 树；iced/Slint 增量。大树深树下 Vela 的布局会成为瓶颈，且没有节点级虚拟化。
+- **空闲成本**：Hinoki 与保留模式框架（iced、Slint、gpui）相当，空闲零提交；egui/Dear PyGui 这类即时模式框架默认持续重绘，需要手动节流。
+- **交互帧成本**：Hinoki 每帧全量布局 O(n·depth)（`measure_height` 在布局中重复递归）是主要 CPU 成本；egui 每帧全量重建 widget 树；iced/Slint 增量。大树深树下 Hinoki 的布局会成为瓶颈，且没有节点级虚拟化。
 - **GPU**：单 draw call 对大量矩形/线段友好；SDF uber-quad 的代价是 overdraw 与复杂形状近似。Vello（Xilem/Floem）走 GPU compute 路径，适合矢量图形；gpui/egui 是多批次三角网格。
 - **文本**：cosmic-text 在 Rust GUI 中已是一线选择（iced、Floem 均用）；本轮加入的跨帧 shaping 缓存消除了重复整形。
 - **诚实声明**：没有共享基准（同一场景、同一机器、各框架官方示例）就不存在跨框架可比性。以上只是架构层面的推断，不是测量结论。
@@ -221,7 +221,7 @@ Vela 的接口是第三条路的前置化：**把 agent 需要的读取（token 
 
 ## 7. 结语
 
-Vela 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent 可读写、可审计、可复现的状态机**这条主线：三投影同构、统一输入路径、事务 patch、确定性回放，每一项在成熟框架里都有人做过，但组合起来并把 AI 接口做成一等公民的项目几乎不存在。
+Hinoki 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent 可读写、可审计、可复现的状态机**这条主线：三投影同构、统一输入路径、事务 patch、确定性回放，每一项在成熟框架里都有人做过，但组合起来并把 AI 接口做成一等公民的项目几乎不存在。
 
 相反，它离「框架」还差控件库、样式、动画、虚拟化、跨平台与工程化这些「无聊但必要」的部分。性能已不再是短板（本轮优化后 patch 成本从 O(树) 降到 O(操作)），规模与生态才是。
 
@@ -231,8 +231,8 @@ Vela 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent
 
 ## 8. 实用性评价（2026-12-23 追加，优化后）
 
-**问题**：现在的 Vela 能不能做出一个「真实的应用」？
-**方法**：用 Vela 写了一个任务清单应用（`demo_app.py`：深色主题、输入 + 提交、勾选、全选、长列表虚拟化滚动、动画、状态栏），用 `practicality_test.py` 以 headless 方式驱动完整交互链路，并做了窗口模式冒烟。
+**问题**：现在的 Hinoki 能不能做出一个「真实的应用」？
+**方法**：用 Hinoki 写了一个任务清单应用（`demo_app.py`：深色主题、输入 + 提交、勾选、全选、长列表虚拟化滚动、动画、状态栏），用 `practicality_test.py` 以 headless 方式驱动完整交互链路，并做了窗口模式冒烟。
 
 | 检查项 | 结果 |
 |---|---|
@@ -263,7 +263,7 @@ Vela 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent
 
 **验证资产**：34 组 Python 集成自测（含真实 Win32 IME、真实 UIA provider、多窗口、MCP 往返、彩色 emoji、富文本像素校验）、14 个 Rust 单测、GitHub Actions CI、实用性测试（任务清单应用全链路）。
 
-**同场景 CPU 帧构建（2026-12-23 复测）**：egui 0.37 为 0.176 ms/帧（布局 + tessellation），Vela 为 0.0077 ms/帧（布局 + 图元生成），约 **23×**。Vela 在 2 万行列表时仍只有 0.35 ms/帧（近线性）。口径差异（egui 含控件交互逻辑、Vela 不含命中测试）远小于量级差。
+**同场景 CPU 帧构建（2026-12-23 复测）**：egui 0.37 为 0.176 ms/帧（布局 + tessellation），Hinoki 为 0.0077 ms/帧（布局 + 图元生成），约 **23×**。Hinoki 在 2 万行列表时仍只有 0.35 ms/帧（近线性）。口径差异（egui 含控件交互逻辑、Hinoki 不含命中测试）远小于量级差。
 
 **自初评以来的实质变化**：
 1. 性能：shaping/字形缓存、布局 O(n)、原地 patch、图集脏区域上传、虚拟化。
@@ -272,8 +272,8 @@ Vela 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent
 
 **与同类框架的最终定位**：
 - 对 **egui**：CPU 帧成本与空闲成本占优，无障碍/文本编辑/AI 接口相当或更强；控件库与生态仍显著落后。
-- 对 **iced / Slint / gpui**：架构方向不同（数据树 + 协议 vs MVU/编译期/自研编辑器引擎）；生产级特性（布局系统、控件、多平台）仍需多年打磨，但 Vela 在「AI 可读写运行时」上没有对手。
-- 对 **Python GUI 生态**（Qt、Dear PyGui、Tkinter…）：Vela 是唯一同时具备真无障碍、中文 IME、AI 协议与 GPU 渲染的 Python 可编程框架；短板是没有控件库积累。
+- 对 **iced / Slint / gpui**：架构方向不同（数据树 + 协议 vs MVU/编译期/自研编辑器引擎）；生产级特性（布局系统、控件、多平台）仍需多年打磨，但 Hinoki 在「AI 可读写运行时」上没有对手。
+- 对 **Python GUI 生态**（Qt、Dear PyGui、Tkinter…）：Hinoki 是唯一同时具备真无障碍、中文 IME、AI 协议与 GPU 渲染的 Python 可编程框架；短板是没有控件库积累。
 
 **结论**：从「原型」进入「可用于内部工具与 agent 场景的小型框架」。剩余大项：完整 RTL 编辑、Web(wasm) 移植、控件库纵深、跨平台验证。关键风险不再是架构或性能，而是生态与工程纵深。
 
@@ -384,15 +384,15 @@ GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blendin
 
 ### 11.5 控件库纵深
 
-- `vela_api.py` 新增：`alert()`（`Alert`）、`tag()`（`Label`）、`avatar()`（`Image`）、`toolbar()`（`Toolbar`）、`breadcrumb()`（`Navigation`）、`TabList`（`TabList` + `Tab` + `selected`，鼠标/键盘 Space 同一路径）、`Stepper`（`−/值/+`，`lo/hi` 钳制）。
+- `hinoki_api.py` 新增：`alert()`（`Alert`）、`tag()`（`Label`）、`avatar()`（`Image`）、`toolbar()`（`Toolbar`）、`breadcrumb()`（`Navigation`）、`TabList`（`TabList` + `Tab` + `selected`，鼠标/键盘 Space 同一路径）、`Stepper`（`−/值/+`，`lo/hi` 钳制）。
 - `is_row_role`：`toolbar/tablist/breadcrumb` 与 `row` 共用横向 flex 布局；`tab` 进入交互角色（Tab 遍历/Enter/Space/手型光标）。
 - 验证：自测 9.23（AX 角色、横向排布、点击/键盘切页、步进器钳制、PNG 冒烟）。
 
 ### 11.6 浏览器 wasm 运行时
 
 - `Gpu::new` 在 wasm 上经 `wasm-bindgen-futures::spawn_local` 异步执行，完成后入 `PENDING_GPUS` 并通过事件代理唤醒挂载（`gpu_pending` 防止重复初始化）；剪贴板读写接 `navigator.clipboard`（异步镜像）。
-- `lib.rs` 导出 `vela_start/vela_set_tree/vela_apply_patch/vela_dispatch/vela_edit_key/vela_events/vela_dump_tree/vela_ax_tree`。
-- `web/`：`index.html` + `app.js` 示例（计数器 + 输入框，`vela_events` 轮询驱动 patch）、`build.ps1`（cargo + wasm-bindgen CLI）、`serve.py`（正确 wasm MIME）。
+- `lib.rs` 导出 `hinoki_start/hinoki_set_tree/hinoki_apply_patch/hinoki_dispatch/hinoki_edit_key/hinoki_events/hinoki_dump_tree/hinoki_ax_tree`。
+- `web/`：`index.html` + `app.js` 示例（计数器 + 输入框，`hinoki_events` 轮询驱动 patch）、`build.ps1`（cargo + wasm-bindgen CLI）、`serve.py`（正确 wasm MIME）。
 - 验证：`cargo check --target wasm32-unknown-unknown --no-default-features` 无警告通过；本机无 wasm-bindgen CLI，未做浏览器端到端运行（已写入文档）。
 
 ### 11.7 验证汇总
@@ -400,7 +400,7 @@ GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blendin
 | 项目 | 结果 |
 |---|---|
 | Rust 单测（`--no-default-features`） | **23 / 23**（16 → 23） |
-| Python 自测（headless，`VELA_HEADLESS_ONLY=1`） | **39 组全过**（新增 5 组，窗口/IME/UIA 组跳过） |
+| Python 自测（headless，`HINOKI_HEADLESS_ONLY=1`） | **39 组全过**（新增 5 组，窗口/IME/UIA 组跳过） |
 | Python 自测（完整，含真实 Win32 IME / UIA provider / 多窗口 / 增量 AX） | **44 条 PASS 全过** |
 | `practicality_test.py` | 全过（AX 83 节点，虚拟化 58 行） |
 | `bench_build`（demo 规模，960×640，warm，200 次均值） | **0.0038 ms/帧** |
@@ -416,10 +416,22 @@ GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blendin
 
 ## 12. 第十一轮（2026-12-24）：GPU 字形上下端发虚修复 + 随包字体 API（招标工具 fork 驱动）
 
-- **问题现象**：fork 的 Vela 实时窗口里文字上下端发虚——笔画之外还有 2 行半透明重影；同一内容 headless CPU 渲染正常（探针与 `render_png` 完全一致）。
+- **问题现象**：fork 的 Hinoki 实时窗口里文字上下端发虚——笔画之外还有 2 行半透明重影；同一内容 headless CPU 渲染正常（探针与 `render_png` 完全一致）。
 - **根因**：WGSL uber-quad 顶点着色器对所有图元统一 `margin = 2.0`（本意是给 SDF 形状的解析抗锯齿留采样边）。纹理图元（`kind ≥ 1.5`：mask / color / subpixel 字形与图片）的 quad 因此比字形单元每边大 2px，`t` 夹紧到 `[0,1]` 后线性采样把图集单元最外圈 AA 纹素行/列复制到矩形外 2px。实测（DengXian 19px 标题）：GPU 墨迹高 23px，横画呈 `P,P,F,P` 4 行且相邻行像素完全相同（47=48 行、66=67 行）；CPU 为 19px、`F,P` 2 行。
 - **修复**：`let margin = select(0.0, 2.0, params.y < 1.5);`——只有圆角矩形与线段外扩；纹理图元 quad 精确覆盖 rect（uv 为单元边界，像素中心恰为纹素中心，Linear 采样 1:1 无损）。修复后 GPU 标题/正文墨迹 bbox 与 headless 完全一致（95×19 / 13px 行高）。
 - **随包字体 API**：`AppState.fonts` / `sans_family` + `apply_app_fonts()`；`Gpu::new(.., state)` 与 `render_png` 的 HEADLESS `FontSystem` 首次创建时加载；`App.load_font(path)`、`App.set_sans_font(family)`（须在 `start()` / 首次 `render_png()` 前调用）。fork 注册随包 `fonts/MiSans-Regular.ttf` + `MiSans-Bold.ttf` 并 `set_sans_font("MiSans")`，与原版 Tk 私有注册同一字体文件；粗体位置对齐原版（H1/品牌/分区标题/主按钮/主题按钮/计数）。
 - **一并入库的前轮遗留修复**：`Atlas::with_channels` 用全局 `NEXT_ATLAS_GEN` 给每个图集唯一代际（两个新建图集 generation 均为 0，`ShapedText` 的 `(mask_gen, color_gen)` 缓存会把上次图集的字形误判为命中，第二次 `render_png` 起字形错乱）；单测 `fresh_atlases_have_unique_generations`。
 - **新增单测**：`textured_prims_have_no_vertex_skirt`、`app_fonts_apply_to_fresh_font_system`；Rust 单测 24 → **26 / 26**。
-- **验证**：fork 联调 GPU 窗口截图（`_diag_live.py`）标题 95×19、副标题 278×13，与 headless 一致；fork headless 自测 7 组全过；招标工具 fork 对比报告见 `zhaobiao-vela-fork/FORK_COMPARISON.md`。
+- **验证**：fork 联调 GPU 窗口截图（`_diag_live.py`）标题 95×19、副标题 278×13，与 headless 一致；fork headless 自测 7 组全过；招标工具 fork 对比报告见 `zhaobiao-hinoki-fork/FORK_COMPARISON.md`。
+
+
+## 13. 第十二轮（2026-12-24）：内存优化（硬件 GL 后端 + 轻量字体库）+ 项目更名 Hinoki
+
+- **更名**：`Vela` 与已有项目重名，整套更名为 **Hinoki**：crate/lib `hinoki`、Python 模块 `hinoki`（`hinoki.pyd`）、`hinoki_api.py`、wasm 导出 `hinoki_*`、环境变量 `HINOKI_GPU` / `HINOKI_BACKEND` / `HINOKI_NO_DUAL` / `HINOKI_DEBUG`；GitHub 仓库改为 `Kissshot-2003/hinoki`。
+- **内存实测（招标工具 fork，Windows 1920×1080）**：默认 WARP 软件光栅 157.3 MB 工作集 / 356.9 MB 提交 → **124.1 MB / 68.5 MB**（提交 −81%，工作集 −21%）。
+  - 本机适配器探测（`examples/device_probe.rs`）：Intel UHD 630 的 DX12 与 Vulkan `request_device` 均崩溃（段错误；DX12 只有 WARP “Microsoft Basic Render Driver” 成功），OpenGL 4.6 可用且 `dual_source_blending=true`；`HINOKI_BACKEND=gl HINOKI_GPU=hardware` 下实时窗口字形亚像素渲染与 WARP/CPU 一致（标题墨迹 94×19）。
+  - `Gpu::new` 接入 `HINOKI_BACKEND`（`wgpu::Backends::from_comma_list`）；`HINOKI_GPU=hardware` 放开硬件适配器；`HINOKI_NO_DUAL=1` 强制单源降级；`HINOKI_DEBUG=1` 打印适配器信息与 `request_device` / pipeline / 首帧阶段，用来区分“设备创建崩溃”与“渲染崩溃”。
+  - 新 API：`App.set_system_fonts(false)` 跳过 OS 字体库扫描，`new_font_system()` 从空 `fontdb::Database` 起步仅加载 `App.load_font` 注册字体（实时窗口与 `render_png` 同路径；省去系统字体元数据扫描与启动开销）；`load_font` 存 `Arc<Vec<u8>>`、`apply_app_fonts` 用 `Source::Binary(Arc)` 共享字节不复制（省 ~16 MB 重复副本）；`App.adapter_info()` 返回实时适配器描述。
+  - 首帧图元实例缓冲 80×1024 图元（6.4 MB）→ 4096 图元起配（320 KB）、不足时按需翻倍。
+- **验证**：Rust 单测 **27 / 27**（新增 `no_system_fonts_uses_only_registered_faces`：仅注册字体建库、SansSerif 解析、整形出字形）；招标工具 fork 无窗口自测 7 / 7；实时 GL 截图复核无重影；fork 随包 MiSans 缺 ⚠ ✗ ⏹，补加载系统 `seguisym.ttf`（2.4 MB）避免缺字豆腐块。
+- **剩余内存构成（GL 硬件、仅随包字体）**：Python 解释器与模块 ~21 MB、`hinoki.pyd` 映像 19.6 MB、MiSans Regular+Bold ~16 MB + `seguisym.ttf` 2.4 MB、OpenGL 驱动（`igc64.dll` 55.6 MB + `ig9icd64.dll` 16.7 MB 映像）——驱动与字体是相对 Tk/GDI 方案的主要差距；WARP 回退时另加数百 MB 提交。

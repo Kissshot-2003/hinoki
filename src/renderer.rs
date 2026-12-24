@@ -36,6 +36,12 @@ use crate::model::{
 
 static CLIP_FALLBACK: OnceLock<Mutex<String>> = OnceLock::new();
 
+/// Stage diagnostics for GPU/backend debugging; silent unless HINOKI_DEBUG is set.
+#[inline]
+pub fn vdbg(msg: &str) {
+    if std::env::var_os("HINOKI_DEBUG").is_some() { eprintln!("[hinoki] {msg}"); }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn clipboard_write(text: &str) {
     if let Ok(mut cb) = arboard::Clipboard::new() {
@@ -164,10 +170,17 @@ pub struct AppState {
     /// Number of full layout passes actually executed (observability / tests).
     pub layout_count: AtomicU64,
     /// Extra font files registered through `App.load_font`, applied to every
-    /// FontSystem this app creates (live window and headless renderer).
-    pub fonts: Mutex<Vec<Vec<u8>>>,
+    /// FontSystem this app creates (live window and headless renderer). Shared
+    /// by Arc so multiple FontSystems never duplicate the font bytes.
+    pub fonts: Mutex<Vec<Arc<Vec<u8>>>>,
     /// Generic sans-serif family override (e.g. a bundled UI typeface).
     pub sans_family: Mutex<Option<String>>,
+    /// When false, FontSystems are built from `fonts` only and the OS font
+    /// directory is not scanned (saves the whole system font DB in memory).
+    pub system_fonts: AtomicBool,
+    /// Adapter description reported by `App.adapter_info` (empty before the
+    /// live window is created).
+    pub gpu_info: Mutex<String>,
 }
 
 /// Load `App`-registered fonts into a fresh FontSystem and apply the family
@@ -179,11 +192,36 @@ pub fn apply_app_fonts(fs: &mut FontSystem, state: &AppState) {
     if fonts.is_empty() && sans.is_none() { return; }
     let db = fs.db_mut();
     for data in fonts {
-        db.load_font_data(data);
+        db.load_font_source(cosmic_text::fontdb::Source::Binary(data));
     }
     if let Some(family) = sans {
         db.set_sans_serif_family(family);
     }
+}
+
+/// Build the FontSystem every renderer uses. With `setsystemfonts(false)` the
+/// OS font directories are skipped entirely and only App-registered fonts are
+/// loaded (bundled-typeface apps: cuts the system font DB out of memory and
+/// startup). Locale only steers glyph variant fallback; the explicit sans
+/// family override wins regardless.
+pub fn new_font_system(state: &AppState) -> FontSystem {
+    if state.system_fonts.load(Ordering::SeqCst) {
+        let mut fs = FontSystem::new();
+        apply_app_fonts(&mut fs, state);
+        return fs;
+    }
+    let fonts = state.fonts.lock().unwrap().clone();
+    let sans = state.sans_family.lock().unwrap().clone();
+    let mut db = cosmic_text::fontdb::Database::new();
+    for data in fonts {
+        db.load_font_source(cosmic_text::fontdb::Source::Binary(data));
+    }
+    if let Some(family) = sans {
+        db.set_sans_serif_family(family);
+    }
+    let locale = std::env::var("LC_ALL").or_else(|_| std::env::var("LANG"))
+        .ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "en-US".to_owned());
+    FontSystem::new_with_locale_and_db(locale, db)
 }
 
 /// Pre-edit state of one input, for undo/redo.
@@ -288,6 +326,8 @@ impl AppState {
             layout_count: AtomicU64::new(0),
             fonts: Mutex::new(Vec::new()),
             sans_family: Mutex::new(None),
+            system_fonts: AtomicBool::new(true),
+            gpu_info: Mutex::new(String::new()),
         }
     }
 
@@ -1120,11 +1160,7 @@ pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Resu
     let dl = HEADLESS.with(|cell| {
         let mut guard = cell.borrow_mut();
         let (fs_slot, cache) = &mut *guard;
-        let fs = fs_slot.get_or_insert_with(|| {
-            let mut fs = FontSystem::new();
-            apply_app_fonts(&mut fs, state);
-            fs
-        });
+        let fs = fs_slot.get_or_insert_with(|| new_font_system(state));
         build_display_list(&mut tree, width, height, 1.0, fs, &mut sc, &mut atlas, &mut color_atlas, cache,
             focus.as_deref(), Some(&ime), None, None)
     });
@@ -1349,23 +1385,39 @@ struct Gpu {
 
 impl Gpu {
     async fn new(window: Arc<Window>, ax: accesskit_winit::Adapter, state: &AppState) -> Result<Self, String> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
+        if let Ok(b) = std::env::var("HINOKI_BACKEND") {
+            idesc.backends = wgpu::Backends::from_comma_list(&b);
+        }
+        let instance = wgpu::Instance::new(idesc);
         let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::LowPower,
                 compatible_surface: Some(&surface),
                 force_fallback_adapter: cfg!(target_os = "windows")
-                    && std::env::var("VELA_GPU").as_deref() != Ok("hardware"),
+                    && std::env::var("HINOKI_GPU").as_deref() != Ok("hardware"),
                 ..Default::default()
             })
             .await
             .map_err(|e| e.to_string())?;
+        {
+            let info = adapter.get_info();
+            let dual_src = adapter.features().contains(wgpu::Features::DUAL_SOURCE_BLENDING);
+            *state.gpu_info.lock().unwrap() = format!(
+                "{} · {:?} · {:?}{}",
+                info.name, info.backend, info.device_type,
+                if dual_src { "" } else { " · no dual-source blending" }
+            );
+        }
         // Dual-source blending gives ClearType-style per-channel alpha for
         // subpixel glyph coverage. Supported by DX12/Vulkan/Metal adapters
         // (WARP included); WebGPU in browsers and some software adapters lack
         // it and fall back to the single-source shader.
+        vdbg(&format!("adapter: {:?}", adapter.get_info()));
         let mut dual = adapter.features().contains(wgpu::Features::DUAL_SOURCE_BLENDING);
+        if std::env::var_os("HINOKI_NO_DUAL").is_some() { dual = false; }
+        vdbg(&format!("request_device dual={dual}..."));
         let desc = wgpu::DeviceDescriptor {
             required_features: if dual {
                 wgpu::Features::DUAL_SOURCE_BLENDING
@@ -1386,6 +1438,7 @@ impl Gpu {
             }
             Err(e) => return Err(e.to_string()),
         };
+        vdbg("device ok");
         let size = window.inner_size();
         let width = size.width.max(1);
         let height = size.height.max(1);
@@ -1407,7 +1460,7 @@ impl Gpu {
             if dual { FS_DUAL } else { FS_SINGLE },
         );
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("vela-sdf-uberquad"),
+            label: Some("hinoki-sdf-uberquad"),
             source: wgpu::ShaderSource::Wgsl(shader_src.into()),
         });
         let attributes = &[
@@ -1418,7 +1471,7 @@ impl Gpu {
             wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 64, shader_location: 4 },
         ];
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("vela-sdf-uberquad"),
+            label: Some("hinoki-sdf-uberquad"),
             layout: None,
             vertex: wgpu::VertexState {
                 module: &shader,
@@ -1463,8 +1516,9 @@ impl Gpu {
             cache: None,
         });
 
+        vdbg("pipeline ok");
         let atlas_texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("vela-glyph-atlas"),
+            label: Some("hinoki-glyph-atlas"),
             size: wgpu::Extent3d { width: ATLAS_SIZE, height: ATLAS_SIZE, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
@@ -1474,7 +1528,7 @@ impl Gpu {
             view_formats: &[],
         });
         let color_texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("vela-color-atlas"),
+            label: Some("hinoki-color-atlas"),
             size: wgpu::Extent3d { width: ATLAS_SIZE, height: ATLAS_SIZE, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
@@ -1484,20 +1538,20 @@ impl Gpu {
             view_formats: &[],
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("vela-atlas-sampler"),
+            label: Some("hinoki-atlas-sampler"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Nearest,
             ..Default::default()
         });
         let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("vela-uniforms"),
+            label: Some("hinoki-uniforms"),
             size: 16,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("vela-atlas-bg"),
+            label: Some("hinoki-atlas-bg"),
             layout: &pipeline.get_bind_group_layout(0),
             entries: &[
                 wgpu::BindGroupEntry {
@@ -1513,20 +1567,21 @@ impl Gpu {
                 wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&sampler) },
             ],
         });
-        let instance_capacity = 80 * 1024;
+        let instance_capacity = 4 * 1024;
         let instance_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("vela-prims"),
+            label: Some("hinoki-prims"),
             size: instance_capacity as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        vdbg("Gpu::new done");
         Ok(Self {
             window, device, queue, surface, config, pipeline,
             atlas_texture, atlas: Atlas::new(),
             color_texture, color_atlas: Atlas::new_rgba(),
             instance_buffer, instance_capacity,
             uniform_buffer, bind_group,
-            font_system: { let mut fs = FontSystem::new(); apply_app_fonts(&mut fs, state); fs },
+            font_system: new_font_system(state),
             glyph_raster: crate::display::GlyphRasterizer::new(),
             shape_cache: ShapeCache::new(),
             prim_buf: Vec::with_capacity(256),
@@ -1578,9 +1633,9 @@ impl Gpu {
 
         let bytes = bytemuck::cast_slice(&prims);
         if bytes.len() > self.instance_capacity {
-            self.instance_capacity = (bytes.len() * 2).max(80 * 1024);
+            self.instance_capacity = (bytes.len() * 2).max(4 * 1024);
             self.instance_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("vela-prims"),
+                label: Some("hinoki-prims"),
                 size: self.instance_capacity as u64,
                 usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
@@ -1980,7 +2035,7 @@ impl AppHandler {
                 event_loop
                     .create_window(
                         Window::default_attributes()
-                            .with_title("Vela · Rust wgpu + Python")
+                            .with_title("Hinoki · Rust wgpu + Python")
                             .with_inner_size(LogicalSize::new(960.0, 640.0))
                             .with_visible(false),
                     )
@@ -2002,7 +2057,7 @@ impl AppHandler {
                             PENDING_GPUS.with(|q| q.borrow_mut().push((state, g)));
                         }
                         Err(e) => {
-                            web_sys::console::error_1(&format!("[vela] GPU init failed: {e}").into());
+                            web_sys::console::error_1(&format!("[hinoki] GPU init failed: {e}").into());
                             state.running.store(false, Ordering::SeqCst);
                         }
                     }
@@ -2022,7 +2077,7 @@ impl AppHandler {
                     u.gpu = Some(g);
                 }
                 Err(e) => {
-                    eprintln!("[vela] GPU init failed: {e}");
+                    eprintln!("[hinoki] GPU init failed: {e}");
                     u.state.running.store(false, Ordering::SeqCst);
                 }
             }
@@ -2153,7 +2208,7 @@ pub fn start_window(state: Arc<AppState>) {
     loop {
         match LOOP_STATE.load(Ordering::SeqCst) {
             2 => {
-                eprintln!("[vela] event loop already exited; cannot open another window in this process");
+                eprintln!("[hinoki] event loop already exited; cannot open another window in this process");
                 state.running.store(false, Ordering::SeqCst);
                 return;
             }
@@ -2210,7 +2265,7 @@ pub fn start_window(state: Arc<AppState>) {
     #[cfg(not(target_arch = "wasm32"))]
     {
         if let Err(e) = event_loop.run_app(&mut handler) {
-            eprintln!("[vela] event loop error: {e}");
+            eprintln!("[hinoki] event loop error: {e}");
         }
         // The loop is gone for good: winit cannot recreate it in this process.
         for u in &mut handler.windows {
@@ -2274,9 +2329,9 @@ mod tests {
     fn app_fonts_apply_to_fresh_font_system() {
         let st = AppState::new();
         let mut src = FontSystem::new();
-        let (mut bytes, mut family) = (Vec::new(), String::new());
         let face = src.db().faces().next().expect("system font").clone();
-        family = face.families.first().expect("family name").0.clone();
+        let family = face.families.first().expect("family name").0.clone();
+        let mut bytes = Vec::new();
         let mut index = 0usize;
         src.db()
             .with_face_data(face.id, |data, i| {
@@ -2285,7 +2340,7 @@ mod tests {
             })
             .expect("face data");
         assert!(!bytes.is_empty(), "face index {index}");
-        st.fonts.lock().unwrap().push(bytes);
+        st.fonts.lock().unwrap().push(Arc::new(bytes));
         *st.sans_family.lock().unwrap() = Some(family.clone());
 
         let mut fs = FontSystem::new();
@@ -2296,5 +2351,43 @@ mod tests {
         };
         let id = fs.db().query(&q).expect("sans-serif resolves after override");
         assert_eq!(fs.db().face(id).unwrap().families[0].0, family);
+    }
+
+    #[test]
+    fn no_system_fonts_uses_only_registered_faces() {
+        let st = AppState::new();
+        let mut src = FontSystem::new();
+        let face = src.db().faces().next().expect("system font").clone();
+        let family = face.families.first().expect("family name").0.clone();
+        let mut bytes = Vec::new();
+        src.db()
+            .with_face_data(face.id, |data, _| bytes = data.to_vec())
+            .expect("face data");
+        let sys_faces = src.db().faces().count();
+        drop(src);
+        st.fonts.lock().unwrap().push(Arc::new(bytes));
+        *st.sans_family.lock().unwrap() = Some(family.clone());
+        st.system_fonts.store(false, Ordering::SeqCst);
+
+        let mut fs = new_font_system(&st);
+        // Only the registered font's faces, not the OS database.
+        assert!(fs.db().faces().count() <= 2, "faces={} sys={}", fs.db().faces().count(), sys_faces);
+        let q = cosmic_text::fontdb::Query {
+            families: &[cosmic_text::Family::SansSerif],
+            ..Default::default()
+        };
+        let id = fs.db().query(&q).expect("sans-serif resolves from registered font");
+        assert_eq!(fs.db().face(id).unwrap().families[0].0, family);
+        // Shaping still produces a real non-empty glyph with the minimal DB.
+        let mut buf = cosmic_text::Buffer::new(&mut fs, cosmic_text::Metrics::new(16.0, 22.0));
+        buf.set_text(
+            &mut fs,
+            "Hinoki 12",
+            cosmic_text::Attrs::new().family(cosmic_text::Family::SansSerif),
+            cosmic_text::Shaping::Advanced,
+        );
+        buf.shape_until_scroll(&mut fs, false);
+        let glyphs: usize = buf.layout_runs().map(|r| r.glyphs.len()).sum();
+        assert!(glyphs > 0);
     }
 }

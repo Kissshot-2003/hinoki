@@ -30,9 +30,9 @@ jobs:
 
       - name: Python self-test (headless groups)
         env:
-          VELA_HEADLESS_ONLY: "1"
+          HINOKI_HEADLESS_ONLY: "1"
         run: |
-          Copy-Item target/release/vela.dll vela.pyd
+          Copy-Item target/release/hinoki.dll hinoki.pyd
           python -m pip install --disable-pip-version-check pillow
           python -u selftest.py
 

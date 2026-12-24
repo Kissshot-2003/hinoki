@@ -1,9 +1,9 @@
-// Vela browser runtime demo.
+// Hinoki browser runtime demo.
 // Build first:  ./web/build.ps1   (cargo build --target wasm32-unknown-unknown + wasm-bindgen)
 // Serve:        python web/serve.py   then open http://127.0.0.1:8000/
 import init, {
-  vela_start, vela_apply_patch, vela_events, vela_dump_tree,
-} from "./pkg/vela.js";
+  hinoki_start, hinoki_apply_patch, hinoki_events, hinoki_dump_tree,
+} from "./pkg/hinoki.js";
 
 const status = (msg) => { document.getElementById("status").textContent = msg; };
 
@@ -11,7 +11,7 @@ const status = (msg) => { document.getElementById("status").textContent = msg; }
 const tree = {
   id: "root", role: "column", padding: 24, gap: 12, bg: [0.957, 0.965, 0.980, 1],
   children: [
-    { id: "title", role: "text", label: "Vela · 浏览器 wasm 运行时", font_size: 22,
+    { id: "title", role: "text", label: "Hinoki · 浏览器 wasm 运行时", font_size: 22,
       height: 34, fg: [0.078, 0.118, 0.200, 1] },
     { id: "sub", role: "text", label: "同一棵语义树 → 同一份显示列表 → WebGPU/WebGL canvas",
       font_size: 14, fg: [0.294, 0.345, 0.439, 1] },
@@ -38,7 +38,7 @@ let count = 0;
 let started = false;
 
 async function pump() {
-  const raw = vela_events();
+  const raw = hinoki_events();
   let events = [];
   try { events = JSON.parse(raw); } catch (_) {}
   for (const ev of events) {
@@ -49,19 +49,19 @@ async function pump() {
     }
   }
   if (events.some((e) => e.type === "click" && (e.id === "inc" || e.id === "reset"))) {
-    await vela_apply_patch(JSON.stringify({
+    await hinoki_apply_patch(JSON.stringify({
       tx: "counter",
       ops: [{ op: "set_label", id: "count", label: `点击次数：${count}` }],
     }));
   }
-  status(`已连接 · 语义节点 ${JSON.parse(vela_dump_tree(true)).children.length}+ · 事件轮询中`);
+  status(`已连接 · 语义节点 ${JSON.parse(hinoki_dump_tree(true)).children.length}+ · 事件轮询中`);
   requestAnimationFrame(pump);
 }
 
 async function main() {
   try {
     await init();
-    await vela_start(JSON.stringify(tree));
+    await hinoki_start(JSON.stringify(tree));
     if (!started) { started = true; requestAnimationFrame(pump); }
   } catch (err) {
     console.error(err);

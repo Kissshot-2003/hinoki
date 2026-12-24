@@ -1,4 +1,4 @@
-"""Tiny static server for the Vela wasm demo (correct application/wasm MIME type)."""
+"""Tiny static server for the Hinoki wasm demo (correct application/wasm MIME type)."""
 import functools
 import http.server
 import os
@@ -19,7 +19,7 @@ def main(port=8000):
     handler = functools.partial(Handler, directory=ROOT)
     socketserver.TCPServer.allow_reuse_address = True
     with socketserver.TCPServer(("127.0.0.1", port), handler) as httpd:
-        print(f"Vela web demo: http://127.0.0.1:{port}/  (Ctrl+C to stop)")
+        print(f"Hinoki web demo: http://127.0.0.1:{port}/  (Ctrl+C to stop)")
         httpd.serve_forever()
 
 

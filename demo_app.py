@@ -1,17 +1,17 @@
-"""Vela 实用示例：任务清单。
+"""Hinoki 实用示例：任务清单。
 
 - 深色主题（Theme token 解析为节点数据）
 - 事件驱动的局部 patch（新增/勾选只改相关节点，不重建整树、不丢焦点）
 - 滚动列表开启节点级虚拟化（cull=True）
 - 添加任务时对进度徽章做弹簧动画
 
-运行：python demo_app.py（需要先编译 vela.pyd）
+运行：python demo_app.py（需要先编译 hinoki.pyd）
 """
 import json
 import time
 
-import vela
-from vela_api import (
+import hinoki
+from hinoki_api import (
     DARK_THEME, Dropdown, Toast, button, checkbox, col, divider, find_node, hex_color,
     input as inp, menu, patch, progress, row, scroll, text,
 )
@@ -43,7 +43,7 @@ def percent(items):
 
 
 def build(items, prio_el):
-    root = T.root("root").child(T.text("title", "Vela 任务清单", variant="h1", height=34))
+    root = T.root("root").child(T.text("title", "Hinoki 任务清单", variant="h1", height=34))
     root.child(
         row("add_row", gap=10)
         .child(T.input("new_task", "", width=380))
@@ -188,8 +188,8 @@ class Session:
 
 
 def main():
-    app = vela.App()
-    items = [make_task(1, "评审 Vela 架构"), make_task(2, "验证中文输入"), make_task(3, "写 MCP 工具")]
+    app = hinoki.App()
+    items = [make_task(1, "评审 Hinoki 架构"), make_task(2, "验证中文输入"), make_task(3, "写 MCP 工具")]
     sess = Session(app, items)
     app.start()
     try:

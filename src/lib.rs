@@ -1,4 +1,4 @@
-//! Vela: Rust-native wgpu GUI core with a single semantic tree that projects
+//! Hinoki: Rust-native wgpu GUI core with a single semantic tree that projects
 //! to three consumers: the GPU display list, the AI semantic tree and the
 //! AccessKit (UIA) accessibility tree.
 //!
@@ -38,7 +38,7 @@ mod web {
 
     /// Start (or update) the canvas app. With no tree the built-in demo tree is used.
     #[wasm_bindgen]
-    pub fn vela_start(tree_json: Option<String>) -> Result<(), JsValue> {
+    pub fn hinoki_start(tree_json: Option<String>) -> Result<(), JsValue> {
         let st = state();
         if let Some(json) = tree_json {
             let node: Node = serde_json::from_str(&json)
@@ -59,7 +59,7 @@ mod web {
 
     /// Replace the UI tree from JSON.
     #[wasm_bindgen]
-    pub fn vela_set_tree(tree_json: &str) -> Result<(), JsValue> {
+    pub fn hinoki_set_tree(tree_json: &str) -> Result<(), JsValue> {
         let st = state();
         let node: Node = serde_json::from_str(tree_json)
             .map_err(|e| JsValue::from_str(&format!("invalid tree JSON: {e}")))?;
@@ -71,7 +71,7 @@ mod web {
 
     /// Apply a transactional patch (same semantics as the Python `apply_patch`).
     #[wasm_bindgen]
-    pub fn vela_apply_patch(patch_json: &str) -> Result<String, JsValue> {
+    pub fn hinoki_apply_patch(patch_json: &str) -> Result<String, JsValue> {
         let st = state();
         let req: PatchRequest = serde_json::from_str(patch_json)
             .map_err(|e| JsValue::from_str(&format!("invalid patch JSON: {e}")))?;
@@ -82,32 +82,32 @@ mod web {
 
     /// Dispatch a semantic action (click / focus / set_value / ...).
     #[wasm_bindgen]
-    pub fn vela_dispatch(action: &str, id: &str, value: Option<String>) -> bool {
+    pub fn hinoki_dispatch(action: &str, id: &str, value: Option<String>) -> bool {
         dispatch_action(&state(), action, id, value.as_deref(), None, None)
     }
 
     /// Drive the editor keyboard path (insert / backspace / left / right / enter / ...).
     #[wasm_bindgen]
-    pub fn vela_edit_key(key: &str, text: Option<String>, shift: bool, ctrl: bool) -> bool {
+    pub fn hinoki_edit_key(key: &str, text: Option<String>, shift: bool, ctrl: bool) -> bool {
         handle_edit_key(&state(), key, text.as_deref(), shift, ctrl, None)
     }
 
     /// Drain queued UI events (click / change / hover / submit ...).
     #[wasm_bindgen]
-    pub fn vela_events() -> String {
+    pub fn hinoki_events() -> String {
         serde_json::to_string(&state().take_events()).unwrap_or_else(|_| "[]".into())
     }
 
     /// Semantic tree JSON (the same projection AI/AX consumers see).
     #[wasm_bindgen]
-    pub fn vela_dump_tree(compact: Option<bool>) -> String {
+    pub fn hinoki_dump_tree(compact: Option<bool>) -> String {
         let st = state();
         serde_json::to_string_pretty(&st.dump_tree(compact.unwrap_or(true))).unwrap_or_default()
     }
 
     /// AccessKit projection JSON.
     #[wasm_bindgen]
-    pub fn vela_ax_tree() -> String {
+    pub fn hinoki_ax_tree() -> String {
         serde_json::to_string_pretty(&crate::access::ax_tree_json(&state())).unwrap_or_default()
     }
 }

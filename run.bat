@@ -15,7 +15,7 @@ if errorlevel 1 (
 if errorlevel 1 exit /b 1
 
 echo [2/3] Installing Python extension...
-copy /Y "%BUILD_DIR%\vela.dll" vela.pyd >nul
+copy /Y "%BUILD_DIR%\hinoki.dll" hinoki.pyd >nul
 if errorlevel 1 exit /b 1
 
 if /i "%~1"=="selftest" (
