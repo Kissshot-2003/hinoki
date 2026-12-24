@@ -1,0 +1,72 @@
+// Vela browser runtime demo.
+// Build first:  ./web/build.ps1   (cargo build --target wasm32-unknown-unknown + wasm-bindgen)
+// Serve:        python web/serve.py   then open http://127.0.0.1:8000/
+import init, {
+  vela_start, vela_apply_patch, vela_events, vela_dump_tree,
+} from "./pkg/vela.js";
+
+const status = (msg) => { document.getElementById("status").textContent = msg; };
+
+// A small declarative tree: same Node schema as the Python / Rust API.
+const tree = {
+  id: "root", role: "column", padding: 24, gap: 12, bg: [0.957, 0.965, 0.980, 1],
+  children: [
+    { id: "title", role: "text", label: "Vela · 浏览器 wasm 运行时", font_size: 22,
+      height: 34, fg: [0.078, 0.118, 0.200, 1] },
+    { id: "sub", role: "text", label: "同一棵语义树 → 同一份显示列表 → WebGPU/WebGL canvas",
+      font_size: 14, fg: [0.294, 0.345, 0.439, 1] },
+    { id: "card", role: "column", padding: 16, gap: 10, bg: [1, 1, 1, 1], radius: 10,
+      children: [
+        { id: "count", role: "text", label: "点击次数：0", font_size: 16,
+          fg: [0.122, 0.165, 0.251, 1] },
+        { id: "actions", role: "row", gap: 10, children: [
+          { id: "inc", role: "button", label: "点我 +1", width: 120, height: 36,
+            radius: 8, bg: [0.129, 0.431, 0.918, 1], fg: [1, 1, 1, 1] },
+          { id: "reset", role: "button", label: "重置", width: 100, height: 36,
+            radius: 8, bg: [0.898, 0.914, 0.949, 1], fg: [0.2, 0.255, 0.361, 1] },
+        ]},
+        { id: "name", role: "input", value: "可直接键入文本", width: 280, height: 34 },
+      ]},
+    { id: "btns", role: "row", gap: 8, children: [
+      { id: "b1", role: "checkbox", label: "启用某选项", value: "0", width: 160, height: 26 },
+      { id: "b2", role: "switch", label: "开关", value: "1", width: 120, height: 26 },
+    ]},
+  ],
+};
+
+let count = 0;
+let started = false;
+
+async function pump() {
+  const raw = vela_events();
+  let events = [];
+  try { events = JSON.parse(raw); } catch (_) {}
+  for (const ev of events) {
+    if (ev.type === "click" && ev.id === "inc") count += 1;
+    if (ev.type === "click" && ev.id === "reset") count = 0;
+    if (ev.type === "click" && ev.id === "b1") {
+      ev.next = "1";
+    }
+  }
+  if (events.some((e) => e.type === "click" && (e.id === "inc" || e.id === "reset"))) {
+    await vela_apply_patch(JSON.stringify({
+      tx: "counter",
+      ops: [{ op: "set_label", id: "count", label: `点击次数：${count}` }],
+    }));
+  }
+  status(`已连接 · 语义节点 ${JSON.parse(vela_dump_tree(true)).children.length}+ · 事件轮询中`);
+  requestAnimationFrame(pump);
+}
+
+async function main() {
+  try {
+    await init();
+    await vela_start(JSON.stringify(tree));
+    if (!started) { started = true; requestAnimationFrame(pump); }
+  } catch (err) {
+    console.error(err);
+    status(`启动失败：${err}`);
+  }
+}
+
+main();

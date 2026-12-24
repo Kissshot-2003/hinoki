@@ -343,3 +343,73 @@ Vela 最有价值的部分不是渲染器，而是**把 UI 运行时做成 agent
 - 布局在未变更帧上的重算（hover 帧仍跑一遍 `layout`）与显示列表缓冲复用。
 - 多行输入框高度未按软换行实测（仍按 `\n` 计行）；文本节点 `wrap` 未增高。
 - 完整 RTL 视觉顺序交互；浏览器 wasm 运行时；控件库继续纵深。
+
+---
+
+## 11. 第十轮（2026-12-24）：清晰文字（亚像素 AA）+ 帧内复用 + 自适应换行 + RTL 视觉导航 + 控件纵深 + Web wasm 运行时
+
+**基线**：`main` @ `778d8d1`（第九轮，39 组自测 / 16 个 Rust 单测）。
+
+### 11.1 文字发虚：两个叠加根因与修复
+
+| 根因 | 表现 | 修复 |
+|---|---|---|
+| 字形 quad 与遮罩光栅化相位不一致：`ShapedText::glyphs` 用小数 `run.line_y`（如 18.9）作为字形矩形 y，`emit_glyphs` 又对每个图元绝对 `round()` | 遮罩按小数 y 光栅化，quad 落到整数 y，线性采样器重采样 → 整行文字发模糊 | 字形图元统一整数像素单元：矩形 y 取 `run.line_y.trunc()`、仅整块原点取整；`line_h` 取整（`round(size*1.35)`）；`plan_input_text` / tooltip 原点 `round()` |
+| cosmic-text 自带 `SwashCache` 只输出 `Format::Alpha` 灰度 AA | 小字号笔画偏软，不如原生 Windows ClearType 锐利 | 自研 `GlyphRasterizer` 直接调 swash：`Format::Subpixel` → 每像素 RGB 三通道覆盖率（`RasterKind::Subpixel`）→ RGBA 图集 `KIND_SUBPIXEL_GLYPH=5`；CPU 光栅化逐通道 `out = src·cov + dst·da·(1-cov)` |
+
+GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blending;` + `@location(0) @blend_src(0/1)`（输出 0 为预乘色、输出 1 为逐通道 alpha），管线 `BlendComponent { src: One, dst: OneMinusSrc1 / OneMinusSrc1Alpha }`；适配器无该 feature 或 `request_device` 失败时自动降级为 `FS_SINGLE` 单源着色器（亚像素覆盖率折平均）。本机两适配器（WARP / Intel UHD 630 Vulkan）探测均为 `dual=true`。
+
+验证：Rust 单测 `emit_glyphs_snaps_origin_only`、`cpu_rasterizer_blends_subpixel_channels`（1×1 采样 `[255,128,0]` 叠灰底 → `[255,153,51]`）；自测 9.19 渲染 PNG 校验 253 个笔画核心像素 + 614 个通道差异边缘像素（RGB fringing 存在）；窗口实拍放大可见橙色/蓝色边缘条纹，笔画边缘锐利。注意：GPU 与 headless 的整帧像素并非逐位一致（采样/舍入差异，平均绝对差约 0.34/255），视觉一致。
+
+### 11.2 未变更帧跳过 layout + 图元缓冲复用
+
+- `AppState` 增加 `tree_version`（每次树变更 `touch()`：`commit_patch` / `set_tree` / `replay` / 动画 tick）、`laid_out: (version, w, h, scale bits)` 与 `layout_count`；`ensure_layout` 命中即跳过 `measure + layout`。
+- `build_display_list` 拆出 `build_prims`（对已布局树仅重发图元）；`Gpu` 持有 `prim_buf: Vec<Prim>` 跨帧 `mem::take` 复用容量。
+- hover / tooltip 跟随指针重绘走 `ensure_layout`（不增加 `layout_count`）+ `build_prims`；`dump_tree` / `inspect` / `hit_test` / `build_tree_update` 也统一走布局戳。
+- 验证：Rust 单测 `layout_skipped_when_tree_unchanged`（首次/重复/变更/尺寸/scale 五段计数 = 4）；自测 9.20 通过 Python `layout_count()` 断言 inspect/hit/dump 不增加计数、一次 patch 恰好 +1。
+
+### 11.3 自适应换行高度
+
+- `model.rs` 新增线程局部 shaper（`wrapped_line_count`，512 条缓存）：用真实 cosmic-text 整形计算软换行后的视觉行数。
+- 多行 `input`：高度 = `lines × round(size·1.35) + 12·scale`（最小 34），不再只数 `\n`。
+- `text(wrap=True)`：高度 = `lines × line_h + 2·scale`，随可用宽度自动增高；非 wrap 文本保持单行高度。
+- 验证：Rust `wrapped_text_and_multiline_input_grow_with_soft_wrap`；自测 9.21（wrap 文本 21→116 px、多行输入单行 34→183 px、两行 50 px）。
+
+### 11.4 完整 RTL 视觉顺序交互
+
+- 新增 `caret_stops(buffer, text)`：按视觉行/视觉 x 排序的 bidi 光标停靠点（RTL 字形左缘=逻辑 end、右缘=逻辑 start；处理 cosmic-text RTL 段落字形降序 x 与多行行基址）。
+- `visual_caret_move(value, caret, dir, …)`：←/→ 按视觉顺序步进（纯 RTL 中视觉左=逻辑 +1）、↑/↓ 跨软/硬换行保持视觉列、Home/End 到视觉行两端；`handle_edit_key` 导航分支切换为视觉移动（Ctrl+Home/End 直达首尾，Ctrl+词跳转保持逻辑）。
+- `caret_xy` 与 `highlight_rects` 改用同一套停靠点与行基址，修正 RTL 光标 x 以及多行选区高亮的偏移映射。
+- 验证：Rust `visual_nav_follows_bidi_visual_order`、`visual_up_down_tracks_visual_column_across_wrapped_lines`、`highlight_rects_map_multiline_offsets_to_their_own_line`；自测 9.22（纯 RTL 左右、混合 LTR+RTL 视觉右进入逻辑末尾、视觉列上下、视觉 home/end）。
+
+### 11.5 控件库纵深
+
+- `vela_api.py` 新增：`alert()`（`Alert`）、`tag()`（`Label`）、`avatar()`（`Image`）、`toolbar()`（`Toolbar`）、`breadcrumb()`（`Navigation`）、`TabList`（`TabList` + `Tab` + `selected`，鼠标/键盘 Space 同一路径）、`Stepper`（`−/值/+`，`lo/hi` 钳制）。
+- `is_row_role`：`toolbar/tablist/breadcrumb` 与 `row` 共用横向 flex 布局；`tab` 进入交互角色（Tab 遍历/Enter/Space/手型光标）。
+- 验证：自测 9.23（AX 角色、横向排布、点击/键盘切页、步进器钳制、PNG 冒烟）。
+
+### 11.6 浏览器 wasm 运行时
+
+- `Gpu::new` 在 wasm 上经 `wasm-bindgen-futures::spawn_local` 异步执行，完成后入 `PENDING_GPUS` 并通过事件代理唤醒挂载（`gpu_pending` 防止重复初始化）；剪贴板读写接 `navigator.clipboard`（异步镜像）。
+- `lib.rs` 导出 `vela_start/vela_set_tree/vela_apply_patch/vela_dispatch/vela_edit_key/vela_events/vela_dump_tree/vela_ax_tree`。
+- `web/`：`index.html` + `app.js` 示例（计数器 + 输入框，`vela_events` 轮询驱动 patch）、`build.ps1`（cargo + wasm-bindgen CLI）、`serve.py`（正确 wasm MIME）。
+- 验证：`cargo check --target wasm32-unknown-unknown --no-default-features` 无警告通过；本机无 wasm-bindgen CLI，未做浏览器端到端运行（已写入文档）。
+
+### 11.7 验证汇总
+
+| 项目 | 结果 |
+|---|---|
+| Rust 单测（`--no-default-features`） | **23 / 23**（16 → 23） |
+| Python 自测（headless，`VELA_HEADLESS_ONLY=1`） | **39 组全过**（新增 5 组，窗口/IME/UIA 组跳过） |
+| Python 自测（完整，含真实 Win32 IME / UIA provider / 多窗口 / 增量 AX） | **44 条 PASS 全过** |
+| `practicality_test.py` | 全过（AX 83 节点，虚拟化 58 行） |
+| `bench_build`（demo 规模，960×640，warm，200 次均值） | **0.0038 ms/帧** |
+| 发布构建 | `cargo build --release` 无警告 |
+| wasm32 构建检查 | 通过 |
+
+### 11.8 仍缺 / 风险
+
+- 浏览器端到端未实测（需 wasm-bindgen CLI 与 WebGPU/WebGL 适配环境）；浏览器剪贴板外部内容需一次粘贴才进镜像。
+- 多行输入框的鼠标拖选在软换行/跨段时按视觉行命中（cosmic-text `Buffer::hit`），与键盘视觉列策略一致，但跨段拖选高亮仍以逻辑范围为单位。
+- 控件为「无状态 HTML 式」组合件：TabList/Stepper/Dropdown 等的状态由应用侧 Python 对象管理并经 `sync_children` 原子回写，尚无内置焦点环/主题状态机（hover/pressed 仅在 theme/应用层）。
+- 文本自动高度测量使用独立线程局部 FontSystem，首次出现 wrap 文本/多行输入时有一次性系统字体扫描开销。

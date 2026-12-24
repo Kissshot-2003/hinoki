@@ -198,6 +198,162 @@ def badge(key, label, bg="#E0ECFF", fg="#216EEA", **kw):
     return El(key, "text", label=label, bg=hex_color(bg), fg=hex_color(fg), **kw)
 
 
+ALERT_TONES = {
+    "info": ("#E8F1FF", "#1D4ED8"),
+    "success": ("#EAF9F0", "#15803D"),
+    "warning": ("#FFF7E6", "#B45309"),
+    "error": ("#FDECEC", "#B91C1C"),
+}
+
+
+def alert(key, message, kind="info", **kw):
+    """Inline alert banner (AccessKit Alert). kind: info / success / warning / error."""
+    bg, fg = ALERT_TONES.get(kind, ALERT_TONES["info"])
+    kw.setdefault("bg", hex_color(bg))
+    kw.setdefault("fg", hex_color(fg))
+    kw.setdefault("padding", 10)
+    kw.setdefault("radius", 8)
+    box = El(key, "alert", label=message, **kw)
+    box.child(text(f"{key}_text", message, font_size=kw.get("font_size", 13), fg=kw["fg"]))
+    return box
+
+
+def tag(key, label, tone="neutral", **kw):
+    """Compact status tag pill (AccessKit Label; row-like centering inside the box).
+
+    Give an explicit width when used inside a row; tone: neutral/primary/success/warning/error.
+    """
+    tones = {
+        "neutral": ("#E5E9F2", "#33415C"), "primary": ("#E0ECFF", "#216EEA"),
+        "success": ("#DCFCE7", "#15803D"), "warning": ("#FEF3C7", "#B45309"),
+        "error": ("#FEE2E2", "#B91C1C"),
+    }
+    bg, fg = tones.get(tone, tones["neutral"])
+    kw.setdefault("font_size", 12)
+    kw.setdefault("radius", 9)
+    kw.setdefault("bg", hex_color(bg))
+    kw.setdefault("fg", hex_color(fg))
+    return El(key, "tag", label=label, **kw)
+
+
+def avatar(key, initials, size=36, bg="#216EEA", fg="#FFFFFF", **kw):
+    """Circular initials avatar (AccessKit Image) with centered text."""
+    kw.setdefault("width", size)
+    kw.setdefault("height", size)
+    kw.setdefault("bg", hex_color(bg))
+    kw.setdefault("fg", hex_color(fg))
+    kw.setdefault("radius", size / 2.0)
+    return El(key, "avatar", label=initials, **kw)
+
+
+def toolbar(key, *children, **kw):
+    """Horizontal toolbar row (AccessKit Toolbar)."""
+    kw.setdefault("gap", 6)
+    kw.setdefault("padding", 6)
+    kw.setdefault("radius", 8)
+    kw.setdefault("bg", hex_color("#E5E9F2"))
+    box = El(key, "toolbar", **kw)
+    box.child(*children)
+    return box
+
+
+def breadcrumb(key, items, **kw):
+    """Breadcrumb trail (AccessKit Navigation): links for ancestors, text for the current page."""
+    kw.setdefault("gap", 6)
+    box = El(key, "breadcrumb", **kw)
+    for i, item in enumerate(items):
+        if i > 0:
+            box.child(text(f"{key}_sep{i}", "›", font_size=13, fg=hex_color("#8794AB"), height=20))
+        if i == len(items) - 1:
+            box.child(text(f"{key}_i{i}", str(item), font_size=13, fg=hex_color("#141E33"), height=20))
+        else:
+            box.child(link(f"{key}_i{i}", str(item), font_size=13, height=20))
+    return box
+
+
+class TabList:
+    """ARIA tablist: role 'tablist' row + 'tab' children with selected value ('1'/'0').
+
+    The app drives it from click events: `if tabs.handle(app, ev): ...` syncs the
+    tab children atomically through one patch.
+    """
+
+    def __init__(self, key, labels, active=0, width=110):
+        self.key = key
+        self.labels = list(labels)
+        self.active = active
+        self.width = width
+
+    def _tabs(self):
+        out = []
+        for i, lab in enumerate(self.labels):
+            on = i == self.active
+            out.append(El(f"{self.key}_tab{i}", "tab", label=lab,
+                          value="1" if on else "0", width=self.width, height=32, radius=8,
+                          bg=hex_color("#216EEA") if on else hex_color("#E5E9F2"),
+                          fg=hex_color("#FFFFFF") if on else hex_color("#33415C")))
+        return out
+
+    def el(self):
+        r = El(self.key, "tablist", height=32, gap=4)
+        r.child(*self._tabs())
+        return r
+
+    def handle(self, app, ev):
+        """Apply a click event; returns True when the active tab changed."""
+        eid = ev.get("id", "")
+        if ev.get("type") != "click" or not eid.startswith(f"{self.key}_tab"):
+            return False
+        try:
+            i = int(eid[len(self.key) + 4:])
+        except ValueError:
+            return False
+        if i == self.active or not (0 <= i < len(self.labels)):
+            return False
+        self.active = i
+        sync_children(app, self.key, self._tabs())
+        return True
+
+
+class Stepper:
+    """Numeric stepper: dec / value / inc buttons, clamped to [lo, hi]."""
+
+    def __init__(self, key, value=0, lo=0, hi=10, step=1, button_width=34, fmt=None):
+        self.key = key
+        self.lo = lo
+        self.hi = hi
+        self.step = step
+        self.value = max(lo, min(hi, value))
+        self.button_width = button_width
+        self.fmt = fmt or (lambda v: str(v))
+
+    def _kids(self):
+        return [
+            button(f"{self.key}_dec", "−", width=self.button_width, height=30),
+            text(f"{self.key}_val", self.fmt(self.value), width=52, height=30, font_size=14),
+            button(f"{self.key}_inc", "+", width=self.button_width, height=30),
+        ]
+
+    def el(self):
+        r = row(f"{self.key}_box", gap=4, height=30)
+        r.child(*self._kids())
+        return r
+
+    def handle(self, app, ev):
+        """Apply a click event; returns True when the value changed and was patched."""
+        if ev.get("type") != "click":
+            return False
+        eid = ev.get("id", "")
+        if eid == f"{self.key}_dec":
+            self.value = max(self.lo, self.value - self.step)
+        elif eid == f"{self.key}_inc":
+            self.value = min(self.hi, self.value + self.step)
+        else:
+            return False
+        sync_children(app, f"{self.key}_box", self._kids())
+        return True
+
+
 class Theme:
     """Design tokens resolved into concrete node fields at build time.
 

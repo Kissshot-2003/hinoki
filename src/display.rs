@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use bytemuck::{Pod, Zeroable};
-use cosmic_text::{Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, SwashCache, SwashContent, Wrap};
+use cosmic_text::{Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FontSystem, Metrics, Shaping, Wrap};
 
 use crate::model::{
     byte_to_char, char_len, char_to_byte, effective_sel, find, inner_bounds, layout,
@@ -17,6 +17,9 @@ pub const KIND_LINE: f32 = 1.0;
 pub const KIND_GLYPH: f32 = 2.0;
 pub const KIND_COLOR_GLYPH: f32 = 3.0;
 pub const KIND_IMAGE: f32 = 4.0;
+/// Subpixel (RGB) coverage glyph: 3-channel coverage lives in the RGBA atlas,
+/// blended per channel by the GPU (dual-source blend) or the CPU rasterizer.
+pub const KIND_SUBPIXEL_GLYPH: f32 = 5.0;
 
 pub const ATLAS_SIZE: u32 = 1024;
 
@@ -330,6 +333,72 @@ fn color_bits(c: [f32; 4]) -> [u32; 4] {
     [c[0].to_bits(), c[1].to_bits(), c[2].to_bits(), c[3].to_bits()]
 }
 
+/// What a rasterized glyph contains.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RasterKind { Mask, Subpixel, Color }
+
+/// One rasterized glyph image.
+pub struct RasterGlyph {
+    pub kind: RasterKind,
+    pub data: Vec<u8>,
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Glyph rasterizer with ClearType-style subpixel (RGB) antialiasing.
+///
+/// cosmic-text's stock `SwashCache` always renders `Format::Alpha` (1 byte per
+/// pixel), which makes small text look soft next to native Windows UI. We drive
+/// swash directly to get 3-channel subpixel coverage for outline glyphs while
+/// color/bitmap glyphs (emoji) still come back as RGBA. The rasterizer itself is
+/// stateless per glyph: coverage is cached in the glyph atlases by `CacheKey`.
+pub struct GlyphRasterizer {
+    ctx: swash::scale::ScaleContext,
+}
+
+impl GlyphRasterizer {
+    pub fn new() -> Self {
+        Self { ctx: swash::scale::ScaleContext::new() }
+    }
+
+    pub fn rasterize(&mut self, fs: &mut FontSystem, key: CacheKey) -> Option<RasterGlyph> {
+        let font = fs.get_font(key.font_id)?;
+        let size = f32::from_bits(key.font_size_bits);
+        let mut scaler = self.ctx.builder(font.as_swash()).size(size).hint(true).build();
+        let offset = swash::zeno::Vector::new(key.x_bin.as_float(), key.y_bin.as_float());
+        let sources = [
+            swash::scale::Source::ColorOutline(0),
+            swash::scale::Source::ColorBitmap(swash::scale::StrikeWith::BestFit),
+            swash::scale::Source::Outline,
+        ];
+        let mut render = swash::scale::Render::new(&sources);
+        render.format(swash::zeno::Format::Subpixel).offset(offset);
+        if key.flags.contains(CacheKeyFlags::FAKE_ITALIC) {
+            render.transform(Some(swash::zeno::Transform::skew(
+                swash::zeno::Angle::from_degrees(14.0),
+                swash::zeno::Angle::from_degrees(0.0),
+            )));
+        }
+        let img = render.render(&mut scaler, key.glyph_id)?;
+        let kind = match img.content {
+            swash::scale::image::Content::Mask => RasterKind::Mask,
+            swash::scale::image::Content::SubpixelMask => RasterKind::Subpixel,
+            swash::scale::image::Content::Color => RasterKind::Color,
+        };
+        let p = img.placement;
+        Some(RasterGlyph {
+            kind, data: img.data,
+            left: p.left, top: p.top, width: p.width, height: p.height,
+        })
+    }
+}
+
+impl Default for GlyphRasterizer {
+    fn default() -> Self { Self::new() }
+}
+
 /// A shaped text block plus its cached rasterized glyph quads.
 pub struct ShapedText {
     buffer: Buffer,
@@ -344,9 +413,11 @@ impl std::ops::Deref for ShapedText {
 
 impl ShapedText {
     /// Glyph quads relative to the text origin, cached until an atlas is reset.
-    /// Mask glyphs go to the R8 atlas, color glyphs (emoji) to the RGBA atlas.
+    /// Subpixel (RGB) masks and color glyphs share the RGBA atlas; plain masks
+    /// (if a fallback face only yields alpha) go to the R8 atlas.
     pub fn glyphs(
-        &self, atlas: &mut Atlas, color_atlas: &mut Atlas, sc: &mut SwashCache, fs: &mut FontSystem,
+        &self, atlas: &mut Atlas, color_atlas: &mut Atlas, raster: &mut GlyphRasterizer,
+        fs: &mut FontSystem,
     ) -> Rc<Vec<Prim>> {
         let generation = (atlas.generation, color_atlas.generation);
         if let Some((g, prims)) = self.glyphs.borrow().as_ref() {
@@ -357,22 +428,28 @@ impl ShapedText {
         for run in self.buffer.layout_runs() {
             for glyph in run.glyphs.iter() {
                 let pg = glyph.physical((0.0, 0.0), 1.0);
-                let Some(img) = sc.get_image(fs, pg.cache_key) else { continue };
+                let Some(img) = raster.rasterize(fs, pg.cache_key) else { continue };
                 if img.data.is_empty() { continue; }
-                let (kind, target) = match img.content {
-                    SwashContent::Mask => (KIND_GLYPH, &mut *atlas),
-                    SwashContent::Color => (KIND_COLOR_GLYPH, &mut *color_atlas),
-                    _ => continue,
+                let (kind, target) = match img.kind {
+                    RasterKind::Mask => (KIND_GLYPH, &mut *atlas),
+                    RasterKind::Subpixel => (KIND_SUBPIXEL_GLYPH, &mut *color_atlas),
+                    RasterKind::Color => (KIND_COLOR_GLYPH, &mut *color_atlas),
                 };
-                let p = img.placement;
-                let Some((ax, ay, aw, ah)) = target.alloc(pg.cache_key, p.width, p.height, &img.data) else {
+                let (p_left, p_top, p_w, p_h) = (img.left, img.top, img.width, img.height);
+                let Some((ax, ay, aw, ah)) = target.alloc(pg.cache_key, p_w, p_h, &img.data) else {
                     complete = false;
                     continue;
                 };
                 out.push(Prim {
+                    // Integer glyph cells. The mask in the atlas was rasterized for
+                    // the subpixel bin of `glyph.x`/`glyph.y` (physical() quantizes
+                    // x into 1/4 bins and truncates y), so the quad must land on
+                    // integer pixels with NO extra rounding at draw time: any
+                    // fractional text origin or per-glyph rounding resamples the
+                    // mask through the linear sampler and blurs every glyph.
                     rect: [
-                        pg.x as f32 + p.left as f32,
-                        run.line_y + pg.y as f32 - p.top as f32,
+                        pg.x as f32 + p_left as f32,
+                        run.line_y.trunc() + pg.y as f32 - p_top as f32,
                         aw as f32,
                         ah as f32,
                     ],
@@ -574,14 +651,18 @@ fn rich_segments(
 
 /// Emit cached glyph prims at an absolute origin. `fg` overrides the color for
 /// plain text; rich text keeps the per-glyph colors baked into the prims.
+/// Glyph rects are already integer pixel cells: only the block origin is snapped
+/// to an integer pixel so every mask texel maps 1:1 onto a framebuffer pixel.
 fn emit_glyphs(
     out: &mut Vec<Prim>, glyphs: &[Prim], ox: f32, oy: f32,
     fg: Option<[f32; 4]>, clip: Option<[f32; 4]>,
 ) {
+    let ox = ox.round();
+    let oy = oy.round();
     for p in glyphs {
         let mut q = *p;
-        q.rect[0] = (ox + p.rect[0]).round();
-        q.rect[1] = (oy + p.rect[1]).round();
+        q.rect[0] += ox;
+        q.rect[1] += oy;
         if let Some(c) = fg { q.color = c; }
         emit(out, q, clip);
     }
@@ -637,7 +718,7 @@ fn clip_prim(p: &Prim, clip: Option<[f32; 4]>) -> Option<Prim> {
     if x1 <= x0 || y1 <= y0 { return None; }
     if x0 == px && y0 == py && x1 == px + pw && y1 == py + ph { return Some(*p); }
     let mut out = *p;
-    if kind == KIND_GLYPH {
+    if kind == KIND_GLYPH || kind == KIND_SUBPIXEL_GLYPH || kind == KIND_COLOR_GLYPH {
         // Re-map UVs to the surviving sub-rectangle of the glyph quad.
         let u = |t: f32| p.uv[0] + (p.uv[2] - p.uv[0]) * t;
         let v = |t: f32| p.uv[1] + (p.uv[3] - p.uv[1]) * t;
@@ -758,40 +839,86 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
 /// Caret position (relative x to text origin, line top relative to text block top).
 /// Picks the glyph edge closest to `byte_off` by byte distance instead of assuming
 /// logical order == visual order, so RTL runs place the caret correctly.
-fn caret_xy(buffer: &Buffer, byte_off: usize) -> (f32, f32) {
-    let mut best: Option<(f32, f32, usize)> = None; // (x, line_top, byte distance)
-    for run in buffer.layout_runs() {
-        if run.glyphs.is_empty() {
-            if best.is_none() { best = Some((0.0, run.line_top, usize::MAX / 2)); }
-            continue;
-        }
-        for g in run.glyphs.iter() {
-            let (x, dist) = if byte_off <= g.start {
-                (g.x, g.start - byte_off)
-            } else if byte_off < g.end {
-                let span = (g.end - g.start).max(1) as f32;
-                (g.x + g.w * (byte_off - g.start) as f32 / span, 0)
-            } else {
-                (g.x + g.w, byte_off - g.end)
-            };
-            if best.map_or(true, |(_, _, d)| dist < d) {
-                best = Some((x, run.line_top, dist));
-            }
-        }
-    }
-    best.map(|(x, y, _)| (x, y)).unwrap_or((0.0, 0.0))
+/// One caret position on the visual grid: x relative to the text origin, top of
+/// its visual line, line index, and global byte offset into the shaped text.
+#[derive(Clone, Copy, Debug)]
+pub struct CaretStop {
+    pub x: f32,
+    pub line_top: f32,
+    pub line: usize,
+    pub byte: usize,
 }
 
-/// Per-run pixel highlight rectangles for a byte range [start, end) of the shaped text.
+fn line_base(text: &str, line: usize) -> usize {
+    crate::model::line_starts(text).get(line).copied().unwrap_or(text.len())
+}
+
+/// Caret stops in visual reading order: visual lines top-to-bottom, glyphs left
+/// to right (cosmic-text lays RTL clusters out in visual order, reversed from
+/// the logical string). An RTL glyph's left edge is its logical end and its
+/// right edge its logical start, so bidi boundaries land at the right x.
+pub fn caret_stops(buffer: &Buffer, text: &str) -> Vec<CaretStop> {
+    let mut out: Vec<CaretStop> = Vec::new();
+    let push = |s: CaretStop, out: &mut Vec<CaretStop>| {
+        if let Some(last) = out.last() {
+            if last.byte == s.byte && (last.x - s.x).abs() < 0.01 && (last.line_top - s.line_top).abs() < 0.01 {
+                return;
+            }
+        }
+        out.push(s);
+    };
+    for run in buffer.layout_runs() {
+        let base = line_base(text, run.line_i);
+        if run.glyphs.is_empty() {
+            push(CaretStop { x: 0.0, line_top: run.line_top, line: run.line_i, byte: base }, &mut out);
+            continue;
+        }
+        // cosmic-text emits an RTL paragraph's glyphs in descending x order, so
+        // collect both edges per glyph and sort the line by x (visual order).
+        let mut line_stops: Vec<CaretStop> = Vec::with_capacity(run.glyphs.len() * 2);
+        for g in run.glyphs.iter() {
+            let start = (base + g.start).min(text.len());
+            let end = (base + g.end).min(text.len());
+            if g.level.is_rtl() {
+                line_stops.push(CaretStop { x: g.x, line_top: run.line_top, line: run.line_i, byte: end });
+                line_stops.push(CaretStop { x: g.x + g.w, line_top: run.line_top, line: run.line_i, byte: start });
+            } else {
+                line_stops.push(CaretStop { x: g.x, line_top: run.line_top, line: run.line_i, byte: start });
+                line_stops.push(CaretStop { x: g.x + g.w, line_top: run.line_top, line: run.line_i, byte: end });
+            }
+        }
+        line_stops.sort_by(|a, b| a.x.total_cmp(&b.x));
+        for s in line_stops { push(s, &mut out); }
+    }
+    out
+}
+
+/// Caret (x, line_top) for a global byte offset, tolerant of mid-cluster offsets.
+pub fn caret_xy(buffer: &Buffer, text: &str, byte_off: usize) -> (f32, f32) {
+    let stops = caret_stops(buffer, text);
+    if let Some(s) = stops.iter().find(|s| s.byte == byte_off) {
+        return (s.x, s.line_top);
+    }
+    stops
+        .iter()
+        .min_by_key(|s| s.byte.abs_diff(byte_off))
+        .map(|s| (s.x, s.line_top))
+        .unwrap_or((0.0, 0.0))
+}
+
+/// Per-run pixel highlight rectangles for a global byte range [start, end).
 fn highlight_rects(
-    buffer: &Buffer, start: usize, end: usize, ox: f32, oy: f32, line_h: f32,
+    buffer: &Buffer, text: &str, start: usize, end: usize, ox: f32, oy: f32, line_h: f32,
 ) -> Vec<[f32; 4]> {
     let mut rects = Vec::new();
     if start >= end { return rects; }
     for run in buffer.layout_runs() {
+        let base = line_base(text, run.line_i);
         let mut span: Option<(f32, f32)> = None;
         for g in run.glyphs.iter() {
-            if g.end > start && g.start < end {
+            let gs = base + g.start;
+            let ge = base + g.end;
+            if ge > start && gs < end {
                 let gx0 = ox + g.x;
                 let gx1 = ox + g.x + g.w.max(1.0);
                 span = Some(match span { Some((a, b)) => (a.min(gx0), b.max(gx1)), None => (gx0, gx1) });
@@ -804,6 +931,81 @@ fn highlight_rects(
         }
     }
     rects
+}
+
+thread_local! {
+    /// Per-thread shaper for bidi/visual caret navigation (editing paths run
+    /// without a renderer-owned FontSystem).
+    static NAV_FONT: std::cell::RefCell<Option<FontSystem>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Bidi-aware visual caret movement for an input's text. `dir` is one of
+/// `left` | `right` | `up` | `down` | `home` | `end`; `caret` is a char index.
+/// Left/right step through visual order (so in RTL runs they move across the
+/// logical string in reverse); up/down keep the visual column on adjacent
+/// visual lines (soft-wrapped lines included); home/end go to the visual line
+/// ends. Returns the new char index, or None when the caret cannot be located.
+pub fn visual_caret_move(
+    value: &str, caret: usize, dir: &str, multiline: bool, width: f32, font_size: f32,
+) -> Option<usize> {
+    let byte = char_to_byte(value, caret);
+    let size = font_size.max(1.0);
+    let line_h = (size * 1.35).round().max(1.0);
+    let stops = NAV_FONT.with(|f| {
+        let mut f = f.borrow_mut();
+        let fs = f.get_or_insert_with(FontSystem::new);
+        let mut buf = Buffer::new_empty(Metrics::new(size, line_h));
+        {
+            let mut b = buf.borrow_with(fs);
+            b.set_size(Some(if multiline { width.max(1.0) } else { 1.0e6 }), None);
+            if !multiline { b.set_wrap(Wrap::None); }
+            b.set_text(value, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
+        }
+        buf.shape_until_scroll(fs, true);
+        caret_stops(&buf, value)
+    });
+    if stops.is_empty() { return None; }
+    let idx = stops.iter().position(|s| s.byte == byte).unwrap_or_else(|| {
+        stops.iter().enumerate()
+            .min_by_key(|(_, s)| s.byte.abs_diff(byte))
+            .map(|(i, _)| i)
+            .unwrap_or(0)
+    });
+    let cur = stops[idx];
+    let on_line = |t: f32| (t - cur.line_top).abs() < 0.5;
+    let target = match dir {
+        "left" => if idx > 0 { stops[idx - 1] } else { stops[0] },
+        "right" => if idx + 1 < stops.len() { stops[idx + 1] } else { stops[stops.len() - 1] },
+        "home" => stops.iter().find(|s| on_line(s.line_top)).copied().unwrap_or(cur),
+        "end" => stops.iter().rev().find(|s| on_line(s.line_top)).copied().unwrap_or(cur),
+        "up" | "down" => {
+            let want_above = dir == "up";
+            let line_tops = stops.iter().map(|s| s.line_top);
+            let target_top = if want_above {
+                line_tops.filter(|&t| t < cur.line_top - 0.5).fold(f32::NEG_INFINITY, f32::max)
+            } else {
+                line_tops.filter(|&t| t > cur.line_top + 0.5).fold(f32::INFINITY, f32::min)
+            };
+            if !target_top.is_finite() {
+                // Clamp to the first / last visual line, nearest to the current column.
+                let edge_top = if want_above {
+                    stops.iter().map(|s| s.line_top).fold(f32::INFINITY, f32::min)
+                } else {
+                    stops.iter().map(|s| s.line_top).fold(f32::NEG_INFINITY, f32::max)
+                };
+                stops.iter().filter(|s| (s.line_top - edge_top).abs() < 0.5)
+                    .min_by(|a, b| (a.x - cur.x).abs().total_cmp(&(b.x - cur.x).abs()))
+                    .copied().unwrap_or(cur)
+            } else {
+                stops.iter().filter(|s| (s.line_top - target_top).abs() < 0.5)
+                    .min_by(|a, b| (a.x - cur.x).abs().total_cmp(&(b.x - cur.x).abs()))
+                    .copied().unwrap_or(cur)
+            }
+        }
+        _ => cur,
+    };
+    Some(byte_to_char(value, target.byte))
 }
 
 /// Shared text layout plan for `input` nodes so rendering, IME candidate placement and
@@ -825,7 +1027,9 @@ pub fn plan_input_text(
 ) -> InputTextPlan {
     let [x, y, rw, rh] = node.bounds;
     let size = node.font_size * scale;
-    let line_h = size * 1.35;
+    // Integer line height keeps every visual line on the pixel grid, matching
+    // the glyph masks' 1:1 texel placement (see ShapedText::glyphs).
+    let line_h = (size * 1.35).round();
     let x_off = 10.0 * scale;
     let sel = effective_sel(node);
     // Password inputs shape the masked text; char indices map 1:1 to the value.
@@ -853,20 +1057,20 @@ pub fn plan_input_text(
     );
     let lines = buffer.layout_runs().count() as f32;
     let y_off = if !node.multiline { (rh - lines.max(1.0) * line_h).max(0.0) * 0.5 } else { 6.0 * scale };
-    let (caret_rel_x, caret_rel_y) = caret_xy(&buffer, caret_byte);
+    let (caret_rel_x, caret_rel_y) = caret_xy(&buffer, &display, caret_byte);
     let visible_w = (rw - x_off - 8.0 * scale).max(1.0);
     let scroll_dx = if !node.multiline { (caret_rel_x - visible_w).max(0.0) } else { 0.0 };
-    let x_origin = x + x_off - scroll_dx;
-    let y_origin = y + y_off;
+    let x_origin = (x + x_off - scroll_dx).round();
+    let y_origin = (y + y_off).round();
 
     let mut highlights = Vec::new();
     if let Some((hs, he)) = hl_range {
-        highlights = highlight_rects(&buffer, hs, he, x_origin, y_origin, line_h);
+        highlights = highlight_rects(&buffer, &display, hs, he, x_origin, y_origin, line_h);
     } else if !focused {
         highlights.clear();
     }
     let underline = preedit_span.map(|(s, e)| {
-        let r = highlight_rects(&buffer, s, e, x_origin, y_origin, line_h);
+        let r = highlight_rects(&buffer, &display, s, e, x_origin, y_origin, line_h);
         r.iter().fold(None, |acc: Option<(f32, f32)>, q| {
             Some(match acc { Some((a, b)) => (a.min(q[0]), b.max(q[0] + q[2])), None => (q[0], q[0] + q[2]) })
         }).map(|(a, b)| (a, y_origin + line_h - 2.0 * scale, b))
@@ -905,7 +1109,7 @@ fn push_node(
     node: &Node,
     scale: f32,
     fs: &mut FontSystem,
-    sc: &mut SwashCache,
+    sc: &mut GlyphRasterizer,
     atlas: &mut Atlas,
     color_atlas: &mut Atlas,
     cache: &mut ShapeCache,
@@ -969,11 +1173,11 @@ fn push_node(
         }
     } else {
         let text = if !node.label.is_empty() { &node.label } else if !node.value.is_empty() { &node.value } else { "" };
-        let show_text = matches!(node.role.as_str(), "text" | "button" | "checkbox" | "link" | "switch");
+        let show_text = matches!(node.role.as_str(), "text" | "button" | "checkbox" | "link" | "switch" | "tag" | "avatar" | "tab");
         if !text.is_empty() && show_text {
             let [x, y, rw, rh] = node.bounds;
             let size = node.font_size * scale;
-            let line_h = size * 1.35;
+            let line_h = (size * 1.35).round();
             let fg = match (node.role.as_str(), node.fg) {
                 (_, Some(c)) => c,
                 ("link", None) => [0.13, 0.43, 0.92, 1.0],
@@ -987,15 +1191,17 @@ fn push_node(
                 cache.shape_rich(fs, text, &node.spans, fg, size, line_h, Some(tw), Some(th))
             };
             let lines = buffer.layout_runs().count() as f32;
-            let centered = matches!(node.role.as_str(), "button" | "checkbox");
+            let centered = matches!(node.role.as_str(), "button" | "checkbox" | "tag" | "avatar" | "tab");
             let y_off = if centered { (rh - lines * line_h).max(0.0) * 0.5 } else { 1.0 * scale };
+            let glyphs = buffer.glyphs(atlas, color_atlas, sc, fs);
+            let glyph_w = glyphs.iter().map(|p| p.rect[0] + p.rect[2]).fold(0.0, f32::max);
             let base_x = match node.role.as_str() {
                 "checkbox" | "radio" => x + 26.0 * scale,
                 "switch" => x + 46.0 * scale,
+                "avatar" | "tag" | "tab" => x + ((rw - glyph_w) * 0.5).max(0.0),
                 _ => x + 10.0 * scale,
             };
             let y_origin = y + y_off;
-            let glyphs = buffer.glyphs(atlas, color_atlas, sc, fs);
             let override_fg = if node.spans.is_empty() { Some(fg) } else { None };
             emit_glyphs(out, &glyphs, base_x, y_origin, override_fg, clip);
             if node.role == "link" {
@@ -1047,7 +1253,7 @@ pub fn build_display_list(
     h: u32,
     scale: f32,
     fs: &mut FontSystem,
-    sc: &mut SwashCache,
+    sc: &mut GlyphRasterizer,
     atlas: &mut Atlas,
     color_atlas: &mut Atlas,
     cache: &mut ShapeCache,
@@ -1056,23 +1262,72 @@ pub fn build_display_list(
     hover: Option<&str>,
     pointer: Option<(f32, f32)>,
 ) -> DisplayList {
+    let mut prims = Vec::with_capacity(128);
+    let bg = build_display_list_into(
+        root, w, h, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, pointer, &mut prims,
+    );
+    DisplayList { prims, bg }
+}
+
+/// Layout + prim emission into a caller-owned buffer (reused across frames).
+#[allow(clippy::too_many_arguments)]
+pub fn build_display_list_into(
+    root: &mut Node,
+    w: u32,
+    h: u32,
+    scale: f32,
+    fs: &mut FontSystem,
+    sc: &mut GlyphRasterizer,
+    atlas: &mut Atlas,
+    color_atlas: &mut Atlas,
+    cache: &mut ShapeCache,
+    focus: Option<&str>,
+    ime: Option<&ImeState>,
+    hover: Option<&str>,
+    pointer: Option<(f32, f32)>,
+    out: &mut Vec<Prim>,
+) -> [f32; 4] {
     let w = w.max(1);
     let h = h.max(1);
     layout(root, 0.0, 0.0, w as f32, h as f32, scale);
+    build_prims(root, w, h, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, pointer, out)
+}
+
+/// Emit prims for an already-laid-out tree into `out` (cleared first, capacity kept).
+/// Hover-only frames reuse the previous layout and only redo prim emission.
+#[allow(clippy::too_many_arguments)]
+pub fn build_prims(
+    root: &Node,
+    w: u32,
+    h: u32,
+    scale: f32,
+    fs: &mut FontSystem,
+    sc: &mut GlyphRasterizer,
+    atlas: &mut Atlas,
+    color_atlas: &mut Atlas,
+    cache: &mut ShapeCache,
+    focus: Option<&str>,
+    ime: Option<&ImeState>,
+    hover: Option<&str>,
+    pointer: Option<(f32, f32)>,
+    out: &mut Vec<Prim>,
+) -> [f32; 4] {
+    let w = w.max(1);
+    let h = h.max(1);
     atlas.begin_frame();
     color_atlas.begin_frame();
+    out.clear();
     let bg = root.bg.unwrap_or([0.96, 0.97, 0.99, 1.0]);
-    let mut prims = Vec::with_capacity(128);
-    push_node(root, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, None, &mut prims);
+    push_node(root, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, None, out);
     // Overlay layer: no clip, after all normal content, before the tooltip.
-    push_overlays(root, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, &mut prims);
+    push_overlays(root, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, out);
     // Tooltip overlay: drawn above everything, unclipped.
     if let (Some(hid), Some((px, py))) = (hover, pointer) {
         if let Some(tip) = find(root, hid).and_then(|n| n.tooltip.clone()) {
-            draw_tooltip(&tip, px, py, w as f32, h as f32, scale, fs, sc, atlas, color_atlas, cache, &mut prims);
+            draw_tooltip(&tip, px, py, w as f32, h as f32, scale, fs, sc, atlas, color_atlas, cache, out);
         }
     }
-    DisplayList { prims, bg }
+    bg
 }
 
 /// Emit overlay subtrees after the normal content (later siblings on top).
@@ -1081,7 +1336,7 @@ fn push_overlays(
     node: &Node,
     scale: f32,
     fs: &mut FontSystem,
-    sc: &mut SwashCache,
+    sc: &mut GlyphRasterizer,
     atlas: &mut Atlas,
     color_atlas: &mut Atlas,
     cache: &mut ShapeCache,
@@ -1104,11 +1359,11 @@ fn push_overlays(
 #[allow(clippy::too_many_arguments)]
 fn draw_tooltip(
     text: &str, px: f32, py: f32, vw: f32, vh: f32, scale: f32,
-    fs: &mut FontSystem, sc: &mut SwashCache, atlas: &mut Atlas, color_atlas: &mut Atlas,
+    fs: &mut FontSystem, sc: &mut GlyphRasterizer, atlas: &mut Atlas, color_atlas: &mut Atlas,
     cache: &mut ShapeCache, out: &mut Vec<Prim>,
 ) {
     let size = 12.0 * scale;
-    let line_h = 16.0 * scale;
+    let line_h = (16.0 * scale).round();
     let buffer = cache.shape(fs, text, size, line_h, None, None, true);
     let tw = buffer.layout_runs().map(|r| r.line_w).fold(0.0f32, f32::max);
     let lines = buffer.layout_runs().count().max(1) as f32;
@@ -1194,6 +1449,25 @@ pub fn rasterize_display_list(
         let y1 = (y + rh).min(h as f32).ceil() as usize;
         for py in y0..y1 {
             for px in x0..x1 {
+                if p.params[1] == KIND_SUBPIXEL_GLYPH {
+                    // ClearType-style subpixel text: per-channel coverage blended
+                    // against the destination (mirrors the GPU dual-source pass).
+                    let t = color_glyph_texel(p, px as f32 + 0.5, py as f32 + 0.5, color_atlas);
+                    let fa = p.color[3];
+                    let a = t[0].max(t[1]).max(t[2]) * fa;
+                    if a <= 0.0 { continue; }
+                    let idx = (py * w + px) * 4;
+                    let da = pixels[idx + 3] as f32 / 255.0;
+                    let oa = a + da * (1.0 - a);
+                    for c in 0..3 {
+                        let cov = t[c] * fa;
+                        let src = p.color[c] * 255.0;
+                        let dst = pixels[idx + c] as f32;
+                        pixels[idx + c] = ((src * cov + dst * da * (1.0 - cov)) / oa.max(1e-6)) as u8;
+                    }
+                    pixels[idx + 3] = (oa * 255.0) as u8;
+                    continue;
+                }
                 // Source color + alpha per pixel: solid prims use SDF coverage,
                 // color glyphs sample the RGBA atlas.
                 let (src_rgb, sa) = if p.params[1] == KIND_COLOR_GLYPH || p.params[1] == KIND_IMAGE {
@@ -1273,6 +1547,125 @@ mod tests {
             base_fg,
             rich,
         }
+    }
+
+    #[test]
+    fn emit_glyphs_snaps_origin_only() {
+        // Subpixel masks are rasterized for the fractional glyph position; the
+        // block origin must snap to an integer pixel while glyph cells keep their
+        // integer offsets (rounding per glyph would shift the mask phase).
+        let g = [Prim {
+            rect: [3.0, 5.0, 8.0, 10.0],
+            color: [1.0; 4],
+            params: [0.0, KIND_SUBPIXEL_GLYPH, 0.0, 0.0],
+            seg: [0.0; 4],
+            uv: [0.0, 0.0, 0.1, 0.1],
+        }, Prim {
+            rect: [13.0, 5.0, 8.0, 10.0],
+            color: [1.0; 4],
+            params: [0.0, KIND_SUBPIXEL_GLYPH, 0.0, 0.0],
+            seg: [0.0; 4],
+            uv: [0.0, 0.0, 0.1, 0.1],
+        }];
+        let mut out = Vec::new();
+        emit_glyphs(&mut out, &g, 10.4, 20.6, Some([0.5; 4]), None);
+        assert_eq!(out[0].rect, [13.0, 26.0, 8.0, 10.0]);
+        assert_eq!(out[1].rect, [23.0, 26.0, 8.0, 10.0], "spacing unchanged");
+        assert_eq!(out[0].color, [0.5; 4]);
+    }
+
+    #[test]
+    fn cpu_rasterizer_blends_subpixel_channels() {
+        // RGB coverage (1, 0.5, 0) over a gray background must tint channels
+        // independently (mirrors the GPU dual-source blend).
+        let mut color = Atlas::new_rgba();
+        let data = vec![255u8, 128, 0, 0]; // r, g, b coverage, unused
+        let (ax, ay, w, h) = color.alloc_image("subpx", 1, 1, &data).unwrap();
+        let p = Prim {
+            rect: [0.0, 0.0, 1.0, 1.0],
+            color: [1.0, 1.0, 1.0, 1.0],
+            params: [0.0, KIND_SUBPIXEL_GLYPH, 0.0, 0.0],
+            seg: [ax as f32, ay as f32, 0.0, 0.0],
+            uv: color.uv(ax, ay, w, h),
+        };
+        let bg = Prim::quad(0.0, 0.0, 1.0, 1.0, 0.0, [0.2, 0.2, 0.2, 1.0]);
+        let dl = DisplayList { prims: vec![bg, p], bg: [0.2, 0.2, 0.2, 1.0] };
+        let px = rasterize_display_list(&dl, 1, 1, &Atlas::new(), &color);
+        // bg 0.2 = 51; out = 255*c + 51*(1-c) -> r=255, g=153, b=51
+        assert_eq!(&px[0..3], &[255, 153, 51]);
+    }
+
+    #[test]
+    fn visual_nav_follows_bidi_visual_order() {
+        // Pure RTL "אבג" displays left-to-right as גבא, so visual-order caret
+        // stops run logical boundaries 3, 2, 1, 0.
+        let stops = NAV_FONT.with(|f| {
+            let mut f = f.borrow_mut();
+            let fs = f.get_or_insert_with(FontSystem::new);
+            let mut buf = Buffer::new_empty(Metrics::new(14.0, 19.0));
+            {
+                let mut b = buf.borrow_with(fs);
+                b.set_size(Some(300.0), None);
+                b.set_text("אבג", Attrs::new().family(Family::SansSerif), Shaping::Advanced);
+            }
+            buf.shape_until_scroll(fs, true);
+            caret_stops(&buf, "אבג")
+        });
+        let chars: Vec<usize> = stops.iter().map(|s| byte_to_char("אבג", s.byte)).collect();
+        assert_eq!(chars, vec![3, 2, 1, 0], "visual stops for RTL run");
+        assert!(stops.windows(2).all(|w| w[0].x <= w[1].x + 0.01), "stops are left-to-right");
+
+        // Left from the logical start moves visually left = logically forward.
+        assert_eq!(visual_caret_move("אבג", 0, "left", false, 300.0, 14.0), Some(1));
+        assert_eq!(visual_caret_move("אבג", 3, "right", false, 300.0, 14.0), Some(2));
+        // Visual-left clamp at the logical end, visual-right clamp at logical start.
+        assert_eq!(visual_caret_move("אבג", 3, "left", false, 300.0, 14.0), Some(3));
+        assert_eq!(visual_caret_move("אבג", 0, "right", false, 300.0, 14.0), Some(0));
+
+        // LTR text keeps ordinary left/right stepping and home/end.
+        assert_eq!(visual_caret_move("hello", 2, "left", false, 300.0, 14.0), Some(1));
+        assert_eq!(visual_caret_move("hello", 2, "right", false, 300.0, 14.0), Some(3));
+        assert_eq!(visual_caret_move("hello", 2, "home", false, 300.0, 14.0), Some(0));
+        assert_eq!(visual_caret_move("hello", 2, "end", false, 300.0, 14.0), Some(5));
+    }
+
+    #[test]
+    fn visual_up_down_tracks_visual_column_across_wrapped_lines() {
+        // Two hard lines; up/down keeps the visual column, not the logical column.
+        let value = "abcdefgh\n12345678";
+        assert_eq!(visual_caret_move(value, 12, "up", true, 400.0, 14.0), Some(3));
+        assert_eq!(visual_caret_move(value, 3, "down", true, 400.0, 14.0), Some(12));
+        // Home/end are visual line ends.
+        assert_eq!(visual_caret_move(value, 12, "home", true, 400.0, 14.0), Some(9));
+        assert_eq!(visual_caret_move(value, 3, "end", true, 400.0, 14.0), Some(8));
+        // Soft wrap: a long single line wraps into visual lines at the text width.
+        let long = "word ".repeat(30);
+        let down = visual_caret_move(&long, 0, "down", true, 120.0, 14.0).unwrap();
+        assert!(down > 0 && down < 30, "down lands on next wrapped visual line: {down}");
+        assert_eq!(visual_caret_move(&long, down, "up", true, 120.0, 14.0), Some(0));
+    }
+
+    #[test]
+    fn highlight_rects_map_multiline_offsets_to_their_own_line() {
+        // A selection on the second paragraph must highlight only that line's glyphs.
+        let text = "first line\nsecond line";
+        let (buf, rects) = NAV_FONT.with(|f| {
+            let mut f = f.borrow_mut();
+            let fs = f.get_or_insert_with(FontSystem::new);
+            let mut buf = Buffer::new_empty(Metrics::new(14.0, 19.0));
+            {
+                let mut b = buf.borrow_with(fs);
+                b.set_size(Some(400.0), None);
+                b.set_text(text, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
+            }
+            buf.shape_until_scroll(fs, true);
+            let r = highlight_rects(&buf, text, 11, 17, 0.0, 0.0, 19.0);
+            (buf, r)
+        });
+        assert_eq!(rects.len(), 1, "second line only: {rects:?}");
+        assert!((rects[0][1] - 1.0).abs() < 0.01 || rects[0][1] > 19.0, "on line 2: {:?}", rects[0]);
+        assert!(rects[0][1] >= 19.0, "highlight on the second visual line");
+        drop(buf);
     }
 
     #[test]

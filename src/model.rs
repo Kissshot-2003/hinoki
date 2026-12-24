@@ -184,7 +184,7 @@ pub fn remove_child(node: &mut Node, id: &str) -> bool {
 }
 
 fn interactive(role: &str) -> bool {
-    matches!(role, "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch")
+    matches!(role, "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch" | "tab")
 }
 
 pub fn char_len(s: &str) -> usize { s.chars().count() }
@@ -270,25 +270,89 @@ pub fn scroll_ancestor_of(root: &Node, target_id: &str) -> Option<String> {
     walk(root, target_id, None)
 }
 
-fn leaf_height(node: &Node, scale: f32) -> f32 {
+thread_local! {
+    /// Lazy per-thread shaper used only for wrapped text/input height measurement.
+    static WRAP_FONT: std::cell::RefCell<Option<cosmic_text::FontSystem>> =
+        const { std::cell::RefCell::new(None) };
+    /// (text, width bits, font size bits) -> wrapped visual line count.
+    static WRAP_CACHE: std::cell::RefCell<(HashMap<(String, u32, u32), usize>, usize)> =
+        std::cell::RefCell::new((HashMap::new(), 0));
+}
+
+/// Number of visual lines `text` occupies at `width` pixels, measured with the
+/// real shaper (word wrap, CJK breaks and explicit newlines), so auto height
+/// matches what the display list actually draws. Cached (cap 512, cleared).
+fn wrapped_line_count(text: &str, width: f32, size: f32) -> usize {
+    if text.is_empty() { return 1; }
+    let width = width.max(1.0);
+    let key = (text.to_owned(), width.to_bits(), size.to_bits());
+    WRAP_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some(&n) = c.0.get(&key) { return n; }
+        let line_h = (size * 1.35).round().max(1.0);
+        let n = WRAP_FONT.with(|f| {
+            let mut f = f.borrow_mut();
+            let fs = f.get_or_insert_with(cosmic_text::FontSystem::new);
+            let mut buf = cosmic_text::Buffer::new_empty(cosmic_text::Metrics::new(size, line_h));
+            let mut b = buf.borrow_with(fs);
+            b.set_size(Some(width), None);
+            b.set_text(
+                text,
+                cosmic_text::Attrs::new().family(cosmic_text::Family::SansSerif),
+                cosmic_text::Shaping::Advanced,
+            );
+            drop(b);
+            buf.shape_until_scroll(fs, true);
+            buf.layout_runs().count().max(1)
+        });
+        if c.0.len() >= 512 { c.0.clear(); }
+        c.0.insert(key, n);
+        n
+    })
+}
+
+fn leaf_height(node: &Node, scale: f32, avail_w: f32) -> f32 {
     match node.role.as_str() {
         "button" => 36.0 * scale,
         "input" if node.multiline => {
-            let lines = node.value.split('\n').count().max(1) as f32;
-            (lines * node.font_size * 1.35 + 14.0).max(34.0) * scale
+            let size = node.font_size * scale;
+            let line_h = (size * 1.35).round();
+            let text_w = (avail_w - 16.0 * scale).max(1.0);
+            let lines = wrapped_line_count(&node.value, text_w, size) as f32;
+            (lines * line_h + 12.0 * scale).max(34.0 * scale)
         }
         "input" => 34.0 * scale,
         "checkbox" => 26.0 * scale,
         "slider" => 26.0 * scale,
         "radio" => 26.0 * scale,
         "switch" => 26.0 * scale,
-        "text" | "link" => (node.font_size * 1.55).max(18.0 * scale),
+        "tag" => (node.font_size * 1.55 + 6.0).max(20.0 * scale),
+        "avatar" => 36.0 * scale,
+        "text" | "link" => {
+            if node.role == "text" && node.wrap {
+                // Auto-growing wrapped paragraph: height follows the soft-wrapped
+                // line count at the width the node is actually laid out with.
+                let size = node.font_size * scale;
+                let line_h = (size * 1.35).round();
+                let text = if !node.label.is_empty() { &node.label } else { &node.value };
+                let text_w = (avail_w - 10.0 * scale).max(1.0);
+                let lines = wrapped_line_count(text, text_w, size) as f32;
+                (lines * line_h + 2.0 * scale).max(18.0 * scale)
+            } else {
+                (node.font_size * 1.55).max(18.0 * scale)
+            }
+        }
         "progress" => 16.0 * scale,
         "image" => 80.0 * scale,
         "spark" => 40.0 * scale,
         "divider" => 1.0,
         _ => 0.0,
     }
+}
+
+/// Roles laid out as a horizontal flex row (ARIA container roles included).
+pub fn is_row_role(role: &str) -> bool {
+    matches!(role, "row" | "toolbar" | "tablist" | "breadcrumb")
 }
 
 /// Clamp a resolved child width by min_width/max_width.
@@ -323,8 +387,8 @@ fn measure(node: &mut Node, scale: f32, avail_w: f32) -> f32 {
     let h = if let Some(h) = node.height {
         h * scale
     } else if node.children.is_empty() {
-        leaf_height(node, scale)
-    } else if node.role == "row" && node.wrap {
+        leaf_height(node, scale, avail_w)
+    } else if is_row_role(&node.role) && node.wrap {
         // Pack children into lines exactly like layout_inner does.
         let gap = node.gap * scale;
         let (mut cur, mut line_h, mut total, mut started) = (0.0f32, 0.0f32, 0.0f32, false);
@@ -340,7 +404,7 @@ fn measure(node: &mut Node, scale: f32, avail_w: f32) -> f32 {
             started = true;
         }
         total + line_h + pad * 2.0
-    } else if node.role == "row" {
+    } else if is_row_role(&node.role) {
         kids_max
     } else if let Some(cols) = node.columns.filter(|&c| c > 1) {
         // Grid: rows of `cols`, height = sum of row maxima.
@@ -419,7 +483,7 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
         node.content_height = 0.0;
         node.scroll_max = 0.0;
     }
-    if node.role == "row" {
+    if is_row_role(&node.role) {
         let wrap = node.wrap;
         let fixed: f32 = node.children.iter()
             .filter(|c| !c.overlay)
@@ -1162,6 +1226,40 @@ mod tests {
         let mut evs = Vec::new();
         apply_ops(&mut old, &req.ops, &mut evs).unwrap();
         assert_eq!(semantic_tree(&old, false), semantic_tree(&new, false));
+    }
+
+    #[test]
+    fn wrapped_text_and_multiline_input_grow_with_soft_wrap() {
+        // Wrapped text node: auto height follows soft-wrapped line count.
+        let mut t = Node {
+            id: "t".into(), role: "text".into(), wrap: true, font_size: 14.0,
+            label: "word ".repeat(40), ..Default::default()
+        };
+        let wide = measure(&mut t, 1.0, 900.0);
+        let narrow = measure(&mut t, 1.0, 120.0);
+        assert!(wide >= 18.0 && narrow > wide, "wide={wide} narrow={narrow}");
+        layout(&mut t, 0.0, 0.0, 120.0, narrow, 1.0);
+        assert!((t.bounds[3] - narrow).abs() < 0.01, "layout uses measured height");
+
+        // Without wrap the text node keeps a single line height.
+        let mut plain = Node {
+            id: "p".into(), role: "text".into(), font_size: 14.0,
+            label: "word ".repeat(40), ..Default::default()
+        };
+        assert_eq!(measure(&mut plain, 1.0, 120.0), measure(&mut plain, 1.0, 900.0));
+
+        // Multiline input: hard newlines and long soft-wrapped lines both add height.
+        let mut m = Node {
+            id: "m".into(), role: "input".into(), multiline: true, font_size: 14.0,
+            value: "x".repeat(80), ..Default::default()
+        };
+        let h_wide = measure(&mut m, 1.0, 1200.0);
+        let h_narrow = measure(&mut m, 1.0, 120.0);
+        assert_eq!(h_wide, 34.0, "single visual line clamps to the min height");
+        assert!(h_narrow > h_wide, "soft wrap adds lines: {h_narrow} vs {h_wide}");
+        m.value = "one\ntwo\nthree".into();
+        let two_newlines = measure(&mut m, 1.0, 1200.0);
+        assert!((two_newlines - (3.0 * 19.0 + 12.0)).abs() < 0.01, "{two_newlines}");
     }
 
     #[test]

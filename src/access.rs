@@ -12,7 +12,7 @@ use accesskit::{
     TextPosition, TextSelection, Toggled, TreeId, TreeInfo, TreeUpdate,
 };
 
-use crate::model::{effective_sel, layout, Node};
+use crate::model::{effective_sel, Node};
 use crate::renderer::AppState;
 
 fn role_of(node: &Node, is_root: bool) -> Role {
@@ -33,6 +33,13 @@ fn role_of(node: &Node, is_root: bool) -> Role {
         "image" => Role::Image,
         "slider" => Role::Slider,
         "scroll" => Role::ScrollView,
+        "alert" => Role::Alert,
+        "tag" => Role::Label,
+        "avatar" => Role::Image,
+        "breadcrumb" => Role::Navigation,
+        "toolbar" => Role::Toolbar,
+        "tablist" => Role::TabList,
+        "tab" => Role::Tab,
         "divider" => Role::GenericContainer,
         _ => Role::GenericContainer,
     }
@@ -106,6 +113,13 @@ fn visit(
             let value = if !node.label.is_empty() { &node.label } else { &node.value };
             if !value.is_empty() {
                 ax.set_value(value);
+            }
+        }
+        "tab" => {
+            ax.set_selected(node.value == "1");
+            if node.enabled {
+                ax.add_action(Action::Click);
+                ax.add_action(Action::Focus);
             }
         }
         "button" | "link" if node.enabled => {
@@ -215,7 +229,7 @@ pub fn build_tree_update(state: &AppState) -> TreeUpdate {
     let focus = state.focus.lock().unwrap().clone();
     let mut ids = state.ax_ids.lock().unwrap();
     let mut tree = state.tree.write().unwrap();
-    layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+    state.ensure_layout(&mut tree, w, h, 1.0);
 
     let mut nodes = Vec::with_capacity(tree.children.len() * 2 + 6);
     let mut rev = HashMap::new();
@@ -290,6 +304,7 @@ pub fn ax_tree_json(state: &AppState) -> serde_json::Value {
             "label": ax.label().unwrap_or(""),
             "value": ax.value().unwrap_or(""),
             "toggled": ax.toggled().map(|t| format!("{t:?}")),
+            "selected": ax.is_selected(),
             "numeric_value": ax.numeric_value(),
             "selection": ax.text_selection().map(|t| [t.anchor.character_index, t.focus.character_index]),
             "scroll_y": ax.scroll_y(),

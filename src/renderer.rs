@@ -11,7 +11,7 @@ use std::{
 
 use accesskit::{Action, ActionData};
 use accesskit_winit::{Event as AxEvent, WindowEvent as AxWindowEvent};
-use cosmic_text::{FontSystem, SwashCache};
+use cosmic_text::FontSystem;
 use unicode_segmentation::UnicodeSegmentation;
 use serde_json::{json, Value};
 use winit::{
@@ -24,12 +24,12 @@ use winit::{
 };
 
 use crate::display::{
-    build_display_list, hit_input_char_index, rasterize_display_list,
+    build_display_list, build_prims, hit_input_char_index, rasterize_display_list,
     Atlas, Prim, ShapeCache, ATLAS_SIZE,
 };
 use crate::model::{
-    apply_ops, byte_to_char, char_len, char_to_byte, char_to_line_col, default_tree,
-    effective_sel, find, find_mut, get_prop, hit_test, layout, line_col_to_char, line_starts,
+    apply_ops, byte_to_char, char_len, char_to_byte, default_tree,
+    effective_sel, find, find_mut, get_prop, hit_test, layout, line_starts,
     max_input_chars, scrollbar_geometry, scroll_ancestor_of, semantic_tree, set_prop,
     ImeState, Node, PatchOp, PatchRequest,
 };
@@ -55,20 +55,60 @@ fn clipboard_read() -> String {
     CLIP_FALLBACK.get().map(|m| m.lock().unwrap().clone()).unwrap_or_default()
 }
 
-// wasm has no native clipboard here: keep an in-memory fallback (the browser
-// clipboard needs async user-gesture APIs, a later step).
+// Browser clipboard: `navigator.clipboard` is async and gesture-gated, so the
+// synchronous copy path mirrors into CLIP_FALLBACK and asks the browser to
+// update the real clipboard in the background; paste returns the mirror and
+// refreshes it asynchronously for the next paste (browser-read content lands
+// one paste later).
 #[cfg(target_arch = "wasm32")]
 fn clipboard_write(text: &str) {
     match CLIP_FALLBACK.get() {
         Some(m) => *m.lock().unwrap() = text.to_owned(),
         None => { let _ = CLIP_FALLBACK.set(Mutex::new(text.to_owned())); }
     }
+    if let Some(clip) = browser_clipboard() {
+        let t = text.to_owned();
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = wasm_bindgen_futures::JsFuture::from(clip.write_text(&t)).await;
+        });
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
 fn clipboard_read() -> String {
+    if let Some(clip) = browser_clipboard() {
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Ok(js) = wasm_bindgen_futures::JsFuture::from(clip.read_text()).await {
+                if let Some(s) = js.as_string() {
+                    if let Some(m) = CLIP_FALLBACK.get() { *m.lock().unwrap() = s; }
+                }
+            }
+        });
+    }
     CLIP_FALLBACK.get().map(|m| m.lock().unwrap().clone()).unwrap_or_default()
 }
+
+#[cfg(target_arch = "wasm32")]
+fn browser_clipboard() -> Option<web_sys::Clipboard> {
+    web_sys::window().map(|w| w.navigator().clipboard())
+}
+
+// Browser GPU init is asynchronous (adapter/device requests return promises);
+// completed `Gpu`s land here and the event loop drains them on wake.
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// Finished async GPU initializations waiting to be attached to windows.
+    static PENDING_GPUS: std::cell::RefCell<Vec<(Arc<AppState>, Gpu)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(target_arch = "wasm32")]
+fn take_pending_gpus() -> Vec<(Arc<AppState>, Gpu)> {
+    PENDING_GPUS.with(|q| std::mem::take(&mut *q.borrow_mut()))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn take_pending_gpus() -> Vec<(Arc<AppState>, Gpu)> { Vec::new() }
 
 /// User events multiplexed onto the winit event loop: wakeups and AccessKit requests.
 #[derive(Debug)]
@@ -117,6 +157,12 @@ pub struct AppState {
     /// Text-edit history for Ctrl+Z / Ctrl+Y.
     pub undo: Mutex<Vec<EditSnapshot>>,
     pub redo: Mutex<Vec<EditSnapshot>>,
+    /// Bumped on every tree mutation; lets frames reuse a completed layout.
+    pub tree_version: AtomicU64,
+    /// (tree_version, width, height, scale bits) of the layout currently in the tree.
+    pub laid_out: Mutex<Option<(u64, u32, u32, u32)>>,
+    /// Number of full layout passes actually executed (observability / tests).
+    pub layout_count: AtomicU64,
 }
 
 /// Pre-edit state of one input, for undo/redo.
@@ -184,6 +230,7 @@ pub fn tick_animations(state: &AppState, dt: f32) -> usize {
             if let Some(n) = find_mut(&mut tree, &id) { set_prop(n, &prop, v); }
         }
     }
+    state.touch();
     state.notify();
     active
 }
@@ -215,7 +262,28 @@ impl AppState {
             anims: Mutex::new(HashMap::new()),
             undo: Mutex::new(Vec::new()),
             redo: Mutex::new(Vec::new()),
+            tree_version: AtomicU64::new(1),
+            laid_out: Mutex::new(None),
+            layout_count: AtomicU64::new(0),
         }
+    }
+
+    /// Mark the tree as mutated so cached layout and frames are recomputed.
+    pub fn touch(&self) {
+        self.tree_version.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Lay out the tree only if it changed or the viewport/scale changed since the
+    /// last pass. Returns true when a layout pass actually ran. The caller must
+    /// hold the tree write lock; layout is deterministic for a given version.
+    pub fn ensure_layout(&self, tree: &mut Node, w: u32, h: u32, scale: f32) -> bool {
+        let key = (self.tree_version.load(Ordering::SeqCst), w.max(1), h.max(1), scale.to_bits());
+        let mut stamp = self.laid_out.lock().unwrap();
+        if *stamp == Some(key) { return false; }
+        crate::model::layout(tree, 0.0, 0.0, w.max(1) as f32, h.max(1) as f32, scale);
+        *stamp = Some(key);
+        self.layout_count.fetch_add(1, Ordering::SeqCst);
+        true
     }
 
     pub fn notify(&self) {
@@ -241,7 +309,7 @@ impl AppState {
         let ime = self.ime.lock().unwrap().clone();
         let (w, h) = *self.viewport.read().unwrap();
         let mut tree = self.tree.write().unwrap();
-        crate::model::layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+        self.ensure_layout(&mut tree, w, h, 1.0);
         let mut out = semantic_tree(&tree, compact);
         if let Some(id) = focus {
             attach_ime(&mut out, &id, &ime);
@@ -283,7 +351,8 @@ fn commit_patch_inner(state: &AppState, req: &PatchRequest, record: bool) -> Res
         // apply_ops journals its mutations and rolls back on failure, so this is
         // atomic without cloning the whole tree first.
         apply_ops(&mut tree, &req.ops, &mut events)?;
-        layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+        state.touch();
+        state.ensure_layout(&mut tree, w, h, 1.0);
     }
     for e in &events {
         state.push_event(e.clone());
@@ -505,7 +574,7 @@ fn focused_input(state: &AppState) -> Option<([f32; 4], String, f32)> {
     let focus = state.focus.lock().unwrap().clone()?;
     let (w, h) = *state.viewport.read().unwrap();
     let mut tree = state.tree.write().unwrap();
-    crate::model::layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+    state.ensure_layout(&mut tree, w, h, 1.0);
     crate::model::find(&tree, &focus)
         .filter(|n| n.role == "input")
         .map(|n| (n.bounds, n.value.clone(), n.font_size))
@@ -739,7 +808,7 @@ fn word_next_char(s: &str, pos: usize) -> usize {
 fn collect_interactive(node: &Node, out: &mut Vec<String>) {
     if node.culled { return; }
     if node.enabled
-        && matches!(node.role.as_str(), "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch")
+        && matches!(node.role.as_str(), "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch" | "tab")
     {
         out.push(node.id.clone());
     }
@@ -786,10 +855,11 @@ pub fn handle_edit_key(
     let info = {
         let tree = state.tree.read().unwrap();
         find(&tree, &id).filter(|n| n.enabled).map(|n| {
-            (n.role.clone(), n.value.clone(), effective_sel(n), n.multiline)
+            (n.role.clone(), n.value.clone(), effective_sel(n), n.multiline,
+             (n.bounds[2] - 16.0).max(1.0), n.font_size)
         })
     };
-    let Some((role, value, sel, multiline)) = info else { return false };
+    let Some((role, value, sel, multiline, text_w, font_size)) = info else { return false };
     // Focused non-text controls (reached by Tab / Shift+Tab / UIA focus):
     // Enter / Space activate, arrows and Home/End drive sliders, Escape drops
     // focus. Everything funnels into the same `dispatch_action` path as clicks.
@@ -957,38 +1027,25 @@ pub fn handle_edit_key(
             return true;
         }
         "left" | "right" | "home" | "end" | "up" | "down" => {
+            // Visual (bidi-aware) movement: left/right follow visual order, up/down
+            // keep the visual column across wrapped lines, home/end hit visual line
+            // ends. Falls back to logical grapheme stepping if shaping fails.
+            let vis = |dir: &str| crate::display::visual_caret_move(&value, focus, dir, multiline, text_w, font_size);
             let nf = match k.as_str() {
                 "left" => {
                     if !shift && lo != hi { lo }
                     else if ctrl { word_prev_char(&value, focus) }
-                    else { prev_grapheme_char(&value, focus) }
+                    else { vis("left").unwrap_or_else(|| prev_grapheme_char(&value, focus)) }
                 }
                 "right" => {
                     if !shift && lo != hi { hi }
                     else if ctrl { word_next_char(&value, focus) }
-                    else { next_grapheme_char(&value, focus) }
+                    else { vis("right").unwrap_or_else(|| next_grapheme_char(&value, focus)) }
                 }
-                "home" => {
-                    let (line, _) = char_to_line_col(&value, focus);
-                    let starts = line_starts(&value);
-                    byte_to_char(&value, starts[line.min(starts.len() - 1)])
-                }
-                "end" => {
-                    let (line, _) = char_to_line_col(&value, focus);
-                    let starts = line_starts(&value);
-                    let ls = starts[line.min(starts.len() - 1)];
-                    let mut le = starts.get(line + 1).copied().unwrap_or(value.len());
-                    if le > ls && value.as_bytes()[le - 1] == b'\n' { le -= 1; }
-                    byte_to_char(&value, le)
-                }
-                "up" if multiline => {
-                    let (line, col) = char_to_line_col(&value, focus);
-                    line_col_to_char(&value, line.saturating_sub(1), col)
-                }
-                "down" if multiline => {
-                    let (line, col) = char_to_line_col(&value, focus);
-                    line_col_to_char(&value, line + 1, col)
-                }
+                "home" => if ctrl { 0 } else { vis("home").unwrap_or(0) },
+                "end" => if ctrl { len } else { vis("end").unwrap_or(len) },
+                "up" if multiline => vis("up").unwrap_or(focus),
+                "down" if multiline => vis("down").unwrap_or(focus),
                 _ => focus,
             };
             let na = if shift { anchor } else { nf };
@@ -1031,7 +1088,7 @@ thread_local! {
 
 pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Result<(), String> {
     *state.viewport.write().unwrap() = (width, height);
-    let mut sc = SwashCache::new();
+    let mut sc = crate::display::GlyphRasterizer::new();
     let mut atlas = Atlas::new();
     let mut color_atlas = Atlas::new_rgba();
     let mut tree = state.tree.read().unwrap().clone();
@@ -1054,8 +1111,12 @@ pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Resu
     Ok(())
 }
 
-/// Single-pass instanced SDF uber-quad + R8 glyph atlas shader.
-const SHADER: &str = r#"
+/// Single-pass instanced SDF uber-quad + glyph atlas shader (shared part).
+/// Subpixel text coverage needs per-channel blending: the fragment shader then
+/// writes two outputs (`@blend_src(0/1)`) and the pipeline blends with
+/// `One / OneMinusSrc1`. Adapters without dual-source blending use `FS_SINGLE`,
+/// which folds the RGB coverage into one alpha value.
+const SHADER_HEAD: &str = r#"
 struct Prim {
   rect: vec4<f32>,
   color: vec4<f32>,
@@ -1109,33 +1170,100 @@ struct VO {
   return o;
 }
 
-@fragment fn fs(i: VO) -> @location(0) vec4<f32> {
+fn sdf_cov(i: VO) -> f32 {
   let kind = i.params.y;
-  var cov = 0.0;
   if (kind < 0.5) {
     let r = min(i.params.x, min(i.rect.z, i.rect.w) * 0.5);
     let q = abs(i.local - (i.rect.xy + i.rect.zw * 0.5)) - (i.rect.zw * 0.5 - vec2<f32>(r));
     let d = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
-    cov = clamp(0.5 - d, 0.0, 1.0);
-  } else if (kind < 1.5) {
+    return clamp(0.5 - d, 0.0, 1.0);
+  }
+  if (kind < 1.5) {
     let a = i.params.zw;
     let b = i.seg.xy;
     let pa = i.local - a;
     let ba = b - a;
     let t = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
     let d = length(pa - ba * t) - i.seg.z * 0.5;
-    cov = clamp(0.5 - d, 0.0, 1.0);
-  } else if (kind < 2.5) {
-    let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
-    let uv = mix(i.uv.xy, i.uv.zw, t);
-    cov = textureSample(atlas_tex, atlas_samp, uv).r;
-  } else {
-    let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
-    let uv = mix(i.uv.xy, i.uv.zw, t);
-    let c = textureSample(color_tex, color_samp, uv);
-    return vec4<f32>(c.rgb, c.a * i.color.a);
+    return clamp(0.5 - d, 0.0, 1.0);
   }
-  return vec4<f32>(i.color.rgb, cov * i.color.a);
+  if (kind < 2.5) {
+    let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
+    let uv = mix(i.uv.xy, i.uv.zw, t);
+    return textureSample(atlas_tex, atlas_samp, uv).r;
+  }
+  return 0.0;
+}
+
+fn atlas_uv(i: VO) -> vec2<f32> {
+  let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
+  return mix(i.uv.xy, i.uv.zw, t);
+}
+"#;
+
+/// Dual-source variant: output 0 is premultiplied color, output 1 is the
+/// per-channel alpha used by `OneMinusSrc1`.
+const FS_DUAL: &str = r#"
+struct FragOut {
+  @location(0) @blend_src(0) color: vec4<f32>,
+  @location(0) @blend_src(1) alpha: vec4<f32>,
+};
+@fragment fn fs(i: VO) -> FragOut {
+  let kind = i.params.y;
+  var out: FragOut;
+  if (kind < 4.5) {
+    let a = sdf_cov(i) * i.color.a;
+    let c = i.color.rgb * a;
+    let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
+    if (kind > 2.5 && kind < 3.5) {
+      // Color glyph (emoji): texture alpha modulates the prim alpha.
+      let tc = textureSample(color_tex, color_samp, mix(i.uv.xy, i.uv.zw, t));
+      let ca = tc.a * i.color.a;
+      out.color = vec4<f32>(tc.rgb * ca, ca);
+      out.alpha = vec4<f32>(ca, ca, ca, ca);
+      return out;
+    }
+    out.color = vec4<f32>(c, a);
+    out.alpha = vec4<f32>(a, a, a, a);
+    return out;
+  }
+  if (kind < 5.5) {
+    // Subpixel glyph: RGB coverage from the RGBA atlas.
+    let cov = textureSample(color_tex, color_samp, atlas_uv(i)).rgb;
+    let a = max(cov.r, max(cov.g, cov.b)) * i.color.a;
+    out.color = vec4<f32>(i.color.rgb * cov * i.color.a, a);
+    out.alpha = vec4<f32>(cov * i.color.a, a);
+    return out;
+  }
+  // Image: RGBA atlas, prim alpha modulates.
+  let tc = textureSample(color_tex, color_samp, atlas_uv(i));
+  let ca = tc.a * i.color.a;
+  out.color = vec4<f32>(tc.rgb * ca, ca);
+  out.alpha = vec4<f32>(ca, ca, ca, ca);
+  return out;
+}
+"#;
+
+/// Fallback without dual-source blending: standard source-over alpha; subpixel
+/// coverage collapses to its average.
+const FS_SINGLE: &str = r#"
+@fragment fn fs(i: VO) -> @location(0) vec4<f32> {
+  let kind = i.params.y;
+  if (kind < 4.5) {
+    let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
+    if (kind > 2.5 && kind < 3.5) {
+      let tc = textureSample(color_tex, color_samp, mix(i.uv.xy, i.uv.zw, t));
+      return vec4<f32>(tc.rgb, tc.a * i.color.a);
+    }
+    return vec4<f32>(i.color.rgb, sdf_cov(i) * i.color.a);
+  }
+  if (kind < 5.5) {
+    let cov = textureSample(color_tex, color_samp, atlas_uv(i)).rgb;
+    let a = (cov.r + cov.g + cov.b) / 3.0 * i.color.a;
+    return vec4<f32>(i.color.rgb, a);
+  }
+  let tc = textureSample(color_tex, color_samp, atlas_uv(i));
+  return vec4<f32>(tc.rgb, tc.a * i.color.a);
 }
 "#;
 
@@ -1178,9 +1306,11 @@ struct Gpu {
     uniform_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     font_system: FontSystem,
-    swash_cache: SwashCache,
+    glyph_raster: crate::display::GlyphRasterizer,
     shape_cache: ShapeCache,
     ax: accesskit_winit::Adapter,
+    /// Reused instance buffer (capacity kept across frames).
+    prim_buf: Vec<Prim>,
     width: u32,
     height: u32,
 }
@@ -1199,10 +1329,31 @@ impl Gpu {
             })
             .await
             .map_err(|e| e.to_string())?;
-        let (device, queue) = adapter
-            .request_device(&wgpu::DeviceDescriptor::default())
-            .await
-            .map_err(|e| e.to_string())?;
+        // Dual-source blending gives ClearType-style per-channel alpha for
+        // subpixel glyph coverage. Supported by DX12/Vulkan/Metal adapters
+        // (WARP included); WebGPU in browsers and some software adapters lack
+        // it and fall back to the single-source shader.
+        let mut dual = adapter.features().contains(wgpu::Features::DUAL_SOURCE_BLENDING);
+        let desc = wgpu::DeviceDescriptor {
+            required_features: if dual {
+                wgpu::Features::DUAL_SOURCE_BLENDING
+            } else {
+                wgpu::Features::empty()
+            },
+            ..Default::default()
+        };
+        let (device, queue) = match adapter.request_device(&desc).await {
+            Ok(pair) => pair,
+            Err(e) if dual => {
+                let _ = e;
+                dual = false;
+                adapter
+                    .request_device(&wgpu::DeviceDescriptor::default())
+                    .await
+                    .map_err(|e| e.to_string())?
+            }
+            Err(e) => return Err(e.to_string()),
+        };
         let size = window.inner_size();
         let width = size.width.max(1);
         let height = size.height.max(1);
@@ -1217,9 +1368,15 @@ impl Gpu {
         };
         surface.configure(&device, &config);
 
+        let shader_src = format!(
+            "{}{}{}",
+            if dual { "enable dual_source_blending;\n" } else { "" },
+            SHADER_HEAD,
+            if dual { FS_DUAL } else { FS_SINGLE },
+        );
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("vela-sdf-uberquad"),
-            source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+            source: wgpu::ShaderSource::Wgsl(shader_src.into()),
         });
         let attributes = &[
             wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 0, shader_location: 0 },
@@ -1250,7 +1407,23 @@ impl Gpu {
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: config.format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    blend: Some(if dual {
+                        // out = S0 + D * (1 - S1) per channel: S0 is premultiplied color.
+                        wgpu::BlendState {
+                            color: wgpu::BlendComponent {
+                                src_factor: wgpu::BlendFactor::One,
+                                dst_factor: wgpu::BlendFactor::OneMinusSrc1,
+                                operation: wgpu::BlendOperation::Add,
+                            },
+                            alpha: wgpu::BlendComponent {
+                                src_factor: wgpu::BlendFactor::One,
+                                dst_factor: wgpu::BlendFactor::OneMinusSrc1Alpha,
+                                operation: wgpu::BlendOperation::Add,
+                            },
+                        }
+                    } else {
+                        wgpu::BlendState::ALPHA_BLENDING
+                    }),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),
@@ -1321,8 +1494,9 @@ impl Gpu {
             color_texture, color_atlas: Atlas::new_rgba(),
             instance_buffer, instance_capacity,
             uniform_buffer, bind_group,
-            font_system: FontSystem::new(), swash_cache: SwashCache::new(),
+            font_system: FontSystem::new(), glyph_raster: crate::display::GlyphRasterizer::new(),
             shape_cache: ShapeCache::new(),
+            prim_buf: Vec::with_capacity(256),
             ax, width, height,
         })
     }
@@ -1346,18 +1520,22 @@ impl Gpu {
         let scale = self.window.scale_factor() as f32;
         let focus = state.focus.lock().unwrap().clone();
         let ime = state.ime.lock().unwrap().clone();
-        let dl = {
+        // Hover/tooltip repaints reuse the layout computed for the current tree
+        // version: only prim emission runs, not the full measure/layout pass.
+        let mut prims = std::mem::take(&mut self.prim_buf);
+        let bg = {
             let mut tree = state.tree.write().unwrap();
-            build_display_list(
-                &mut tree, self.width, self.height, scale,
-                &mut self.font_system, &mut self.swash_cache, &mut self.atlas,
+            state.ensure_layout(&mut tree, self.width, self.height, scale);
+            build_prims(
+                &tree, self.width, self.height, scale,
+                &mut self.font_system, &mut self.glyph_raster, &mut self.atlas,
                 &mut self.color_atlas, &mut self.shape_cache,
                 focus.as_deref(), Some(&ime),
-                hover, Some(pointer),
+                hover, Some(pointer), &mut prims,
             )
         };
         state.draw_count.fetch_add(1, Ordering::SeqCst);
-        state.prim_count.store(dl.prims.len(), Ordering::SeqCst);
+        state.prim_count.store(prims.len(), Ordering::SeqCst);
 
         // Upload only the atlas regions touched by new glyphs (full-stride rows).
         upload_atlas(&self.queue, &self.atlas_texture, &mut self.atlas);
@@ -1365,7 +1543,7 @@ impl Gpu {
         self.queue.write_buffer(&self.uniform_buffer, 0,
             bytemuck::cast_slice(&[self.width as f32, self.height as f32, 0.0f32, 0.0f32]));
 
-        let bytes = bytemuck::cast_slice(&dl.prims);
+        let bytes = bytemuck::cast_slice(&prims);
         if bytes.len() > self.instance_capacity {
             self.instance_capacity = (bytes.len() * 2).max(80 * 1024);
             self.instance_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1376,6 +1554,7 @@ impl Gpu {
             });
         }
         self.queue.write_buffer(&self.instance_buffer, 0, bytes);
+        self.prim_buf = prims;
 
         let current = self.surface.get_current_texture();
         let tex = match current {
@@ -1391,7 +1570,6 @@ impl Gpu {
         let view = tex.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         {
-            let bg = dl.bg;
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -1408,7 +1586,7 @@ impl Gpu {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &self.bind_group, &[]);
             pass.set_vertex_buffer(0, self.instance_buffer.slice(..));
-            pass.draw(0..6, 0..dl.prims.len() as u32);
+            pass.draw(0..6, 0..self.prim_buf.len() as u32);
         }
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(tex);
@@ -1419,7 +1597,7 @@ impl Gpu {
 fn cursor_icon_for(role: Option<&str>) -> CursorIcon {
     match role {
         Some("input") => CursorIcon::Text,
-        Some("button" | "link" | "checkbox" | "switch" | "radio" | "slider") => CursorIcon::Pointer,
+        Some("button" | "link" | "checkbox" | "switch" | "radio" | "slider" | "tab") => CursorIcon::Pointer,
         _ => CursorIcon::Default,
     }
 }
@@ -1437,6 +1615,8 @@ struct WindowUnit {
     last_tick: std::time::Instant,
     /// (time, x, y, click count) for double/triple click detection.
     last_click: Option<(std::time::Instant, f32, f32, u8)>,
+    /// wasm: `Gpu::new` is still awaiting the browser adapter/device.
+    gpu_pending: bool,
 }
 
 impl WindowUnit {
@@ -1446,6 +1626,7 @@ impl WindowUnit {
             last_cursor: (0.0, 0.0), last_hover: None,
             modifiers: ModifiersState::empty(), drag_select: None, drag_scroll: None,
             last_tick: std::time::Instant::now(), last_click: None,
+            gpu_pending: false,
         }
     }
 
@@ -1748,8 +1929,20 @@ impl AppHandler {
     /// Create windows (and GPU surfaces) for units that do not have one yet.
     /// AccessKit requires the adapter to be created before the window is visible.
     fn ensure_windows(&mut self, event_loop: &ActiveEventLoop) {
+        // Attach asynchronously initialized browser GPUs to their windows.
+        for (state, g) in take_pending_gpus() {
+            if let Some(u) = self.windows.iter_mut().find(|u| u.gpu.is_none() && Arc::ptr_eq(&u.state, &state)) {
+                *u.state.ax_scale.lock().unwrap() = g.window.scale_factor();
+                u.window_id = Some(g.window.id());
+                g.window.set_visible(true);
+                sync_ime(&u.state, Some(&g.window));
+                g.window.request_redraw();
+                u.gpu = Some(g);
+                u.gpu_pending = false;
+            }
+        }
         for u in &mut self.windows {
-            if u.gpu.is_some() { continue; }
+            if u.gpu.is_some() || u.gpu_pending { continue; }
             let window = Arc::new(
                 event_loop
                     .create_window(
@@ -1762,6 +1955,29 @@ impl AppHandler {
             );
             let proxy = u.state.proxy.lock().unwrap().clone().expect("event loop proxy");
             let ax = accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, proxy);
+            #[cfg(target_arch = "wasm32")]
+            {
+                // pollster cannot block the browser thread: await the adapter/device
+                // on the microtask queue and wake the event loop when ready.
+                u.gpu_pending = true;
+                let state = u.state.clone();
+                let wake_state = state.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    match Gpu::new(window, ax).await {
+                        Ok(g) => {
+                            PENDING_GPUS.with(|q| q.borrow_mut().push((state, g)));
+                        }
+                        Err(e) => {
+                            web_sys::console::error_1(&format!("[vela] GPU init failed: {e}").into());
+                            state.running.store(false, Ordering::SeqCst);
+                        }
+                    }
+                    if let Some(p) = wake_state.proxy.lock().unwrap().as_ref() {
+                        let _ = p.send_event(AppEvent::Wake);
+                    }
+                });
+            }
+            #[cfg(not(target_arch = "wasm32"))]
             match pollster::block_on(Gpu::new(window, ax)) {
                 Ok(g) => {
                     *u.state.ax_scale.lock().unwrap() = g.window.scale_factor();
@@ -1788,6 +2004,18 @@ impl ApplicationHandler<AppEvent> for AppHandler {
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: AppEvent) {
         self.drain_pending();
+        // A finished async GPU init arrives as a Wake: attach it before waking.
+        for (state, g) in take_pending_gpus() {
+            if let Some(u) = self.windows.iter_mut().find(|u| u.gpu.is_none() && Arc::ptr_eq(&u.state, &state)) {
+                *u.state.ax_scale.lock().unwrap() = g.window.scale_factor();
+                u.window_id = Some(g.window.id());
+                g.window.set_visible(true);
+                sync_ime(&u.state, Some(&g.window));
+                g.window.request_redraw();
+                u.gpu = Some(g);
+                u.gpu_pending = false;
+            }
+        }
         match event {
             AppEvent::Wake => {
                 // Close windows whose app was stopped, wake the rest.
@@ -1971,6 +2199,21 @@ pub fn run_loop(state: Arc<AppState>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layout_skipped_when_tree_unchanged() {
+        let st = AppState::new();
+        let mut tree = default_tree();
+        assert!(st.ensure_layout(&mut tree, 960, 640, 1.0));
+        assert!(!st.ensure_layout(&mut tree, 960, 640, 1.0), "unchanged frame reuses layout");
+        assert!(!st.ensure_layout(&mut tree, 960, 640, 1.0));
+        st.touch();
+        assert!(st.ensure_layout(&mut tree, 960, 640, 1.0), "mutation forces a new pass");
+        assert!(!st.ensure_layout(&mut tree, 960, 640, 1.0));
+        assert!(st.ensure_layout(&mut tree, 800, 640, 1.0), "resize forces a new pass");
+        assert!(st.ensure_layout(&mut tree, 800, 640, 1.5), "scale change forces a new pass");
+        assert_eq!(st.layout_count.load(Ordering::SeqCst), 4);
+    }
 
     #[test]
     fn cursor_icon_follows_role() {

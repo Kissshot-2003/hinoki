@@ -36,6 +36,7 @@ impl App {
         // Same commit lock as commit_patch so a concurrent patch cannot be lost.
         let _commit = self.state.patch_lock.lock().unwrap();
         *self.state.tree.write().unwrap() = node;
+        self.state.touch();
         self.state.notify();
         Ok(())
     }
@@ -51,7 +52,7 @@ impl App {
     fn inspect(&self, max_tokens: usize, max_depth: usize) -> String {
         let (w, h) = *self.state.viewport.read().unwrap();
         let mut tree = self.state.tree.write().unwrap();
-        layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+        self.state.ensure_layout(&mut tree, w, h, 1.0);
         let (view, est, truncated) = budget_tree(&tree, max_tokens, max_depth);
         serde_json::to_string_pretty(&json!({
             "est_tokens": est, "truncated": truncated, "tree": view
@@ -62,7 +63,7 @@ impl App {
     fn diff_tree(&self) -> String {
         let (w, h) = *self.state.viewport.read().unwrap();
         let mut tree = self.state.tree.write().unwrap();
-        layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+        self.state.ensure_layout(&mut tree, w, h, 1.0);
         let mut snap = self.state.snapshot.lock().unwrap();
         let out = match snap.as_ref() {
             Some(old) => json!({"ok": true, "tx": "diff", "ops": diff_nodes(old, &tree)}),
@@ -106,7 +107,7 @@ impl App {
     fn hit_test(&self, x: f32, y: f32) -> Option<String> {
         let (w, h) = *self.state.viewport.read().unwrap();
         let mut tree = self.state.tree.write().unwrap();
-        layout(&mut tree, 0.0, 0.0, w as f32, h as f32, 1.0);
+        self.state.ensure_layout(&mut tree, w, h, 1.0);
         crate::model::hit_test(&tree, x, y)
     }
 
@@ -217,6 +218,11 @@ impl App {
         self.state.prim_count.load(Ordering::SeqCst)
     }
 
+    /// Full layout passes actually executed (hover-only frames must not add any).
+    fn layout_count(&self) -> u64 {
+        self.state.layout_count.load(Ordering::SeqCst)
+    }
+
     /// Whether a screen reader / UIA client has activated the AccessKit tree.
     fn ax_active(&self) -> bool {
         self.state.ax_active.load(Ordering::SeqCst)
@@ -253,7 +259,7 @@ impl App {
     fn bench_build(&self, width: u32, height: u32, iters: usize) -> f64 {
         let mut tree = self.state.tree.read().unwrap().clone();
         let mut fs = cosmic_text::FontSystem::new();
-        let mut sc = cosmic_text::SwashCache::new();
+        let mut sc = crate::display::GlyphRasterizer::new();
         let mut atlas = crate::display::Atlas::new();
         let mut color_atlas = crate::display::Atlas::new_rgba();
         let mut cache = crate::display::ShapeCache::new();
@@ -295,6 +301,7 @@ impl App {
                     let node = serde_json::from_value(v["data"].clone())
                         .map_err(|e| PyValueError::new_err(format!("bad tree in trace: {e}")))?;
                     *self.state.tree.write().unwrap() = node;
+                    self.state.touch();
                     applied += 1;
                 }
                 Some("patch") => {
@@ -308,6 +315,7 @@ impl App {
                         .map_err(|e| PyValueError::new_err(format!("replay failed: {e}")))?;
                     layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
                     *self.state.tree.write().unwrap() = candidate;
+                    self.state.touch();
                     events += evs.len();
                     for e in evs {
                         self.state.push_event(e);

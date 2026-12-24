@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vela · Web (wasm) Demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f1420; color: #e6eaf2;
+                 font-family: system-ui, "Segoe UI", sans-serif; }
+    body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+    #status { font-size: 13px; color: #9aa5b8; min-height: 18px; }
+    canvas { border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.45); background: #f4f6fa; }
+  </style>
+</head>
+<body>
+  <div id="status">正在加载 wasm…</div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

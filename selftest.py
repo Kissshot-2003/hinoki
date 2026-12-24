@@ -7,10 +7,10 @@ import time
 
 import vela
 from vela_api import (
-    badge, button, checkbox, col, Collapsing, divider, Dropdown, find_node, grid,
-    hex_color, img, input as inp, link, menu, modal, patch, password, progress,
-    radio, row, scroll, slider, span, sparkline, switch, table, Tabs, text,
-    textarea, Theme, Toast,
+    alert, avatar, badge, breadcrumb, button, checkbox, col, Collapsing, divider, Dropdown,
+    find_node, grid, hex_color, img, input as inp, link, menu, modal, patch, password,
+    progress, radio, row, scroll, slider, span, sparkline, Stepper, switch, table, TabList,
+    Tabs, tag, text, textarea, Theme, Toast, toolbar,
 )
 
 
@@ -751,6 +751,173 @@ def main():
     rb.render_png("rtl_mix.png", 360, 160)
     os.remove("rtl_mix.png")
     print("[PASS] RTL mixed text: logical selection/edit + bidi render")
+
+    # 9.19 crisp text: subpixel (RGB) antialiasing produces channel fringes at glyph edges
+    cr = vela.App()
+    cr.set_tree(col("root", bg=hex_color("#FFFFFF"), padding=8)
+                .child(text("cr", "Crisp 清晰文字 lI1", font_size=16, height=28,
+                            fg=hex_color("#000000"))).to_json())
+    cr.render_png("crisp_check.png", 320, 56)
+    _im = _Img.open("crisp_check.png").convert("RGB")
+    _px = _im.load()
+    dark = fringe = 0
+    for yy in range(56):
+        for xx in range(320):
+            r, g, b = _px[xx, yy]
+            if max(r, g, b) < 80:
+                dark += 1
+            elif min(r, g, b) < 250 and (abs(r - g) + abs(g - b) + abs(r - b)) >= 8:
+                fringe += 1
+    os.remove("crisp_check.png")
+    assert dark > 100, f"glyph cores missing: dark={dark}"
+    assert fringe > 30, f"no subpixel channel fringes found: {fringe}"
+    print(f"[PASS] crisp text: RGB subpixel AA ({dark} core px, {fringe} fringe px)")
+
+    # 9.20 layout stamp: unchanged trees reuse the completed layout; mutations re-run it
+    lc = vela.App()
+    lc.set_tree(col("root", padding=8, gap=6)
+                .child(text("lt", "layout stamp"))
+                .child(button("lb", "按钮", width=80)).to_json())
+    _, h0 = lc.viewport()
+    n0 = lc.layout_count()
+    lc.dump_tree(False)
+    n1 = lc.layout_count()
+    lc.dump_tree(False)
+    lc.hit_test(5, 5)
+    lc.inspect(200, 4)
+    assert lc.layout_count() == n1, "unchanged tree must not re-layout"
+    lc.apply_patch(patch("l1", {"op": "set_label", "id": "lt", "label": "changed"}))
+    assert lc.layout_count() == n1 + 1, "mutation must re-layout exactly once"
+    print(f"[PASS] layout stamp: inspect/hit/dump reuse layout (count {n0}->{n1}->{lc.layout_count()})")
+
+    # 9.21 wrapped text auto-grow + multiline input soft-wrap height
+    wh = vela.App()
+    long_para = "自动换行的文本节点会按照实际宽度计算视觉行数并自动增高，" * 2
+    wh.set_tree(col("root", padding=8, gap=6)
+                .child(text("para", long_para, wrap=True, width=160, font_size=14)).to_json())
+    narrow_para = {n["id"]: n for n in _flatten(json.loads(wh.dump_tree(False)))}["para"]["bounds"][3]
+    wh.set_tree(col("root", padding=8, gap=6)
+                .child(text("para", long_para, wrap=True, width=900, font_size=14)).to_json())
+    wide_para = {n["id"]: n for n in _flatten(json.loads(wh.dump_tree(False)))}["para"]["bounds"][3]
+    assert narrow_para > wide_para + 20, (narrow_para, wide_para)
+    # A plain (non-wrap) text node stays single-line regardless of width.
+    wh.set_tree(col("root", padding=8, gap=6)
+                .child(text("plain", long_para, width=160, font_size=14)).to_json())
+    plain_h = {n["id"]: n for n in _flatten(json.loads(wh.dump_tree(False)))}["plain"]["bounds"][3]
+    assert plain_h < narrow_para, (plain_h, narrow_para)
+    # Multiline input: one logical line long enough to soft-wrap grows with line count.
+    ml = vela.App()
+    ml.set_tree(col("root", padding=8, width=160)
+                .child(inp("ta", "很长的单行输入内容" * 8, multiline=True, width=140)).to_json())
+    h_wrap = {n["id"]: n for n in _flatten(json.loads(ml.dump_tree(False)))}["ta"]["bounds"][3]
+    ml.set_tree(col("root", padding=8, width=1400)
+                .child(inp("ta", "很长的单行输入内容" * 8, multiline=True, width=1400)).to_json())
+    h_one = {n["id"]: n for n in _flatten(json.loads(ml.dump_tree(False)))}["ta"]["bounds"][3]
+    assert h_wrap > h_one, (h_wrap, h_one)
+    ml.set_tree(col("root", padding=8, width=160)
+                .child(inp("ta", "第一行\n第二行", multiline=True, width=140)).to_json())
+    h_two = {n["id"]: n for n in _flatten(json.loads(ml.dump_tree(False)))}["ta"]["bounds"][3]
+    assert abs(h_two - (2 * round(14 * 1.35) + 12)) < 0.01, h_two
+    print(f"[PASS] auto height: wrap text {wide_para}->{narrow_para}px, multiline input {h_one}->{h_wrap}px, 2 lines {h_two}px")
+
+    # 9.22 RTL visual-order navigation: arrows/caret follow visual (bidi) order
+    rn = vela.App()
+    rn.set_tree(col("root")
+                .child(inp("heb", "אבגד", width=300))
+                .child(inp("mix", "abc אבג", width=300))
+                .child(inp("ml", "abcdefgh\n12345678", multiline=True, width=300, height=90)).to_json())
+    rn.set_focus("heb")
+    rn.set_selection("heb", 4, 4)
+    rn.edit_key("right")
+    assert json.loads(rn.selection_state("heb"))["focus"] == 3, "visual right in RTL = logical -1"
+    rn.edit_key("left")
+    assert json.loads(rn.selection_state("heb"))["focus"] == 4, "visual left in RTL = logical +1"
+    rn.set_selection("heb", 0, 0)
+    rn.edit_key("left")
+    assert json.loads(rn.selection_state("heb"))["focus"] == 1
+    rn.edit_key("right")
+    assert json.loads(rn.selection_state("heb"))["focus"] == 0
+    # Mixed LTR(base)+RTL: moving visually right from after "abc " enters the RTL run at its logical end.
+    rn.set_focus("mix")
+    rn.set_selection("mix", 4, 4)
+    rn.edit_key("right")
+    assert json.loads(rn.selection_state("mix"))["focus"] == 7, rn.selection_state("mix")
+    rn.edit_key("left")
+    assert json.loads(rn.selection_state("mix"))["focus"] == 4
+    # Visual-column up/down across lines.
+    rn.set_focus("ml")
+    rn.set_selection("ml", 12, 12)
+    rn.edit_key("up")
+    assert json.loads(rn.selection_state("ml"))["focus"] == 3
+    rn.edit_key("down")
+    assert json.loads(rn.selection_state("ml"))["focus"] == 12
+    rn.set_selection("ml", 12, 12)
+    rn.edit_key("home")
+    assert json.loads(rn.selection_state("ml"))["focus"] == 9
+    rn.edit_key("end")
+    assert json.loads(rn.selection_state("ml"))["focus"] == 17
+    rn.render_png("rtl_nav.png", 340, 160)
+    os.remove("rtl_nav.png")
+    print("[PASS] RTL visual-order navigation: arrows in bidi order, visual column up/down, visual home/end")
+
+    # 9.23 widget kit: alert / tag / avatar / toolbar / breadcrumb / TabList / Stepper
+    wk = vela.App()
+    tabs = TabList("wt", ["概览", "设置"], active=0, width=90)
+    stepper = Stepper("qty", value=2, lo=0, hi=3, step=1)
+    wk.set_tree(col("root", padding=10, gap=8)
+                .child(alert("al", "保存成功", kind="success"))
+                .child(row("who", gap=8)
+                       .child(avatar("av", "洛", size=36))
+                       .child(tag("tg", "在线", tone="success", width=64, height=22)))
+                .child(toolbar("tb", button("tb1", "新建", width=70),
+                               button("tb2", "删除", width=70)))
+                .child(breadcrumb("bc", ["首页", "项目", "详情"]))
+                .child(tabs.el())
+                .child(stepper.el())
+                .to_json())
+    wsem = {n["id"]: n for n in _flatten(json.loads(wk.dump_tree(False)))}
+    wax = {n["id"]: n for n in json.loads(wk.ax_tree())}
+    assert wsem["al"]["bounds"][3] > 20 and wsem["al"]["label"] == "保存成功"
+    assert wsem["av"]["bounds"][2] == 36.0 and wsem["av"]["bounds"][3] == 36.0
+    assert wax["al"]["role"] == "Alert" and wax["av"]["role"] == "Image" and wax["tg"]["role"] == "Label"
+    assert wax["tb"]["role"] == "Toolbar" and wax["bc"]["role"] == "Navigation" and wax["wt"]["role"] == "TabList"
+    assert wax["wt_tab0"]["role"] == "Tab" and wax["wt_tab0"]["selected"] is True and wax["wt_tab1"]["selected"] is False
+    # Row-like ARIA container roles lay children out horizontally.
+    assert wsem["tb1"]["bounds"][1] == wsem["tb2"]["bounds"][1], "toolbar children share a row"
+    assert wsem["tb1"]["bounds"][0] < wsem["tb2"]["bounds"][0]
+    assert wsem["bc_i0"]["bounds"][1] == wsem["bc_i2"]["bounds"][1], "breadcrumb is a horizontal trail"
+    assert wsem["bc_i0"]["bounds"][0] < wsem["bc_i2"]["bounds"][0]
+    assert wsem["wt_tab0"]["bounds"][1] == wsem["wt_tab1"]["bounds"][1]
+    assert wsem["qty_dec"]["bounds"][0] < wsem["qty_inc"]["bounds"][0]
+    # TabList: click switches active tab; tab children sync atomically; AX selection follows.
+    wk.apply_patch(patch("wt1", {"op": "click", "id": "wt_tab1"}))
+    for ev in json.loads(wk.events()):
+        tabs.handle(wk, ev)
+    assert tabs.active == 1
+    wax = {n["id"]: n for n in json.loads(wk.ax_tree())}
+    assert wax["wt_tab1"]["selected"] is True and wax["wt_tab0"]["selected"] is False
+    wk.set_focus("wt_tab0")
+    wk.edit_key("space")
+    for ev in json.loads(wk.events()):
+        tabs.handle(wk, ev)
+    assert tabs.active == 0, "keyboard activation switches tabs through the same path"
+    # Stepper: increment/decrement clamped to [min, max], value label patched.
+    wk.apply_patch(patch("s1", {"op": "click", "id": "qty_inc"}))
+    for ev in json.loads(wk.events()):
+        stepper.handle(wk, ev)
+    assert stepper.value == 3 and {n["id"]: n for n in _flatten(json.loads(wk.dump_tree(False)))}["qty_val"]["label"] == "3"
+    wk.apply_patch(patch("s2", {"op": "click", "id": "qty_inc"}))
+    for ev in json.loads(wk.events()):
+        stepper.handle(wk, ev)
+    assert stepper.value == 3, "clamped at hi"
+    wk.apply_patch(patch("s3", {"op": "click", "id": "qty_dec"}))
+    for ev in json.loads(wk.events()):
+        stepper.handle(wk, ev)
+    assert stepper.value == 2
+    wk.render_png("widgets_check.png", 460, 360)
+    assert os.path.getsize("widgets_check.png") > 3000
+    os.remove("widgets_check.png")
+    print("[PASS] widget kit: alert/tag/avatar/toolbar/breadcrumb/TabList/Stepper (roles, layout, events)")
 
     # 10. trace replay determinism (includes ime_commit + AX-driven patches)
     app.stop_trace()
