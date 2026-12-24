@@ -651,7 +651,9 @@ class WindowControls:
 
     def el(self, maximized=False):
         labels = self.labels(maximized)
-        bar = row(f"{self.key}_bar", height=self.height, gap=0)
+        # Fixed width: as a flex row child an explicit width keeps the three
+        # buttons flush right instead of stretching the bar across the leftover space.
+        bar = row(f"{self.key}_bar", width=self.width * 3, height=self.height, gap=0)
         for name, label, tip in (
             ("min", labels["min"], "最小化"),
             ("max", labels["max"], "还原" if maximized else "最大化"),
