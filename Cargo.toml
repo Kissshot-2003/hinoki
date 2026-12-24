@@ -11,6 +11,8 @@ categories = ["gui", "rendering", "accessibility"]
 # Repository-only tooling and screenshots are not part of the published crate.
 exclude = [
     "/*.png",
+    "/.github",
+    "/.gitignore",
     "/REVIEW.md",
     "/selftest.py",
     "/practicality_test.py",

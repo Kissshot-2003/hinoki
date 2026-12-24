@@ -1,0 +1,34 @@
+# Changelog
+
+## 0.1.0 — 2026-12-24
+
+首个发布到 crates.io 的版本。核心是「单 `Node` 树 → 三投影」的 `wgpu` GUI 内核
+（GPU 显示列表 / AI 语义树 / AccessKit 无障碍树），本版本重点是把内核作为 **Rust 库** 交付。
+
+### 作为 Rust 库
+
+- **默认纯 Rust**：`default = []`。`cargo add hinoki` 不再拉入 PyO3，普通 Rust 二进制无需 Python 即可链接；
+  Python 绑定改为可选 `python` feature（`cargo build --release --features python`，`abi3-py39`）。
+- **高层 API `hinoki::App`**（`src/app.rs`）：`set_tree` / `tree` / `update` / `dump_tree` / `inspect_json` /
+  `apply_patch` / `dispatch` / `click` / `edit_key` / `events` / `hit_test` / `render_png` / `load_font` /
+  `animate` / `tick_animations` / 窗口配置封装 / `start` / `run` / `stop` / 可观测性计数；`Clone` 共享 `Arc<AppState>`。
+- **链式 `Node` 构造器**（`src/build.rs`）：`Node::column/row/grid/text/button/link/input/textarea/password_input/
+  checkbox/switch/radio/slider/progress/scroll/divider/spacer/overlay_layer` 及全套字段 setter、`hex_color/rgba`。
+- **`prelude` 模块**：`use hinoki::prelude::*;` 一次引入常用类型。
+- **示例与文档**：新增 `examples/counter.rs`（纯 Rust 交互应用）；crate 级 rustdoc 含可运行 doctest；
+  README 新增「作为 Rust 库使用」章节。
+- **依赖兼容**：依赖要求由精确 `=x.y.z` 放宽为 caret，避免与下游的 `wgpu` 等依赖重复编译；
+  `wasm-bindgen` 保持精确以匹配 `web/build.ps1` 使用的 CLI 版本。锁定 `owned_ttf_parser` 到未被 yank 的 0.25.3。
+- **发布元数据**：新增 MIT `LICENSE`，补全 `license/repository/readme/keywords/categories`，打包排除仓库专用文件。
+- **CI**：新增 `counter` 示例构建与 `cargo doc` 步骤；Python 扩展构建改为 `--features python`。
+
+### 内核能力（0.1.0 基线）
+
+- 单 pass WGSL SDF uber-quad 实例化渲染（80B Prim）；亚像素抗锯齿文字（dual-source blending）、彩色 emoji、
+  PNG 图片、字形/RGBA 双图集与脏区域增量上传。
+- 布局：行/列 flex、换行、网格、min/max 宽度、弹层、滚动容器与 `cull` 节点级虚拟化。
+- 输入与文本：IME preedit/commit、选区与 RTL 视觉导航、undo/redo、字形簇删除、剪贴板。
+- 无障碍：AccessKit（UIA）投影、增量推送与动作回灌。
+- AI 原生：语义树、token 预算 `inspect`、语义 diff、事务化 patch（失败回滚）、JSONL trace/replay、MCP 服务器（Python 侧）。
+- 窗口层：多窗口共享事件循环、无边框拖拽/缩放、`drag` 属性、系统拖放事件、窗口图标/置顶/居中/动作。
+- 浏览器 wasm 运行时（`wasm32-unknown-unknown`）与纯 Rust 单测 33 个。
