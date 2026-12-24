@@ -233,6 +233,72 @@ def main():
     assert focused() == "c1", "shift+tab must go backwards"
     print("[PASS] Tab focus traversal: forward, wrap, shift reverse")
 
+    # 5.9b keyboard operation of focused controls (same dispatch_action path as clicks)
+    kb = vela.App()
+    kb.set_tree(col("root", padding=10, gap=8)
+                .child(button("kbtn", "执行"))
+                .child(checkbox("kchk", "同意"))
+                .child(switch("ksw", "开关"))
+                .child(radio("krd", "单选"))
+                .child(link("klnk", "链接"))
+                .child(slider("ksld", 50, width=200))
+                .child(inp("ktxt", "ab")).to_json())
+
+    def kb_val(node_id):
+        return {n["id"]: n for n in _flatten(json.loads(kb.dump_tree(False)))}[node_id]["value"]
+
+    def kb_drain():
+        return json.loads(kb.events())
+
+    kb_drain()
+    kb.set_focus("kbtn")
+    assert kb.edit_key("enter") is True
+    ev = kb_drain()
+    assert any(e["type"] == "click" and e["id"] == "kbtn" for e in ev), ev
+    assert json.loads(kb.selection_state())["id"] == "kbtn", "keyboard activation keeps focus"
+    kb.set_focus("kchk")
+    kb.edit_key("space")
+    assert kb_val("kchk") == "1", kb_val("kchk")
+    assert any(e["type"] == "change" and e["id"] == "kchk" for e in kb_drain())
+    kb.set_focus("ksw")
+    kb.edit_key("insert", " ")
+    assert kb_val("ksw") == "1"
+    kb.set_focus("krd")
+    kb.edit_key("space")
+    assert kb_val("krd") == "1"
+    kb.set_focus("klnk")
+    assert kb.edit_key("enter") is True
+    assert any(e["type"] == "click" and e["id"] == "klnk" for e in kb_drain())
+    assert json.loads(kb.selection_state())["id"] == "klnk"
+    kb.set_focus("ksld")
+    kb.edit_key("right")
+    assert kb_val("ksld") == "55", kb_val("ksld")
+    kb.edit_key("left")
+    assert kb_val("ksld") == "50"
+    kb.edit_key("end")
+    assert kb_val("ksld") == "100"
+    kb.edit_key("home")
+    assert kb_val("ksld") == "0"
+    kb.set_focus("ktxt")
+    kb.edit_key("space")
+    assert kb_val("ktxt") == "ab ", "text inputs still insert a space"
+    kb.set_focus("kbtn")
+    kb.edit_key("escape")
+    assert json.loads(kb.selection_state())["id"] is None
+    print("[PASS] keyboard operation of focused controls: Enter/Space/arrows/Home/End/Escape")
+
+    # 5.9c shape cache beyond its 1024-entry cap: eviction stays correct (same pixels)
+    ch = vela.App()
+    ch.set_tree(col("root", padding=8, gap=0)
+                .child(*[text(f"t{i:04d}", f"项{i}号 标签{i % 7}") for i in range(1150)]).to_json())
+    ch.render_png("cache_lru_a.png", 640, 480)
+    ch.render_png("cache_lru_b.png", 640, 480)
+    with open("cache_lru_a.png", "rb") as fa, open("cache_lru_b.png", "rb") as fb:
+        assert fa.read() == fb.read(), "evicted/re-shaped labels must render identically"
+    for p in ("cache_lru_a.png", "cache_lru_b.png"):
+        os.remove(p)
+    print("[PASS] shape cache LRU: 1150 distinct labels (>1024 cap) render identically after eviction")
+
     # 6. headless PNG
     app.render_png("screenshot.png", 960, 640)
     assert os.path.getsize("screenshot.png") > 5000

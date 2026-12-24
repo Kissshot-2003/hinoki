@@ -20,7 +20,7 @@ use winit::{
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
     keyboard::{Key, ModifiersState, NamedKey},
-    window::{Window, WindowId},
+    window::{CursorIcon, Window, WindowId},
 };
 
 use crate::display::{
@@ -785,11 +785,56 @@ pub fn handle_edit_key(
     let Some(id) = state.focus.lock().unwrap().clone() else { return false };
     let info = {
         let tree = state.tree.read().unwrap();
-        find(&tree, &id).filter(|n| n.role == "input" && n.enabled).map(|n| {
-            (n.value.clone(), effective_sel(n), n.multiline)
+        find(&tree, &id).filter(|n| n.enabled).map(|n| {
+            (n.role.clone(), n.value.clone(), effective_sel(n), n.multiline)
         })
     };
-    let Some((value, sel, multiline)) = info else { return false };
+    let Some((role, value, sel, multiline)) = info else { return false };
+    // Focused non-text controls (reached by Tab / Shift+Tab / UIA focus):
+    // Enter / Space activate, arrows and Home/End drive sliders, Escape drops
+    // focus. Everything funnels into the same `dispatch_action` path as clicks.
+    if role != "input" {
+        let k = key.to_ascii_lowercase();
+        let mut ok = true;
+        let mut activated = false;
+        match k.as_str() {
+            "enter" | "space" => {
+                ok = dispatch_action(state, "click", &id, None, None, window);
+                activated = true;
+            }
+            "insert" => {
+                if text == Some(" ") {
+                    ok = dispatch_action(state, "click", &id, None, None, window);
+                    activated = true;
+                } else { ok = false; }
+            }
+            "escape" => {
+                set_focus_inner(state, None);
+                sync_ime(state, window);
+            }
+            "left" | "down" if role == "slider" => {
+                ok = dispatch_action(state, "decrement", &id, None, None, window);
+            }
+            "right" | "up" if role == "slider" => {
+                ok = dispatch_action(state, "increment", &id, None, None, window);
+            }
+            "home" if role == "slider" => {
+                ok = dispatch_action(state, "set_value", &id, Some("0"), None, window);
+            }
+            "end" if role == "slider" => {
+                ok = dispatch_action(state, "set_value", &id, Some("100"), None, window);
+            }
+            _ => ok = false,
+        }
+        // Buttons/links clear focus in the generic click path; keyboard activation
+        // keeps focus on the control so repeated Space/Enter keeps working.
+        if activated && ok && matches!(role.as_str(), "button" | "link")
+            && state.focus.lock().unwrap().is_none()
+        {
+            set_focus_inner(state, Some(id));
+        }
+        return ok;
+    }
     let [anchor, focus] = sel;
     let (lo, hi) = (anchor.min(focus), anchor.max(focus));
     let len = char_len(&value);
@@ -854,9 +899,10 @@ pub fn handle_edit_key(
             }
             return true;
         }
-        "insert" => {
+        "insert" | "space" => {
             if ctrl { return false; }
-            if let Some(t) = text {
+            let t = if k == "space" && text.is_none() { Some(" ") } else { text };
+            if let Some(t) = t {
                 let (next, caret) = insert_at_selection(&value, sel, t, multiline);
                 if next != value {
                     push_undo(state, &id, &value, Some(sel));
@@ -1369,6 +1415,15 @@ impl Gpu {
     }
 }
 
+/// Pointer feedback per hovered role: text caret over inputs, hand over clickables.
+fn cursor_icon_for(role: Option<&str>) -> CursorIcon {
+    match role {
+        Some("input") => CursorIcon::Text,
+        Some("button" | "link" | "checkbox" | "switch" | "radio" | "slider") => CursorIcon::Pointer,
+        _ => CursorIcon::Default,
+    }
+}
+
 /// One window: an app state plus its GPU surface and input state.
 struct WindowUnit {
     state: Arc<AppState>,
@@ -1488,15 +1543,27 @@ impl WindowUnit {
                     }
                     return;
                 }
-                let tree = self.state.tree.read().unwrap();
-                let hit = hit_test(&tree, px, py);
-                drop(tree);
+                let hit = {
+                    let tree = self.state.tree.read().unwrap();
+                    let hit = hit_test(&tree, px, py);
+                    let (role, has_tooltip) = hit.as_deref()
+                        .and_then(|id| find(&tree, id))
+                        .map(|n| (Some(n.role.clone()), n.tooltip.is_some()))
+                        .unwrap_or((None, false));
+                    (hit, role, has_tooltip)
+                };
+                let (hit, hover_role, has_tooltip) = hit;
                 if hit != self.last_hover {
                     self.last_hover = hit.clone();
+                    gpu.window.set_cursor(cursor_icon_for(hover_role.as_deref()));
                     self.state.push_event(json!({
                         "type": "hover", "id": hit, "x": px.round(), "y": py.round()
                     }));
                     // Hover feedback / tooltip are part of the frame: repaint.
+                    self.state.dirty.store(true, Ordering::SeqCst);
+                    gpu.window.request_redraw();
+                } else if has_tooltip {
+                    // Tooltip follows the pointer: repaint even when the node is unchanged.
                     self.state.dirty.store(true, Ordering::SeqCst);
                     gpu.window.request_redraw();
                 }
@@ -1640,6 +1707,7 @@ impl WindowUnit {
                     Key::Named(NamedKey::End) => handle_edit_key(&self.state, "end", None, shift, ctrl, Some(&gpu.window)),
                     Key::Named(NamedKey::Escape) => handle_edit_key(&self.state, "escape", None, shift, ctrl, Some(&gpu.window)),
                     Key::Named(NamedKey::Enter) => handle_edit_key(&self.state, "enter", None, shift, ctrl, Some(&gpu.window)),
+                    Key::Named(NamedKey::Space) => handle_edit_key(&self.state, "space", None, shift, ctrl, Some(&gpu.window)),
                     Key::Character(s) if ctrl => {
                         handle_edit_key(&self.state, &s.to_ascii_lowercase(), None, shift, true, Some(&gpu.window))
                     }
@@ -1845,7 +1913,7 @@ pub fn start_window(state: Arc<AppState>) {
     }
 }
 
-fn run_multi_loop() {
+    fn run_multi_loop() {
     // The loop runs on its own thread, so every platform must allow off-main-thread
     // event loops explicitly.
     #[cfg(target_os = "windows")]
@@ -1897,5 +1965,21 @@ pub fn run_loop(state: Arc<AppState>) {
     start_window(state.clone());
     while state.running.load(Ordering::SeqCst) {
         std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_icon_follows_role() {
+        assert!(matches!(cursor_icon_for(Some("input")), CursorIcon::Text));
+        for role in ["button", "link", "checkbox", "switch", "radio", "slider"] {
+            assert!(matches!(cursor_icon_for(Some(role)), CursorIcon::Pointer), "{role}");
+        }
+        assert!(matches!(cursor_icon_for(Some("text")), CursorIcon::Default));
+        assert!(matches!(cursor_icon_for(Some("scroll")), CursorIcon::Default));
+        assert!(matches!(cursor_icon_for(None), CursorIcon::Default));
     }
 }

@@ -3,7 +3,7 @@
 Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架原型。
 设计吸收 Rune 的核心思想：**UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
 
-## 核心特性（当前进度 v3.3）
+## 核心特性（当前进度 v3.4）
 
 - **GPU 渲染**：单 pass WGSL SDF uber-quad instanced draw（`draw(0..6, 0..N)`），矩形/线段/字形统一 Prim（80B），cosmic-text + swash 光栅化到 R8 glyph atlas（1024² shelf 分配）。
 - **AI 原生接口**：`dump_tree` / `inspect(max_tokens, max_depth)`（token 预算，interactive 优先）/ `diff_tree` 差量 patch / 事务原子提交与回滚 / `start_trace`·`stop_trace`·`replay`（JSONL 确定性回放）/ `render_png`（headless 软件光栅化，与 GPU 同源 DisplayList）/ `bench_build`（CPU 帧构建基准，供框架对比）。
@@ -11,7 +11,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **中文输入（IME）**：Windows IMM/TSF 组合串（preedit）与提交串（commit）分离渲染，preedit 下划线、候选窗跟随光标（`set_ime_cursor_area`），IME 激活时屏蔽重复键盘文本。
 - **无障碍（AccessKit → Windows UIA）**：`TextInput/Label/CheckBox/Slider/Button/Group/ScrollView` 角色映射，`TextRun` 子节点与 `character_lengths`，支持 `SetValue/ReplaceSelectedText/SetTextSelection/Click/Focus/Scroll*` 等动作回灌输入路径。
 - **文本编辑与选区**：多行 `textarea` / 单行 `input`（Enter 提交）、Shift 扩选、Ctrl 词跳转、Ctrl+A/C/X/V（arboard 剪贴板 + 内存 fallback）、Ctrl+Z/Y 撤销重做、字形簇（grapheme）感知的光标移动与删除（emoji/组合字符整体处理）、双击选词 / 三击选行、软换行感知的光标移动（line_starts）。
-- **键盘与悬停**：Tab / Shift+Tab 焦点遍历（含焦点环）、鼠标悬停高亮与 `tooltip` 悬浮提示（覆盖层，不裁剪）。
+- **键盘与悬停**：Tab / Shift+Tab 焦点遍历（含焦点环）；焦点在非文本控件上时 **Enter / Space 激活**（按钮/链接 `click`、勾选/开关/单选切换、滑块 ←/↓ 与 →/↑ ±5、Home/End 到 0/100、Esc 放弃焦点），全部汇入与鼠标/AX 相同的 `dispatch_action`；鼠标悬停高亮与 `tooltip` 悬浮提示（覆盖层，不裁剪，跟随指针重绘）；悬停光标按角色切换（输入框 I-Beam、可点击控件手型）。
 - **控件**：`text/link/button/input/textarea/checkbox/switch/radio/slider/progress/image/spark/scroll/divider`，均有 AccessKit 角色与动作映射（`Link/Switch/RadioButton/ProgressIndicator/Image` 等）；`grid(columns=N)` 网格、`table()` 表格、`Dropdown`/`Tabs` 组合控件与 `sync_children` 原子子树同步。
 - **图片与图表**：PNG 图片解码一次后进入共享 RGBA 图集（`img()`）；`sparkline()` 折线图；右键 `context` 事件 + `menu()` 弹层构成完整右键菜单工作流。
 - **富文本**：`text(..., spans=[span(0, 4, "#F00", bold=True)])` 单节点多段样式（分段 attrs 整形、每字形颜色由 `color_opt` 烘焙），语义树可见 spans。
@@ -26,7 +26,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **样式与主题**：`Theme` 设计 token（内置 `LIGHT_THEME`/`DARK_THEME`），在构造时解析为具体节点字段——样式保持为数据，AI/AX 看到的就是实际渲染的值；新增 `divider/spacer/badge` 等控件。
 - **MCP 服务器**：`mcp_server.py` 以 stdio JSON-RPC 暴露 `set_tree/patch/inspect/dump_tree/events/ax_tree/screenshot/focus/edit_key/scroll/animate`，agent 可直接构建、检查、操作并截图 UI。
 - **低占用**：`AppState.dirty` 脏帧门控，空闲零 CPU/GPU 提交（`draw_count` 可验证）；AX 树仅在 `ax_active` 且有唤醒时推送，且**增量推送**（只发送变化的节点，`ax_update_stats` 可验证）。
-- **性能细节**：跨帧文本 shaping 缓存（同树重复渲染约 6× 提速；拖选/IME 不再每次重新排版）、字形→Prim 缓存（按图集代际失效，重复帧零字形查找）、布局测量后序一遍缓存（O(n·depth)→O(n)）、R8 图集脏区域增量上传（打字不再整张 1MB 上传）、atlas 耗尽延迟到帧边界重置（不破坏同帧已生成图元）、patch 原地应用 + 撤销日志（失败原子回滚，不再整树克隆）、事件队列 1024 上限、整树提交互斥锁防并发丢更新、headless PNG 复用 FontSystem。
+- **性能细节**：跨帧文本 shaping 缓存改为**分桶 + 借用查询**（命中零分配）且满时按 LRU 淘汰 1/8（不再整表清空；200 行文本密集树从 15.5 ms/帧降到 0.42 ms/帧，约 37×；同树重复渲染约 6× 提速；拖选/IME 不再每次重新排版）、字形→Prim 缓存（按图集代际失效，重复帧零字形查找）、布局测量后序一遍缓存（O(n·depth)→O(n)）、R8 图集脏区域增量上传（打字不再整张 1MB 上传）、atlas 耗尽延迟到帧边界重置（不破坏同帧已生成图元）、patch 原地应用 + 撤销日志（失败原子回滚，不再整树克隆）、事件队列 1024 上限、整树提交互斥锁防并发丢更新、headless PNG 复用 FontSystem。
 
 ## 目录结构
 
@@ -42,8 +42,8 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 | `vela_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme` 等） |
 | `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
 | `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |
-| `selftest.py` | 37 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji、多窗口、密码掩码、RTL 混排） |
-| `.github/workflows/ci.yml` | CI：纯 Rust 单测（14 个）+ 示例构建 + headless 自测 |
+| `selftest.py` | 39 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji、多窗口、密码掩码、RTL 混排、键盘控件操作、shaping 缓存淘汰） |
+| `.github/workflows/ci.yml` | CI：纯 Rust 单测（16 个）+ 示例构建 + headless 自测 |
 | `practicality_test.py` | 实用性评价：headless 驱动 `demo_app` 全交互链路并截图 |
 | `mcp_server.py` | MCP stdio 服务器：把 App 的 AI 接口暴露为 agent 可调用的工具 |
 | `REVIEW.md` | 项目评审、同类框架对比与实用性评价 |
@@ -55,7 +55,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 
 ```bat
 run.bat            :: 编译并启动 demo
-run.bat selftest   :: 编译并运行 37 组自测
+run.bat selftest   :: 编译并运行 39 组自测
 
 :: 纯 Rust（不需要 Python）：
 cargo run --release --example native --no-default-features

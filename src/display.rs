@@ -239,7 +239,8 @@ pub struct DisplayList {
 }
 
 /// Everything that influences shaped output. f32s are keyed by bit pattern.
-#[derive(Clone, PartialEq, Eq, Hash)]
+/// Stored only on cache misses; lookups go through a borrowed `ShapeQuery`.
+#[derive(Clone, PartialEq, Eq)]
 struct ShapeKey {
     text: String,
     size: u32,
@@ -251,6 +252,78 @@ struct ShapeKey {
     spans: Vec<(u32, u32, Option<[u32; 4]>, bool)>,
     /// Base color, only part of the key for rich text (baked into glyph colors).
     base_fg: [u32; 4],
+    /// Shape path: plain `set_text` vs rich `set_rich_text` (bakes glyph colors).
+    rich: bool,
+}
+
+/// Borrowed view of a cache query: hash and compare without allocating the
+/// key (the old code cloned the label string on every lookup, every frame).
+struct ShapeQuery<'a> {
+    text: &'a str,
+    size: u32,
+    line_h: u32,
+    width: Option<u32>,
+    height: Option<u32>,
+    wrap_none: bool,
+    spans: &'a [crate::model::TextSpan],
+    base_fg: [u32; 4],
+    rich: bool,
+}
+
+impl ShapeQuery<'_> {
+    fn hash64(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.text.hash(&mut h);
+        self.size.hash(&mut h);
+        self.line_h.hash(&mut h);
+        self.width.hash(&mut h);
+        self.height.hash(&mut h);
+        self.wrap_none.hash(&mut h);
+        self.base_fg.hash(&mut h);
+        self.rich.hash(&mut h);
+        for s in self.spans {
+            (s.start as u32).hash(&mut h);
+            (s.end as u32).hash(&mut h);
+            s.fg.map(color_bits).hash(&mut h);
+            s.bold.hash(&mut h);
+        }
+        h.finish()
+    }
+
+    fn matches(&self, k: &ShapeKey) -> bool {
+        k.rich == self.rich
+            && k.size == self.size
+            && k.line_h == self.line_h
+            && k.width == self.width
+            && k.height == self.height
+            && k.wrap_none == self.wrap_none
+            && k.base_fg == self.base_fg
+            && k.text == self.text
+            && k.spans.len() == self.spans.len()
+            && k.spans.iter().zip(self.spans).all(|(a, s)| {
+                a.0 == s.start as u32
+                    && a.1 == s.end as u32
+                    && a.2 == s.fg.map(color_bits)
+                    && a.3 == s.bold
+            })
+    }
+
+    fn to_key(&self) -> ShapeKey {
+        ShapeKey {
+            text: self.text.to_owned(),
+            size: self.size,
+            line_h: self.line_h,
+            width: self.width,
+            height: self.height,
+            wrap_none: self.wrap_none,
+            spans: self.spans.iter()
+                .map(|s| (s.start as u32, s.end as u32, s.fg.map(color_bits), s.bold))
+                .collect(),
+            base_fg: self.base_fg,
+            rich: self.rich,
+        }
+    }
 }
 
 fn color_bits(c: [f32; 4]) -> [u32; 4] {
@@ -322,16 +395,66 @@ impl ShapedText {
     }
 }
 
+struct ShapeEntry {
+    key: ShapeKey,
+    shaped: Rc<ShapedText>,
+    last_use: u64,
+}
+
 /// Cross-frame shaped-buffer cache: shaping (font lookup + shaping + line breaking)
-/// is the dominant per-frame text cost and only depends on the key above.
+/// is the dominant per-frame text cost and only depends on the fields in `ShapeQuery`.
+/// Bucketed by a 64-bit hash of the query: hits cost one hash + field compare and
+/// allocate nothing. When full, the least-recently-used 1/8 is evicted in one pass,
+/// so a working set larger than `cap` stays mostly warm instead of thrashing.
 pub struct ShapeCache {
-    map: HashMap<ShapeKey, Rc<ShapedText>>,
+    buckets: HashMap<u64, Vec<ShapeEntry>>,
+    len: usize,
+    clock: u64,
     cap: usize,
 }
 
 impl ShapeCache {
     pub fn new() -> Self {
-        Self { map: HashMap::new(), cap: 256 }
+        Self { buckets: HashMap::new(), len: 0, clock: 0, cap: 1024 }
+    }
+
+    fn lookup(&mut self, q: &ShapeQuery<'_>) -> Option<Rc<ShapedText>> {
+        let bucket = self.buckets.get_mut(&q.hash64())?;
+        for e in bucket.iter_mut() {
+            if q.matches(&e.key) {
+                self.clock += 1;
+                e.last_use = self.clock;
+                return Some(e.shaped.clone());
+            }
+        }
+        None
+    }
+
+    fn insert(&mut self, q: &ShapeQuery<'_>, shaped: Rc<ShapedText>) {
+        if self.len >= self.cap { self.evict(); }
+        self.clock += 1;
+        let entry = ShapeEntry { key: q.to_key(), shaped, last_use: self.clock };
+        self.buckets.entry(q.hash64()).or_default().push(entry);
+        self.len += 1;
+    }
+
+    fn evict(&mut self) {
+        let mut ticks: Vec<u64> = self.buckets.values()
+            .flat_map(|b| b.iter().map(|e| e.last_use))
+            .collect();
+        if ticks.is_empty() { return; }
+        ticks.sort_unstable();
+        let cutoff = ticks[ticks.len() / 8];
+        let mut removed = 0usize;
+        self.buckets.retain(|_, b| {
+            b.retain(|e| {
+                let keep = e.last_use > cutoff;
+                if !keep { removed += 1; }
+                keep
+            });
+            !b.is_empty()
+        });
+        self.len = self.len.saturating_sub(removed);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -345,17 +468,18 @@ impl ShapeCache {
         height: Option<f32>,
         wrap_none: bool,
     ) -> Rc<ShapedText> {
-        let key = ShapeKey {
-            text: text.to_owned(),
+        let q = ShapeQuery {
+            text,
             size: size.to_bits(),
             line_h: line_h.to_bits(),
             width: width.map(f32::to_bits),
             height: height.map(f32::to_bits),
             wrap_none,
-            spans: Vec::new(),
+            spans: &[],
             base_fg: [0; 4],
+            rich: false,
         };
-        if let Some(hit) = self.map.get(&key) { return hit.clone(); }
+        if let Some(hit) = self.lookup(&q) { return hit; }
         let mut buffer = Buffer::new_empty(Metrics::new(size, line_h));
         {
             let mut b = buffer.borrow_with(fs);
@@ -364,9 +488,8 @@ impl ShapeCache {
             b.set_text(text, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
             b.shape_until_scroll(true);
         }
-        if self.map.len() >= self.cap { self.map.clear(); }
         let rc = Rc::new(ShapedText { buffer, glyphs: std::cell::RefCell::new(None) });
-        self.map.insert(key, rc.clone());
+        self.insert(&q, rc.clone());
         rc
     }
 
@@ -383,19 +506,18 @@ impl ShapeCache {
         width: Option<f32>,
         height: Option<f32>,
     ) -> Rc<ShapedText> {
-        let key = ShapeKey {
-            text: text.to_owned(),
+        let q = ShapeQuery {
+            text,
             size: size.to_bits(),
             line_h: line_h.to_bits(),
             width: width.map(f32::to_bits),
             height: height.map(f32::to_bits),
             wrap_none: false,
-            spans: spans.iter()
-                .map(|s| (s.start as u32, s.end as u32, s.fg.map(color_bits), s.bold))
-                .collect(),
+            spans,
             base_fg: color_bits(base_fg),
+            rich: true,
         };
-        if let Some(hit) = self.map.get(&key) { return hit.clone(); }
+        if let Some(hit) = self.lookup(&q) { return hit; }
         let mut buffer = Buffer::new_empty(Metrics::new(size, line_h));
         {
             let mut b = buffer.borrow_with(fs);
@@ -408,9 +530,8 @@ impl ShapeCache {
             );
             b.shape_until_scroll(true);
         }
-        if self.map.len() >= self.cap { self.map.clear(); }
         let rc = Rc::new(ShapedText { buffer, glyphs: std::cell::RefCell::new(None) });
-        self.map.insert(key, rc.clone());
+        self.insert(&q, rc.clone());
         rc
     }
 }
@@ -1136,5 +1257,60 @@ mod tests {
         assert!((out.uv[0] - 0.25).abs() < 1e-6, "u0 remapped to the surviving half");
         assert!((out.uv[2] - 1.0).abs() < 1e-6);
         assert!(clip_prim(&p, Some([50.0, 50.0, 60.0, 60.0])).is_none());
+    }
+
+    fn sample_query<'a>(
+        text: &'a str, spans: &'a [crate::model::TextSpan], rich: bool, base_fg: [u32; 4],
+    ) -> ShapeQuery<'a> {
+        ShapeQuery {
+            text,
+            size: 14f32.to_bits(),
+            line_h: 18f32.to_bits(),
+            width: Some(100f32.to_bits()),
+            height: None,
+            wrap_none: false,
+            spans,
+            base_fg,
+            rich,
+        }
+    }
+
+    #[test]
+    fn shape_query_matches_its_stored_key_fieldwise() {
+        let spans = [crate::model::TextSpan {
+            start: 0, end: 2, fg: Some([1.0, 0.0, 0.0, 1.0]), bold: true,
+        }];
+        let q = sample_query("Hello", &spans, true, [9, 8, 7, 6]);
+        let k = q.to_key();
+        assert!(q.matches(&k), "the stored key must match the query that made it");
+
+        let mut changed = k.clone();
+        changed.text = "Hellp".into();
+        assert!(!q.matches(&changed), "text is part of the identity");
+        let mut changed = k.clone();
+        changed.size += 1;
+        assert!(!q.matches(&changed));
+        let mut changed = k.clone();
+        changed.width = None;
+        assert!(!q.matches(&changed));
+        let mut changed = k.clone();
+        changed.spans[0].3 = false;
+        assert!(!q.matches(&changed), "bold is part of the identity");
+        let mut changed = k.clone();
+        changed.spans[0].2 = None;
+        assert!(!q.matches(&changed), "span color is part of the identity");
+        let mut changed = k.clone();
+        changed.base_fg[0] = 0;
+        assert!(!q.matches(&changed), "rich base color is part of the identity");
+        let mut changed = k.clone();
+        changed.rich = false;
+        assert!(!q.matches(&changed), "plain vs rich shaping must never alias");
+
+        // Same fields -> same bucket hash; plain text with no spans is distinct.
+        let q2 = sample_query("Hello", &spans, true, [9, 8, 7, 6]);
+        assert_eq!(q.hash64(), q2.hash64());
+        let plain = sample_query("Hello", &[], false, [9, 8, 7, 6]);
+        assert!(plain.matches(&plain.to_key()));
+        assert!(!plain.matches(&k));
     }
 }
