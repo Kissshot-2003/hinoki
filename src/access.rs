@@ -24,7 +24,13 @@ fn role_of(node: &Node, is_root: bool) -> Role {
         "text" => Role::Label,
         "button" => Role::Button,
         "link" => Role::Link,
-        "input" => if node.password { Role::PasswordInput } else { Role::TextInput },
+        "input" => {
+            if node.password {
+                Role::PasswordInput
+            } else {
+                Role::TextInput
+            }
+        }
         "checkbox" => Role::CheckBox,
         "switch" => Role::Switch,
         "radio" => Role::RadioButton,
@@ -68,7 +74,6 @@ fn visit(
     ids: &mut HashMap<String, u64>,
     rev: &mut HashMap<u64, String>,
     out: &mut Vec<(NodeId, AxNode)>,
-    focus: Option<&str>,
     scale: f64,
 ) -> u64 {
     let raw = match ids.get(&node.id) {
@@ -104,13 +109,25 @@ fn visit(
             if c.role == "divider" {
                 continue;
             }
-            children.push(NodeId(visit(c, false, next_in_scroll, ids, rev, out, focus, scale)));
+            children.push(NodeId(visit(
+                c,
+                false,
+                next_in_scroll,
+                ids,
+                rev,
+                out,
+                scale,
+            )));
         }
     }
 
     match node.role.as_str() {
         "text" => {
-            let value = if !node.label.is_empty() { &node.label } else { &node.value };
+            let value = if !node.label.is_empty() {
+                &node.label
+            } else {
+                &node.value
+            };
             if !value.is_empty() {
                 ax.set_value(value);
             }
@@ -127,7 +144,11 @@ fn visit(
             ax.add_action(Action::Focus);
         }
         "switch" => {
-            ax.set_toggled(if node.value == "1" { Toggled::True } else { Toggled::False });
+            ax.set_toggled(if node.value == "1" {
+                Toggled::True
+            } else {
+                Toggled::False
+            });
             if node.enabled {
                 ax.add_action(Action::Click);
                 ax.add_action(Action::Focus);
@@ -160,8 +181,14 @@ fn visit(
 
             let [a, f] = effective_sel(node);
             ax.set_text_selection(TextSelection {
-                anchor: TextPosition { node: NodeId(tr_raw), character_index: a },
-                focus: TextPosition { node: NodeId(tr_raw), character_index: f },
+                anchor: TextPosition {
+                    node: NodeId(tr_raw),
+                    character_index: a,
+                },
+                focus: TextPosition {
+                    node: NodeId(tr_raw),
+                    character_index: f,
+                },
             });
             if node.enabled {
                 ax.add_action(Action::Focus);
@@ -171,14 +198,22 @@ fn visit(
             }
         }
         "checkbox" => {
-            ax.set_toggled(if node.value == "1" { Toggled::True } else { Toggled::False });
+            ax.set_toggled(if node.value == "1" {
+                Toggled::True
+            } else {
+                Toggled::False
+            });
             if node.enabled {
                 ax.add_action(Action::Click);
                 ax.add_action(Action::Focus);
             }
         }
         "radio" => {
-            ax.set_toggled(if node.value == "1" { Toggled::True } else { Toggled::False });
+            ax.set_toggled(if node.value == "1" {
+                Toggled::True
+            } else {
+                Toggled::False
+            });
             if node.enabled {
                 ax.add_action(Action::Click);
                 ax.add_action(Action::Focus);
@@ -233,7 +268,7 @@ pub fn build_tree_update(state: &AppState) -> TreeUpdate {
 
     let mut nodes = Vec::with_capacity(tree.children.len() * 2 + 6);
     let mut rev = HashMap::new();
-    let root_raw = visit(&tree, true, false, &mut ids, &mut rev, &mut nodes, focus.as_deref(), scale);
+    let root_raw = visit(&tree, true, false, &mut ids, &mut rev, &mut nodes, scale);
     let focus_raw = focus
         .as_deref()
         .and_then(|k| ids.get(k).copied())
@@ -253,7 +288,12 @@ pub fn build_tree_update(state: &AppState) -> TreeUpdate {
 pub fn build_incremental_tree_update(state: &AppState) -> TreeUpdate {
     use std::sync::atomic::Ordering;
     let full = build_tree_update(state);
-    let TreeUpdate { nodes: all_nodes, tree, tree_id, focus } = full;
+    let TreeUpdate {
+        nodes: all_nodes,
+        tree,
+        tree_id,
+        focus,
+    } = full;
     let mut last = state.ax_last.lock().unwrap();
     let mut nodes = Vec::new();
     let mut seen = std::collections::HashSet::with_capacity(all_nodes.len());
@@ -268,7 +308,12 @@ pub fn build_incremental_tree_update(state: &AppState) -> TreeUpdate {
     last.retain(|k, _| seen.contains(k));
     state.ax_sent_total.fetch_add(nodes.len(), Ordering::SeqCst);
     state.ax_sent_last.store(nodes.len(), Ordering::SeqCst);
-    TreeUpdate { nodes, tree, tree_id, focus }
+    TreeUpdate {
+        nodes,
+        tree,
+        tree_id,
+        focus,
+    }
 }
 
 /// JSON view of the AccessKit projection (excluding internal TextRun leaf nodes so it
@@ -280,7 +325,9 @@ pub fn ax_tree_json(state: &AppState) -> serde_json::Value {
     let by_id = state.ax_rev.lock().unwrap().clone();
     let mut out = Vec::with_capacity(update.nodes.len());
     for (id, ax) in &update.nodes {
-        if ax.role() == Role::TextRun { continue; }
+        if ax.role() == Role::TextRun {
+            continue;
+        }
         let actions: Vec<String> = [
             Action::Click,
             Action::Focus,
@@ -340,10 +387,15 @@ pub fn simulate_action(
     let (action, data) = match action {
         "click" => (Action::Click, None),
         "focus" => (Action::Focus, None),
-        "set_value" => (Action::SetValue, value.map(|v| ActionData::Value(v.into_boxed_str()))),
+        "set_value" => (
+            Action::SetValue,
+            value.map(|v| ActionData::Value(v.into_boxed_str())),
+        ),
         "replace_selected_text" => (
             Action::ReplaceSelectedText,
-            Some(ActionData::Value(value.unwrap_or_default().into_boxed_str())),
+            Some(ActionData::Value(
+                value.unwrap_or_default().into_boxed_str(),
+            )),
         ),
         "increment" => (Action::Increment, None),
         "decrement" => (Action::Decrement, None),
@@ -351,20 +403,39 @@ pub fn simulate_action(
         "scroll_down" => (Action::ScrollDown, None),
         "scroll_into_view" => (Action::ScrollIntoView, None),
         "set_scroll_offset" => {
-            let y = value.as_deref().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-            (Action::SetScrollOffset, Some(ActionData::SetScrollOffset(Point { x: 0.0, y })))
+            let y = value
+                .as_deref()
+                .and_then(|s| s.parse::<f64>().ok())
+                .unwrap_or(0.0);
+            (
+                Action::SetScrollOffset,
+                Some(ActionData::SetScrollOffset(Point { x: 0.0, y })),
+            )
         }
         "set_text_selection" => {
             let v = value.ok_or("set_text_selection requires 'anchor:focus' value")?;
             let (a, b) = v.split_once(':').ok_or("expected 'anchor:focus'")?;
             let a: usize = a.trim().parse().map_err(|_| "bad anchor")?;
             let b: usize = b.trim().parse().map_err(|_| "bad focus")?;
-            let tr_raw = *state.ax_ids.lock().unwrap().get(&text_run_key(id))
+            let tr_raw = *state
+                .ax_ids
+                .lock()
+                .unwrap()
+                .get(&text_run_key(id))
                 .ok_or_else(|| format!("{id} has no TextRun"))?;
-            (Action::SetTextSelection, Some(ActionData::SetTextSelection(TextSelection {
-                anchor: TextPosition { node: NodeId(tr_raw), character_index: a },
-                focus: TextPosition { node: NodeId(tr_raw), character_index: b },
-            })))
+            (
+                Action::SetTextSelection,
+                Some(ActionData::SetTextSelection(TextSelection {
+                    anchor: TextPosition {
+                        node: NodeId(tr_raw),
+                        character_index: a,
+                    },
+                    focus: TextPosition {
+                        node: NodeId(tr_raw),
+                        character_index: b,
+                    },
+                })),
+            )
         }
         _ => return Err(format!("unknown AX action: {action}")),
     };

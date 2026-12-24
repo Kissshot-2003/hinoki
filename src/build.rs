@@ -91,7 +91,10 @@ impl Node {
 
     /// Multiline text area (`role = "input"`, `multiline = true`, height 96).
     pub fn textarea(id: impl Into<String>, value: impl Into<String>) -> Self {
-        Self::new(id, "input").value(value).multiline(true).height(96.0)
+        Self::new(id, "input")
+            .value(value)
+            .multiline(true)
+            .height(96.0)
     }
 
     /// Masked single-line input (AccessKit `PasswordInput`, bullets in the AI tree).
@@ -302,7 +305,12 @@ impl Node {
 
     /// Append one styled char range to `spans` (rich text).
     pub fn span(mut self, start: usize, end: usize, fg: Option<[f32; 4]>, bold: bool) -> Self {
-        self.spans.push(TextSpan { start, end, fg, bold });
+        self.spans.push(TextSpan {
+            start,
+            end,
+            fg,
+            bold,
+        });
         self
     }
 

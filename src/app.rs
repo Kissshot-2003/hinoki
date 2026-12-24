@@ -258,8 +258,8 @@ impl App {
     /// [`App::render_png`].
     pub fn load_font(&self, path: impl AsRef<Path>) -> Result<(), String> {
         let path = path.as_ref();
-        let data = std::fs::read(path)
-            .map_err(|e| format!("cannot read font {}: {e}", path.display()))?;
+        let data =
+            std::fs::read(path).map_err(|e| format!("cannot read font {}: {e}", path.display()))?;
         self.state.fonts.lock().unwrap().push(Arc::new(data));
         Ok(())
     }

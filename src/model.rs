@@ -18,7 +18,9 @@ impl ImeState {
         self.selection = self.selection.map(|(s, e)| {
             let clamp = |i: usize| {
                 let mut i = i.min(len);
-                while i > 0 && !self.preedit.is_char_boundary(i) { i -= 1; }
+                while i > 0 && !self.preedit.is_char_boundary(i) {
+                    i -= 1;
+                }
                 i
             };
             (clamp(s), clamp(e))
@@ -132,25 +134,71 @@ pub struct Node {
     pub culled: bool,
 }
 
-fn default_font_size() -> f32 { 14.0 }
-fn default_true() -> bool { true }
+fn default_font_size() -> f32 {
+    14.0
+}
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
+// `Insert { node }` is the large variant (~440 B). Boxing it would shrink the
+// enum (~100 B) but changes the public PatchOp shape; keep it stable for 0.1.x.
+#[allow(clippy::large_enum_variant)]
 pub enum PatchOp {
-    SetLabel { id: String, label: String },
-    SetValue { id: String, value: String },
-    SetText { id: String, value: String, selection: Option<[usize; 2]> },
-    SetSelection { id: String, anchor: usize, focus: usize },
-    ReplaceSelection { id: String, text: String },
-    SetScroll { id: String, offset: f32 },
-    ScrollBy { id: String, delta: f32 },
-    EnsureVisible { id: String },
-    SetBg { id: String, bg: [f32; 4] },
-    SetEnabled { id: String, enabled: bool },
-    Insert { parent: String, index: Option<usize>, node: Node },
-    Remove { id: String },
-    Click { id: String },
+    SetLabel {
+        id: String,
+        label: String,
+    },
+    SetValue {
+        id: String,
+        value: String,
+    },
+    SetText {
+        id: String,
+        value: String,
+        selection: Option<[usize; 2]>,
+    },
+    SetSelection {
+        id: String,
+        anchor: usize,
+        focus: usize,
+    },
+    ReplaceSelection {
+        id: String,
+        text: String,
+    },
+    SetScroll {
+        id: String,
+        offset: f32,
+    },
+    ScrollBy {
+        id: String,
+        delta: f32,
+    },
+    EnsureVisible {
+        id: String,
+    },
+    SetBg {
+        id: String,
+        bg: [f32; 4],
+    },
+    SetEnabled {
+        id: String,
+        enabled: bool,
+    },
+    Insert {
+        parent: String,
+        index: Option<usize>,
+        node: Node,
+    },
+    Remove {
+        id: String,
+    },
+    Click {
+        id: String,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -162,17 +210,25 @@ pub struct PatchRequest {
 }
 
 pub fn find_mut<'a>(node: &'a mut Node, id: &str) -> Option<&'a mut Node> {
-    if node.id == id { return Some(node); }
+    if node.id == id {
+        return Some(node);
+    }
     for c in &mut node.children {
-        if let Some(found) = find_mut(c, id) { return Some(found); }
+        if let Some(found) = find_mut(c, id) {
+            return Some(found);
+        }
     }
     None
 }
 
 pub fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
-    if node.id == id { return Some(node); }
+    if node.id == id {
+        return Some(node);
+    }
     for c in &node.children {
-        if let Some(found) = find(c, id) { return Some(found); }
+        if let Some(found) = find(c, id) {
+            return Some(found);
+        }
     }
     None
 }
@@ -183,19 +239,30 @@ pub fn remove_child(node: &mut Node, id: &str) -> bool {
         return true;
     }
     for c in &mut node.children {
-        if remove_child(c, id) { return true; }
+        if remove_child(c, id) {
+            return true;
+        }
     }
     false
 }
 
 fn interactive(role: &str) -> bool {
-    matches!(role, "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch" | "tab")
+    matches!(
+        role,
+        "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch" | "tab"
+    )
 }
 
-pub fn char_len(s: &str) -> usize { s.chars().count() }
+pub fn char_len(s: &str) -> usize {
+    s.chars().count()
+}
 
 pub fn max_input_chars(n: &Node) -> usize {
-    if n.multiline { 2000 } else { 120 }
+    if n.multiline {
+        2000
+    } else {
+        120
+    }
 }
 
 /// Convert a char index into a UTF-8 byte offset, clamped to `s.len()`.
@@ -206,7 +273,9 @@ pub fn char_to_byte(s: &str, idx: usize) -> usize {
 /// Convert a byte offset into a char index, flooring to a UTF-8 char boundary.
 pub fn byte_to_char(s: &str, byte: usize) -> usize {
     let mut b = byte.min(s.len());
-    while b > 0 && !s.is_char_boundary(b) { b -= 1; }
+    while b > 0 && !s.is_char_boundary(b) {
+        b -= 1;
+    }
     s[..b].chars().count()
 }
 
@@ -214,7 +283,9 @@ pub fn byte_to_char(s: &str, byte: usize) -> usize {
 pub fn line_starts(s: &str) -> Vec<usize> {
     let mut v = vec![0];
     for (i, b) in s.bytes().enumerate() {
-        if b == b'\n' { v.push(i + 1); }
+        if b == b'\n' {
+            v.push(i + 1);
+        }
     }
     v
 }
@@ -234,9 +305,15 @@ pub fn line_col_to_char(s: &str, target_line: usize, target_col: usize) -> usize
     let line = target_line.min(starts.len().saturating_sub(1));
     let start = starts[line];
     let mut end = starts.get(line + 1).copied().unwrap_or(s.len());
-    if end > start && s.as_bytes()[end - 1] == b'\n' { end -= 1; }
+    if end > start && s.as_bytes()[end - 1] == b'\n' {
+        end -= 1;
+    }
     let seg = &s[start..end];
-    let local = seg.char_indices().nth(target_col).map(|(b, _)| b).unwrap_or(seg.len());
+    let local = seg
+        .char_indices()
+        .nth(target_col)
+        .map(|(b, _)| b)
+        .unwrap_or(seg.len());
     byte_to_char(s, start + local)
 }
 
@@ -262,14 +339,23 @@ pub fn effective_sel(n: &Node) -> [usize; 2] {
 /// Selected byte range (start, end) in `value` (empty when anchor == focus).
 pub fn selected_bytes(n: &Node) -> (usize, usize) {
     let [a, f] = effective_sel(n);
-    (char_to_byte(&n.value, a.min(f)), char_to_byte(&n.value, a.max(f)))
+    (
+        char_to_byte(&n.value, a.min(f)),
+        char_to_byte(&n.value, a.max(f)),
+    )
 }
 
 /// Nearest ancestor with role == "scroll" for `target_id` (excluding target itself).
 pub fn scroll_ancestor_of(root: &Node, target_id: &str) -> Option<String> {
     fn walk(cur: &Node, target: &str, found_scroll: Option<&str>) -> Option<String> {
-        let here = if cur.role == "scroll" { Some(cur.id.as_str()) } else { found_scroll };
-        if cur.id == target { return here.filter(|id| *id != target).map(str::to_owned); }
+        let here = if cur.role == "scroll" {
+            Some(cur.id.as_str())
+        } else {
+            found_scroll
+        };
+        if cur.id == target {
+            return here.filter(|id| *id != target).map(str::to_owned);
+        }
         cur.children.iter().find_map(|c| walk(c, target, here))
     }
     walk(root, target_id, None)
@@ -285,18 +371,23 @@ pub fn drag_of<'a>(root: &'a Node, target_id: &str) -> Option<&'a str> {
             None if interactive(&cur.role) => None,
             None => inherited,
         };
-        if cur.id == target { return here; }
+        if cur.id == target {
+            return here;
+        }
         cur.children.iter().find_map(|c| walk(c, target, here))
     }
     walk(root, target_id, None)
 }
+
+type WrapCacheKey = (String, u32, u32);
+type WrapCacheMap = (HashMap<WrapCacheKey, usize>, usize);
 
 thread_local! {
     /// Lazy per-thread shaper used only for wrapped text/input height measurement.
     static WRAP_FONT: std::cell::RefCell<Option<cosmic_text::FontSystem>> =
         const { std::cell::RefCell::new(None) };
     /// (text, width bits, font size bits) -> wrapped visual line count.
-    static WRAP_CACHE: std::cell::RefCell<(HashMap<(String, u32, u32), usize>, usize)> =
+    static WRAP_CACHE: std::cell::RefCell<WrapCacheMap> =
         std::cell::RefCell::new((HashMap::new(), 0));
 }
 
@@ -304,12 +395,16 @@ thread_local! {
 /// real shaper (word wrap, CJK breaks and explicit newlines), so auto height
 /// matches what the display list actually draws. Cached (cap 512, cleared).
 fn wrapped_line_count(text: &str, width: f32, size: f32) -> usize {
-    if text.is_empty() { return 1; }
+    if text.is_empty() {
+        return 1;
+    }
     let width = width.max(1.0);
     let key = (text.to_owned(), width.to_bits(), size.to_bits());
     WRAP_CACHE.with(|c| {
         let mut c = c.borrow_mut();
-        if let Some(&n) = c.0.get(&key) { return n; }
+        if let Some(&n) = c.0.get(&key) {
+            return n;
+        }
         let line_h = (size * 1.35).round().max(1.0);
         let n = WRAP_FONT.with(|f| {
             let mut f = f.borrow_mut();
@@ -322,11 +417,12 @@ fn wrapped_line_count(text: &str, width: f32, size: f32) -> usize {
                 cosmic_text::Attrs::new().family(cosmic_text::Family::SansSerif),
                 cosmic_text::Shaping::Advanced,
             );
-            drop(b);
             buf.shape_until_scroll(fs, true);
             buf.layout_runs().count().max(1)
         });
-        if c.0.len() >= 512 { c.0.clear(); }
+        if c.0.len() >= 512 {
+            c.0.clear();
+        }
         c.0.insert(key, n);
         n
     })
@@ -355,7 +451,11 @@ fn leaf_height(node: &Node, scale: f32, avail_w: f32) -> f32 {
                 // line count at the width the node is actually laid out with.
                 let size = node.font_size * scale;
                 let line_h = (size * 1.35).round();
-                let text = if !node.label.is_empty() { &node.label } else { &node.value };
+                let text = if !node.label.is_empty() {
+                    &node.label
+                } else {
+                    &node.value
+                };
                 let text_w = (avail_w - 10.0 * scale).max(1.0);
                 let lines = wrapped_line_count(text, text_w, size) as f32;
                 (lines * line_h + 2.0 * scale).max(18.0 * scale)
@@ -385,7 +485,12 @@ fn clamp_w(v: f32, min: Option<f32>, max: Option<f32>, scale: f32) -> f32 {
 
 /// Width a child gets at layout time (used by measure so both passes agree).
 fn child_width(c: &Node, fallback: f32, scale: f32) -> f32 {
-    clamp_w(c.width.map(|v| v * scale).unwrap_or(fallback), c.min_width, c.max_width, scale)
+    clamp_w(
+        c.width.map(|v| v * scale).unwrap_or(fallback),
+        c.min_width,
+        c.max_width,
+        scale,
+    )
 }
 
 /// Natural height of a subtree in one post-order pass, cached in `node.measured_h`
@@ -399,7 +504,9 @@ fn measure(node: &mut Node, scale: f32, avail_w: f32) -> f32 {
     let mut kids_sum = 0.0;
     let mut kids_max = 0.0f32;
     for c in &mut node.children {
-        if c.overlay { continue; } // overlays take no flow space
+        if c.overlay {
+            continue;
+        } // overlays take no flow space
         let cw = child_width(c, inner_w, scale);
         let ch = measure(c, scale, cw);
         kids_sum += ch;
@@ -431,7 +538,9 @@ fn measure(node: &mut Node, scale: f32, avail_w: f32) -> f32 {
         // Grid: rows of `cols`, height = sum of row maxima.
         let cols = cols as usize;
         let rows = node.children.len().div_ceil(cols);
-        let body: f32 = node.children.chunks(cols)
+        let body: f32 = node
+            .children
+            .chunks(cols)
             .map(|row| row.iter().map(|c| c.measured_h).fold(0.0, f32::max))
             .sum();
         body + pad * 2.0 + node.gap * scale * rows.saturating_sub(1) as f32
@@ -490,10 +599,16 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
     let cy = y + pad;
     let cw = (w - pad * 2.0).max(0.0);
 
-    if node.children.is_empty() { return; }
+    if node.children.is_empty() {
+        return;
+    }
 
     let count = node.children.len();
-    let grid_cols = if node.role == "scroll" { None } else { node.columns.filter(|&c| c > 1).map(|c| c as usize) };
+    let grid_cols = if node.role == "scroll" {
+        None
+    } else {
+        node.columns.filter(|&c| c > 1).map(|c| c as usize)
+    };
     if node.role == "scroll" {
         let kids: f32 = node.children.iter().map(|c| c.measured_h).sum();
         let gaps = gap * count.saturating_sub(1) as f32;
@@ -506,24 +621,40 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
     }
     if is_row_role(&node.role) {
         let wrap = node.wrap;
-        let fixed: f32 = node.children.iter()
+        let fixed: f32 = node
+            .children
+            .iter()
             .filter(|c| !c.overlay)
             .filter_map(|c| c.width.map(|v| v * scale))
             .sum();
         // Wrapping rows do not flex: an unspecified width takes the full line.
-        let flex_count = if wrap { 0 } else {
-            node.children.iter().filter(|c| !c.overlay && c.width.is_none()).count()
+        let flex_count = if wrap {
+            0
+        } else {
+            node.children
+                .iter()
+                .filter(|c| !c.overlay && c.width.is_none())
+                .count()
         };
         let mut cur_x = cx;
         let mut cur_y = cy;
         let mut line_h = 0.0f32;
         for c in &mut node.children {
-            if c.overlay { continue; }
-            let cw_i = clamp_w(match c.width {
-                Some(v) => v * scale,
-                None if flex_count > 0 => ((cw - fixed - gap * (count - 1) as f32) / flex_count as f32).max(0.0),
-                None => cw,
-            }, c.min_width, c.max_width, scale);
+            if c.overlay {
+                continue;
+            }
+            let cw_i = clamp_w(
+                match c.width {
+                    Some(v) => v * scale,
+                    None if flex_count > 0 => {
+                        ((cw - fixed - gap * (count - 1) as f32) / flex_count as f32).max(0.0)
+                    }
+                    None => cw,
+                },
+                c.min_width,
+                c.max_width,
+                scale,
+            );
             let ch_i = c.measured_h;
             if wrap && cur_x > cx && cur_x + cw_i > cx + cw {
                 cur_y += line_h + gap;
@@ -539,20 +670,39 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
         let mut cur_y = cy;
         for start in (0..node.children.len()).step_by(cols) {
             let end = (start + cols).min(node.children.len());
-            let row_h = node.children[start..end].iter().map(|c| c.measured_h).fold(0.0, f32::max);
+            let row_h = node.children[start..end]
+                .iter()
+                .map(|c| c.measured_h)
+                .fold(0.0, f32::max);
             for (j, c) in node.children[start..end].iter_mut().enumerate() {
-                if c.overlay { continue; }
+                if c.overlay {
+                    continue;
+                }
                 let cw_i = child_width(c, cell_w, scale);
-                layout_inner(c, cx + j as f32 * (cell_w + gap), cur_y, cw_i, row_h, scale, force_all);
+                layout_inner(
+                    c,
+                    cx + j as f32 * (cell_w + gap),
+                    cur_y,
+                    cw_i,
+                    row_h,
+                    scale,
+                    force_all,
+                );
             }
             cur_y += row_h + gap;
         }
     } else {
-        let mut cur_y = if node.role == "scroll" { cy - node.scroll_y } else { cy };
+        let mut cur_y = if node.role == "scroll" {
+            cy - node.scroll_y
+        } else {
+            cy
+        };
         let cull_here = node.role == "scroll" && node.cull && !force_all;
         let iy1 = cy + (h - pad * 2.0).max(0.0);
         for c in &mut node.children {
-            if c.overlay { continue; }
+            if c.overlay {
+                continue;
+            }
             let cw_i = child_width(c, cw, scale);
             let ch_i = c.measured_h;
             if cull_here && (cur_y + ch_i <= cy || cur_y >= iy1) {
@@ -606,7 +756,9 @@ pub fn hit_test(node: &Node, x: f32, y: f32) -> Option<String> {
 fn collect_overlay_hits(node: &Node, x: f32, y: f32, out: &mut Option<String>) {
     for c in &node.children {
         if c.overlay {
-            if let Some(h) = hit_test_base(c, x, y) { *out = Some(h); }
+            if let Some(h) = hit_test_base(c, x, y) {
+                *out = Some(h);
+            }
             collect_overlay_hits(c, x, y, out); // nested overlays sit above
         } else {
             collect_overlay_hits(c, x, y, out);
@@ -616,9 +768,13 @@ fn collect_overlay_hits(node: &Node, x: f32, y: f32, out: &mut Option<String>) {
 
 pub fn hit_test_base(node: &Node, x: f32, y: f32) -> Option<String> {
     let [nx, ny, nw, nh] = node.bounds;
-    if x < nx || y < ny || x > nx + nw || y > ny + nh { return None; }
+    if x < nx || y < ny || x > nx + nw || y > ny + nh {
+        return None;
+    }
     // A culled subtree has stale descendant bounds: never descend into it.
-    if node.culled { return Some(node.id.clone()); }
+    if node.culled {
+        return Some(node.id.clone());
+    }
     // Scroll containers clip child hit-testing to their inner viewport.
     let child_test_ok = node.role != "scroll" || {
         let p = node.padding;
@@ -626,8 +782,12 @@ pub fn hit_test_base(node: &Node, x: f32, y: f32) -> Option<String> {
     };
     if child_test_ok {
         for c in node.children.iter().rev() {
-            if c.overlay { continue; } // handled by collect_overlay_hits
-            if let Some(hit) = hit_test_base(c, x, y) { return Some(hit); }
+            if c.overlay {
+                continue;
+            } // handled by collect_overlay_hits
+            if let Some(hit) = hit_test_base(c, x, y) {
+                return Some(hit);
+            }
         }
     }
     Some(node.id.clone())
@@ -642,14 +802,18 @@ pub fn inner_bounds(node: &Node) -> [f32; 4] {
 
 /// Returns (track_x, track_y, track_w, track_h, thumb_y, thumb_h) if scrollbar is scrollable.
 pub fn scrollbar_geometry(node: &Node) -> Option<[f32; 6]> {
-    if node.role != "scroll" || node.scroll_max <= 0.0 { return None; }
+    if node.role != "scroll" || node.scroll_max <= 0.0 {
+        return None;
+    }
     let [x, y, w, h] = node.bounds;
     let tw = 10.0;
     let track_x = x + w - tw - 2.0;
     let track_y = y + 3.0;
     let track_h = (h - 6.0).max(1.0);
     let content = node.content_height.max(1.0);
-    let thumb_h = (track_h * track_h / (content + track_h)).max(20.0).min(track_h);
+    let thumb_h = (track_h * track_h / (content + track_h))
+        .max(20.0)
+        .min(track_h);
     let frac = (node.scroll_y / node.scroll_max).clamp(0.0, 1.0);
     let thumb_y = track_y + (track_h - thumb_h) * frac;
     Some([track_x, track_y, tw, track_h, thumb_y, thumb_h])
@@ -679,7 +843,9 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
     }
     if node.role == "input" {
         out["selection"] = json!(effective_sel(node));
-        if node.multiline { out["multiline"] = json!(true); }
+        if node.multiline {
+            out["multiline"] = json!(true);
+        }
         if node.password {
             // Never leak the secret to AI consumers; keep the length readable.
             out["password"] = json!(true);
@@ -697,8 +863,16 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
         out["culled"] = json!(true);
         return out;
     }
-    let kids: Vec<Value> = node.children.iter()
-        .filter(|c| !compact || interactive(&c.role) || !c.label.is_empty() || !c.value.is_empty() || !c.children.is_empty())
+    let kids: Vec<Value> = node
+        .children
+        .iter()
+        .filter(|c| {
+            !compact
+                || interactive(&c.role)
+                || !c.label.is_empty()
+                || !c.value.is_empty()
+                || !c.children.is_empty()
+        })
         .map(|c| semantic_tree(c, compact))
         .collect();
     if !kids.is_empty() {
@@ -707,23 +881,52 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
     out
 }
 
-fn round1(v: f32) -> f32 { (v * 10.0).round() / 10.0 }
+fn round1(v: f32) -> f32 {
+    (v * 10.0).round() / 10.0
+}
 
 /// Inverse of one mutating op, replayed in reverse order on failure so a
 /// rejected patch leaves the tree exactly as it was (no whole-tree clone).
 enum Undo {
-    Label { id: String, old: String },
-    Value { id: String, old_value: String, old_sel: Option<[usize; 2]> },
-    Selection { id: String, old: Option<[usize; 2]> },
-    Bg { id: String, old: Option<[f32; 4]> },
-    Enabled { id: String, old: bool },
-    Scroll { id: String, old: f32 },
-    Inserted { id: String },
-    Removed { parent: String, index: usize, node: Node },
+    Label {
+        id: String,
+        old: String,
+    },
+    Value {
+        id: String,
+        old_value: String,
+        old_sel: Option<[usize; 2]>,
+    },
+    Selection {
+        id: String,
+        old: Option<[usize; 2]>,
+    },
+    Bg {
+        id: String,
+        old: Option<[f32; 4]>,
+    },
+    Enabled {
+        id: String,
+        old: bool,
+    },
+    Scroll {
+        id: String,
+        old: f32,
+    },
+    Inserted {
+        id: String,
+    },
+    Removed {
+        parent: String,
+        index: usize,
+        node: Box<Node>,
+    },
 }
 
 fn parent_id_of(node: &Node, id: &str) -> Option<String> {
-    if node.children.iter().any(|c| c.id == id) { return Some(node.id.clone()); }
+    if node.children.iter().any(|c| c.id == id) {
+        return Some(node.id.clone());
+    }
     node.children.iter().find_map(|c| parent_id_of(c, id))
 }
 
@@ -732,7 +935,9 @@ fn remove_child_at(node: &mut Node, id: &str) -> Option<(usize, Node)> {
         return Some((pos, node.children.remove(pos)));
     }
     for c in &mut node.children {
-        if let Some(found) = remove_child_at(c, id) { return Some(found); }
+        if let Some(found) = remove_child_at(c, id) {
+            return Some(found);
+        }
     }
     None
 }
@@ -740,19 +945,52 @@ fn remove_child_at(node: &mut Node, id: &str) -> Option<(usize, Node)> {
 fn rollback(root: &mut Node, undo: Vec<Undo>) {
     for u in undo.into_iter().rev() {
         match u {
-            Undo::Label { id, old } => { if let Some(n) = find_mut(root, &id) { n.label = old; } }
-            Undo::Value { id, old_value, old_sel } => {
-                if let Some(n) = find_mut(root, &id) { n.value = old_value; n.selection = old_sel; }
+            Undo::Label { id, old } => {
+                if let Some(n) = find_mut(root, &id) {
+                    n.label = old;
+                }
             }
-            Undo::Selection { id, old } => { if let Some(n) = find_mut(root, &id) { n.selection = old; } }
-            Undo::Bg { id, old } => { if let Some(n) = find_mut(root, &id) { n.bg = old; } }
-            Undo::Enabled { id, old } => { if let Some(n) = find_mut(root, &id) { n.enabled = old; } }
-            Undo::Scroll { id, old } => { if let Some(n) = find_mut(root, &id) { n.scroll_y = old; } }
-            Undo::Inserted { id } => { remove_child(root, &id); }
-            Undo::Removed { parent, index, node } => {
+            Undo::Value {
+                id,
+                old_value,
+                old_sel,
+            } => {
+                if let Some(n) = find_mut(root, &id) {
+                    n.value = old_value;
+                    n.selection = old_sel;
+                }
+            }
+            Undo::Selection { id, old } => {
+                if let Some(n) = find_mut(root, &id) {
+                    n.selection = old;
+                }
+            }
+            Undo::Bg { id, old } => {
+                if let Some(n) = find_mut(root, &id) {
+                    n.bg = old;
+                }
+            }
+            Undo::Enabled { id, old } => {
+                if let Some(n) = find_mut(root, &id) {
+                    n.enabled = old;
+                }
+            }
+            Undo::Scroll { id, old } => {
+                if let Some(n) = find_mut(root, &id) {
+                    n.scroll_y = old;
+                }
+            }
+            Undo::Inserted { id } => {
+                remove_child(root, &id);
+            }
+            Undo::Removed {
+                parent,
+                index,
+                node,
+            } => {
                 if let Some(p) = find_mut(root, &parent) {
                     let idx = index.min(p.children.len());
-                    p.children.insert(idx, node);
+                    p.children.insert(idx, *node);
                 }
             }
         }
@@ -780,12 +1018,19 @@ fn apply_ops_inner(
         match op {
             PatchOp::SetLabel { id, label } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                undo.push(Undo::Label { id: id.clone(), old: n.label.clone() });
+                undo.push(Undo::Label {
+                    id: id.clone(),
+                    old: n.label.clone(),
+                });
                 n.label = label.clone();
             }
             PatchOp::SetValue { id, value } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                undo.push(Undo::Value { id: id.clone(), old_value: n.value.clone(), old_sel: n.selection });
+                undo.push(Undo::Value {
+                    id: id.clone(),
+                    old_value: n.value.clone(),
+                    old_sel: n.selection,
+                });
                 let cap = max_input_chars(n);
                 // Truncate only when over the cap: avoids reallocating every keystroke.
                 n.value = if n.role == "input" && char_len(value) > cap {
@@ -801,24 +1046,44 @@ fn apply_ops_inner(
                     events.push(json!({"type": "change", "id": id, "value": n.value}));
                 }
             }
-            PatchOp::SetText { id, value, selection } => {
+            PatchOp::SetText {
+                id,
+                value,
+                selection,
+            } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                if n.role != "input" { return Err(format!("not an input: {id}")); }
-                undo.push(Undo::Value { id: id.clone(), old_value: n.value.clone(), old_sel: n.selection });
+                if n.role != "input" {
+                    return Err(format!("not an input: {id}"));
+                }
+                undo.push(Undo::Value {
+                    id: id.clone(),
+                    old_value: n.value.clone(),
+                    old_sel: n.selection,
+                });
                 let cap = max_input_chars(n);
-                n.value = if char_len(value) > cap { value.chars().take(cap).collect() } else { value.clone() };
+                n.value = if char_len(value) > cap {
+                    value.chars().take(cap).collect()
+                } else {
+                    value.clone()
+                };
                 let len = char_len(&n.value);
                 let sel = match selection {
                     Some([a, f]) => [(*a).min(len), (*f).min(len)],
                     None => [len, len],
                 };
                 n.selection = Some(sel);
-                events.push(json!({"type": "change", "id": id, "value": n.value, "selection": sel}));
+                events
+                    .push(json!({"type": "change", "id": id, "value": n.value, "selection": sel}));
             }
             PatchOp::SetSelection { id, anchor, focus } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                if n.role != "input" { return Err(format!("not an input: {id}")); }
-                undo.push(Undo::Selection { id: id.clone(), old: n.selection });
+                if n.role != "input" {
+                    return Err(format!("not an input: {id}"));
+                }
+                undo.push(Undo::Selection {
+                    id: id.clone(),
+                    old: n.selection,
+                });
                 let len = char_len(&n.value);
                 let sel = [(*anchor).min(len), (*focus).min(len)];
                 n.selection = Some(sel);
@@ -826,14 +1091,26 @@ fn apply_ops_inner(
             }
             PatchOp::ReplaceSelection { id, text } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                if n.role != "input" { return Err(format!("not an input: {id}")); }
-                undo.push(Undo::Value { id: id.clone(), old_value: n.value.clone(), old_sel: n.selection });
+                if n.role != "input" {
+                    return Err(format!("not an input: {id}"));
+                }
+                undo.push(Undo::Value {
+                    id: id.clone(),
+                    old_value: n.value.clone(),
+                    old_sel: n.selection,
+                });
                 let (b0, b1) = selected_bytes(n);
                 let mut insert = String::new();
                 for c in text.chars() {
-                    if c == '\r' { continue; }
-                    if c == '\n' && !n.multiline { continue; }
-                    if !c.is_control() || (c == '\n' && n.multiline) { insert.push(c); }
+                    if c == '\r' {
+                        continue;
+                    }
+                    if c == '\n' && !n.multiline {
+                        continue;
+                    }
+                    if !c.is_control() || (c == '\n' && n.multiline) {
+                        insert.push(c);
+                    }
                 }
                 let mut next = format!("{}{}{}", &n.value[..b0], insert, &n.value[b1..]);
                 let cap = max_input_chars(n);
@@ -841,19 +1118,28 @@ fn apply_ops_inner(
                     let end_byte = char_to_byte(&next, cap);
                     next.truncate(end_byte);
                 }
-                let caret_byte = (b0 + insert.len()).min(char_to_byte(&next, cap)).min(next.len());
+                let caret_byte = (b0 + insert.len())
+                    .min(char_to_byte(&next, cap))
+                    .min(next.len());
                 let pos = byte_to_char(&next, caret_byte);
                 n.value = next;
                 n.selection = Some([pos, pos]);
-                events.push(json!({"type": "change", "id": id, "value": n.value, "selection": [pos, pos]}));
+                events.push(
+                    json!({"type": "change", "id": id, "value": n.value, "selection": [pos, pos]}),
+                );
             }
             PatchOp::SetScroll { id, offset } => {
                 let w = root.bounds[2];
                 let h = root.bounds[3];
                 layout(root, 0.0, 0.0, w.max(1.0), h.max(1.0), 1.0);
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                if n.role != "scroll" { return Err(format!("not a scroll container: {id}")); }
-                undo.push(Undo::Scroll { id: id.clone(), old: n.scroll_y });
+                if n.role != "scroll" {
+                    return Err(format!("not a scroll container: {id}"));
+                }
+                undo.push(Undo::Scroll {
+                    id: id.clone(),
+                    old: n.scroll_y,
+                });
                 n.scroll_y = offset.clamp(0.0, n.scroll_max);
                 let off = n.scroll_y;
                 events.push(json!({"type": "scroll", "id": id, "offset": round1(off)}));
@@ -863,8 +1149,13 @@ fn apply_ops_inner(
                 let h = root.bounds[3];
                 layout(root, 0.0, 0.0, w.max(1.0), h.max(1.0), 1.0);
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                if n.role != "scroll" { return Err(format!("not a scroll container: {id}")); }
-                undo.push(Undo::Scroll { id: id.clone(), old: n.scroll_y });
+                if n.role != "scroll" {
+                    return Err(format!("not a scroll container: {id}"));
+                }
+                undo.push(Undo::Scroll {
+                    id: id.clone(),
+                    old: n.scroll_y,
+                });
                 n.scroll_y = (n.scroll_y + delta).clamp(0.0, n.scroll_max);
                 let off = n.scroll_y;
                 events.push(json!({"type": "scroll", "id": id, "offset": round1(off)}));
@@ -885,45 +1176,71 @@ fn apply_ops_inner(
                     let t_top = t.bounds[1];
                     let t_bot = t.bounds[1] + t.bounds[3];
                     let mut o = s.scroll_y;
-                    if t_top < top { o -= top - t_top; }
-                    else if t_bot > bottom { o += t_bot - bottom; }
+                    if t_top < top {
+                        o -= top - t_top;
+                    } else if t_bot > bottom {
+                        o += t_bot - bottom;
+                    }
                     o.clamp(0.0, s.scroll_max)
                 };
                 {
                     let s = find_mut(root, &sid).unwrap();
-                    undo.push(Undo::Scroll { id: sid.clone(), old: s.scroll_y });
+                    undo.push(Undo::Scroll {
+                        id: sid.clone(),
+                        old: s.scroll_y,
+                    });
                     s.scroll_y = off;
                 }
                 events.push(json!({"type": "scroll", "id": sid, "offset": round1(off), "reason": "ensure_visible", "target": id}));
             }
             PatchOp::SetBg { id, bg } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                undo.push(Undo::Bg { id: id.clone(), old: n.bg });
+                undo.push(Undo::Bg {
+                    id: id.clone(),
+                    old: n.bg,
+                });
                 n.bg = Some(*bg);
             }
             PatchOp::SetEnabled { id, enabled } => {
                 let n = find_mut(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                undo.push(Undo::Enabled { id: id.clone(), old: n.enabled });
+                undo.push(Undo::Enabled {
+                    id: id.clone(),
+                    old: n.enabled,
+                });
                 n.enabled = *enabled;
             }
-            PatchOp::Insert { parent, index, node } => {
-                let p = find_mut(root, parent).ok_or_else(|| format!("missing parent: {parent}"))?;
+            PatchOp::Insert {
+                parent,
+                index,
+                node,
+            } => {
+                let p =
+                    find_mut(root, parent).ok_or_else(|| format!("missing parent: {parent}"))?;
                 let idx = index.unwrap_or(p.children.len()).min(p.children.len());
                 p.children.insert(idx, node.clone());
-                undo.push(Undo::Inserted { id: node.id.clone() });
+                undo.push(Undo::Inserted {
+                    id: node.id.clone(),
+                });
             }
             PatchOp::Remove { id } => {
                 if *id == root.id {
                     return Err(format!("cannot remove node: {id}"));
                 }
-                let parent = parent_id_of(root, id).ok_or_else(|| format!("cannot remove node: {id}"))?;
-                let (index, node) = remove_child_at(root, id)
-                    .ok_or_else(|| format!("cannot remove node: {id}"))?;
-                undo.push(Undo::Removed { parent, index, node });
+                let parent =
+                    parent_id_of(root, id).ok_or_else(|| format!("cannot remove node: {id}"))?;
+                let (index, node) =
+                    remove_child_at(root, id).ok_or_else(|| format!("cannot remove node: {id}"))?;
+                undo.push(Undo::Removed {
+                    parent,
+                    index,
+                    node: Box::new(node),
+                });
             }
             PatchOp::Click { id } => {
                 let n = find(root, id).ok_or_else(|| format!("missing node: {id}"))?;
-                if !n.enabled { return Err(format!("node disabled: {id}")); }
+                if !n.enabled {
+                    return Err(format!("node disabled: {id}"));
+                }
                 events.push(json!({"type": "click", "id": id, "label": n.label}));
             }
         }
@@ -937,8 +1254,10 @@ pub fn default_tree() -> Node {
         role: "column".into(),
         label: String::new(),
         value: String::new(),
-        width: None, height: None,
-        padding: 24.0, gap: 12.0,
+        width: None,
+        height: None,
+        padding: 24.0,
+        gap: 12.0,
         bg: Some([0.96, 0.97, 0.99, 1.0]),
         fg: None,
         font_size: 14.0,
@@ -966,28 +1285,34 @@ pub fn default_tree() -> Node {
         culled: false,
         children: vec![
             Node {
-                id: "title".into(), role: "text".into(),
+                id: "title".into(),
+                role: "text".into(),
                 label: "Hinoki · Rust wgpu + Python".into(),
-                font_size: 22.0, height: Some(34.0),
+                font_size: 22.0,
+                height: Some(34.0),
                 fg: Some([0.08, 0.12, 0.20, 1.0]),
                 ..Default::default()
             },
             Node {
-                id: "status".into(), role: "text".into(),
+                id: "status".into(),
+                role: "text".into(),
                 label: "UI 即数据。AI 可读写同一棵语义树。".into(),
                 font_size: 14.0,
                 fg: Some([0.30, 0.36, 0.45, 1.0]),
                 ..Default::default()
             },
             Node {
-                id: "card".into(), role: "column".into(),
-                padding: 16.0, gap: 10.0,
+                id: "card".into(),
+                role: "column".into(),
+                padding: 16.0,
+                gap: 10.0,
                 bg: Some([1.0, 1.0, 1.0, 1.0]),
                 radius: 10.0,
                 ..Default::default()
             },
             Node {
-                id: "btn_hello".into(), role: "button".into(),
+                id: "btn_hello".into(),
+                role: "button".into(),
                 label: "点击我（AI 也可通过 apply_patch 触发）".into(),
                 bg: Some([0.13, 0.45, 0.92, 1.0]),
                 fg: Some([1.0, 1.0, 1.0, 1.0]),
@@ -1001,18 +1326,40 @@ pub fn default_tree() -> Node {
 impl Default for Node {
     fn default() -> Self {
         Self {
-            id: String::new(), role: "column".into(),
-            label: String::new(), value: String::new(),
-            width: None, height: None,
-            padding: 0.0, gap: 0.0,
-            bg: None, fg: None,
+            id: String::new(),
+            role: "column".into(),
+            label: String::new(),
+            value: String::new(),
+            width: None,
+            height: None,
+            padding: 0.0,
+            gap: 0.0,
+            bg: None,
+            fg: None,
             font_size: default_font_size(),
-            radius: 0.0, enabled: true,
-            selection: None, multiline: false, password: false, scroll_y: 0.0, cull: false,
-            tooltip: None, image: None, spans: Vec::new(),
-            wrap: false, overlay: false, anchor: None, drag: None, min_width: None, max_width: None, columns: None,
-            children: Vec::new(), bounds: [0.0; 4],
-            content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,
+            radius: 0.0,
+            enabled: true,
+            selection: None,
+            multiline: false,
+            password: false,
+            scroll_y: 0.0,
+            cull: false,
+            tooltip: None,
+            image: None,
+            spans: Vec::new(),
+            wrap: false,
+            overlay: false,
+            anchor: None,
+            drag: None,
+            min_width: None,
+            max_width: None,
+            columns: None,
+            children: Vec::new(),
+            bounds: [0.0; 4],
+            content_height: 0.0,
+            scroll_max: 0.0,
+            measured_h: 0.0,
+            culled: false,
         }
     }
 }
@@ -1039,7 +1386,12 @@ pub fn diff_nodes(old: &Node, new: &Node) -> Vec<Value> {
     }
 
     let old_by_id: HashMap<&str, &Node> = old.children.iter().map(|c| (c.id.as_str(), c)).collect();
-    let new_by_id: HashMap<&str, usize> = new.children.iter().enumerate().map(|(i, c)| (c.id.as_str(), i)).collect();
+    let new_by_id: HashMap<&str, usize> = new
+        .children
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.id.as_str(), i))
+        .collect();
 
     for c in &old.children {
         if !new_by_id.contains_key(c.id.as_str()) {
@@ -1056,16 +1408,28 @@ pub fn diff_nodes(old: &Node, new: &Node) -> Vec<Value> {
 }
 
 fn estimate_tokens(v: &Value) -> usize {
-    serde_json::to_string(v).map(|s| (s.len() + 2) / 3).unwrap_or(0)
+    serde_json::to_string(v)
+        .map(|s| s.len().div_ceil(3))
+        .unwrap_or(0)
 }
 
 fn priority(n: &Node) -> u8 {
-    if interactive(&n.role) { 0 }
-    else if !n.children.is_empty() || !n.label.is_empty() || !n.value.is_empty() { 1 }
-    else { 2 }
+    if interactive(&n.role) {
+        0
+    } else if !n.children.is_empty() || !n.label.is_empty() || !n.value.is_empty() {
+        1
+    } else {
+        2
+    }
 }
 
-fn build_budget(node: &Node, depth: usize, max_tokens: usize, max_depth: usize, truncated: &mut bool) -> Value {
+fn build_budget(
+    node: &Node,
+    depth: usize,
+    max_tokens: usize,
+    max_depth: usize,
+    truncated: &mut bool,
+) -> Value {
     let [x, y, w, h] = node.bounds;
     let mut out = json!({
         "id": node.id,
@@ -1076,16 +1440,21 @@ fn build_budget(node: &Node, depth: usize, max_tokens: usize, max_depth: usize, 
         "bounds": [round1(x), round1(y), round1(w), round1(h)],
     });
     if depth >= max_depth {
-        if !node.children.is_empty() { *truncated = true; }
+        if !node.children.is_empty() {
+            *truncated = true;
+        }
         return out;
     }
     let mut used = estimate_tokens(&out);
     let mut ordered: Vec<&Node> = node.children.iter().collect();
-    ordered.sort_by(|a, b| priority(a).cmp(&priority(b)));
+    ordered.sort_by_key(|a| priority(a));
     let mut kids = Vec::new();
     for c in ordered {
         let remaining = max_tokens.saturating_sub(used);
-        if remaining == 0 { *truncated = true; break; }
+        if remaining == 0 {
+            *truncated = true;
+            break;
+        }
         let child = build_budget(c, depth + 1, remaining, max_depth, truncated);
         let cost = estimate_tokens(&child);
         if used + cost > max_tokens {
@@ -1095,7 +1464,9 @@ fn build_budget(node: &Node, depth: usize, max_tokens: usize, max_depth: usize, 
         used += cost;
         kids.push(child);
     }
-    if !kids.is_empty() { out["children"] = Value::Array(kids); }
+    if !kids.is_empty() {
+        out["children"] = Value::Array(kids);
+    }
     out
 }
 
@@ -1118,11 +1489,32 @@ mod tests {
             padding: 10.0,
             gap: 5.0,
             children: vec![
-                Node { id: "a".into(), role: "button".into(), label: "A".into(), height: Some(30.0), ..Default::default() },
-                Node { id: "b".into(), role: "input".into(), value: "洛橙abc".into(), ..Default::default() },
                 Node {
-                    id: "s".into(), role: "scroll".into(), height: Some(60.0), gap: 2.0,
-                    children: (0..10).map(|i| Node { id: format!("i{i}"), role: "button".into(), height: Some(20.0), ..Default::default() }).collect(),
+                    id: "a".into(),
+                    role: "button".into(),
+                    label: "A".into(),
+                    height: Some(30.0),
+                    ..Default::default()
+                },
+                Node {
+                    id: "b".into(),
+                    role: "input".into(),
+                    value: "洛橙abc".into(),
+                    ..Default::default()
+                },
+                Node {
+                    id: "s".into(),
+                    role: "scroll".into(),
+                    height: Some(60.0),
+                    gap: 2.0,
+                    children: (0..10)
+                        .map(|i| Node {
+                            id: format!("i{i}"),
+                            role: "button".into(),
+                            height: Some(20.0),
+                            ..Default::default()
+                        })
+                        .collect(),
                     ..Default::default()
                 },
             ],
@@ -1138,7 +1530,11 @@ mod tests {
             assert_eq!(byte_to_char(s, b), i);
         }
         assert_eq!(char_to_byte(s, 999), s.len());
-        assert_eq!(byte_to_char("洛", 2), 0, "mid-codepoint floors to a boundary");
+        assert_eq!(
+            byte_to_char("洛", 2),
+            0,
+            "mid-codepoint floors to a boundary"
+        );
     }
 
     #[test]
@@ -1152,12 +1548,20 @@ mod tests {
 
     #[test]
     fn selection_helpers() {
-        let mut n = Node { role: "input".into(), value: "a洛橙b".into(), ..Default::default() };
+        let mut n = Node {
+            role: "input".into(),
+            value: "a洛橙b".into(),
+            ..Default::default()
+        };
         assert_eq!(effective_sel(&n), [4, 4]);
         n.selection = Some([1, 3]);
         assert_eq!(selected_bytes(&n), (1, 7));
         n.selection = Some([99, 0]);
-        assert_eq!(effective_sel(&n), [4, 0], "selection clamps to value length");
+        assert_eq!(
+            effective_sel(&n),
+            [4, 0],
+            "selection clamps to value length"
+        );
     }
 
     #[test]
@@ -1165,13 +1569,25 @@ mod tests {
         let mut t = tree();
         let before = serde_json::to_value(&t).unwrap();
         let ops = vec![
-            PatchOp::SetLabel { id: "a".into(), label: "changed".into() },
-            PatchOp::SetValue { id: "b".into(), value: "new".into() },
-            PatchOp::SetLabel { id: "ghost".into(), label: "x".into() },
+            PatchOp::SetLabel {
+                id: "a".into(),
+                label: "changed".into(),
+            },
+            PatchOp::SetValue {
+                id: "b".into(),
+                value: "new".into(),
+            },
+            PatchOp::SetLabel {
+                id: "ghost".into(),
+                label: "x".into(),
+            },
         ];
         let mut evs = Vec::new();
         assert!(apply_ops(&mut t, &ops, &mut evs).is_err());
-        assert!(evs.is_empty(), "events of a rolled-back patch must be discarded");
+        assert!(
+            evs.is_empty(),
+            "events of a rolled-back patch must be discarded"
+        );
         assert_eq!(before, serde_json::to_value(&t).unwrap());
     }
 
@@ -1181,22 +1597,44 @@ mod tests {
         let before = serde_json::to_value(&t).unwrap();
         let ops = vec![
             PatchOp::Remove { id: "a".into() },
-            PatchOp::Insert { parent: "root".into(), index: Some(0), node: Node { id: "new".into(), role: "text".into(), ..Default::default() } },
-            PatchOp::SetLabel { id: "ghost".into(), label: "x".into() },
+            PatchOp::Insert {
+                parent: "root".into(),
+                index: Some(0),
+                node: Node {
+                    id: "new".into(),
+                    role: "text".into(),
+                    ..Default::default()
+                },
+            },
+            PatchOp::SetLabel {
+                id: "ghost".into(),
+                label: "x".into(),
+            },
         ];
         let mut evs = Vec::new();
         assert!(apply_ops(&mut t, &ops, &mut evs).is_err());
-        assert_eq!(before, serde_json::to_value(&t).unwrap(), "remove/insert must be undone too");
+        assert_eq!(
+            before,
+            serde_json::to_value(&t).unwrap(),
+            "remove/insert must be undone too"
+        );
     }
 
     #[test]
     fn grid_measure_and_layout() {
         let mut n = Node {
-            id: "g".into(), role: "column".into(), columns: Some(2), gap: 4.0,
-            children: (0..3).map(|i| Node {
-                id: format!("c{i}"), role: "text".into(), height: Some(10.0 + i as f32),
-                ..Default::default()
-            }).collect(),
+            id: "g".into(),
+            role: "column".into(),
+            columns: Some(2),
+            gap: 4.0,
+            children: (0..3)
+                .map(|i| Node {
+                    id: format!("c{i}"),
+                    role: "text".into(),
+                    height: Some(10.0 + i as f32),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         };
         let h = measure(&mut n, 1.0, 200.0);
@@ -1209,11 +1647,19 @@ mod tests {
     #[test]
     fn wrap_row_measure() {
         let mut r = Node {
-            id: "r".into(), role: "row".into(), wrap: true, gap: 4.0,
-            children: (0..5).map(|i| Node {
-                id: format!("t{i}"), role: "button".into(), width: Some(60.0), height: Some(24.0),
-                ..Default::default()
-            }).collect(),
+            id: "r".into(),
+            role: "row".into(),
+            wrap: true,
+            gap: 4.0,
+            children: (0..5)
+                .map(|i| Node {
+                    id: format!("t{i}"),
+                    role: "button".into(),
+                    width: Some(60.0),
+                    height: Some(24.0),
+                    ..Default::default()
+                })
+                .collect(),
             ..Default::default()
         };
         // 3 x 60 + gaps fit in 200; 5 children -> 2 lines
@@ -1257,50 +1703,91 @@ mod tests {
     fn wrapped_text_and_multiline_input_grow_with_soft_wrap() {
         // Wrapped text node: auto height follows soft-wrapped line count.
         let mut t = Node {
-            id: "t".into(), role: "text".into(), wrap: true, font_size: 14.0,
-            label: "word ".repeat(40), ..Default::default()
+            id: "t".into(),
+            role: "text".into(),
+            wrap: true,
+            font_size: 14.0,
+            label: "word ".repeat(40),
+            ..Default::default()
         };
         let wide = measure(&mut t, 1.0, 900.0);
         let narrow = measure(&mut t, 1.0, 120.0);
         assert!(wide >= 18.0 && narrow > wide, "wide={wide} narrow={narrow}");
         layout(&mut t, 0.0, 0.0, 120.0, narrow, 1.0);
-        assert!((t.bounds[3] - narrow).abs() < 0.01, "layout uses measured height");
+        assert!(
+            (t.bounds[3] - narrow).abs() < 0.01,
+            "layout uses measured height"
+        );
 
         // Without wrap the text node keeps a single line height.
         let mut plain = Node {
-            id: "p".into(), role: "text".into(), font_size: 14.0,
-            label: "word ".repeat(40), ..Default::default()
+            id: "p".into(),
+            role: "text".into(),
+            font_size: 14.0,
+            label: "word ".repeat(40),
+            ..Default::default()
         };
-        assert_eq!(measure(&mut plain, 1.0, 120.0), measure(&mut plain, 1.0, 900.0));
+        assert_eq!(
+            measure(&mut plain, 1.0, 120.0),
+            measure(&mut plain, 1.0, 900.0)
+        );
 
         // Multiline input: hard newlines and long soft-wrapped lines both add height.
         let mut m = Node {
-            id: "m".into(), role: "input".into(), multiline: true, font_size: 14.0,
-            value: "x".repeat(80), ..Default::default()
+            id: "m".into(),
+            role: "input".into(),
+            multiline: true,
+            font_size: 14.0,
+            value: "x".repeat(80),
+            ..Default::default()
         };
         let h_wide = measure(&mut m, 1.0, 1200.0);
         let h_narrow = measure(&mut m, 1.0, 120.0);
         assert_eq!(h_wide, 34.0, "single visual line clamps to the min height");
-        assert!(h_narrow > h_wide, "soft wrap adds lines: {h_narrow} vs {h_wide}");
+        assert!(
+            h_narrow > h_wide,
+            "soft wrap adds lines: {h_narrow} vs {h_wide}"
+        );
         m.value = "one\ntwo\nthree".into();
         let two_newlines = measure(&mut m, 1.0, 1200.0);
-        assert!((two_newlines - (3.0 * 19.0 + 12.0)).abs() < 0.01, "{two_newlines}");
+        assert!(
+            (two_newlines - (3.0 * 19.0 + 12.0)).abs() < 0.01,
+            "{two_newlines}"
+        );
     }
 
     #[test]
     fn budget_tree_prioritizes_interactive() {
-        let mut t = Node { id: "root".into(), role: "column".into(), ..Default::default() };
+        let mut t = Node {
+            id: "root".into(),
+            role: "column".into(),
+            ..Default::default()
+        };
         for i in 0..20 {
             t.children.push(Node {
-                id: format!("t{i}"), role: "text".into(), label: "some label text".into(),
+                id: format!("t{i}"),
+                role: "text".into(),
+                label: "some label text".into(),
                 ..Default::default()
             });
         }
-        t.children.push(Node { id: "inp".into(), role: "input".into(), value: "v".into(), ..Default::default() });
+        t.children.push(Node {
+            id: "inp".into(),
+            role: "input".into(),
+            value: "v".into(),
+            ..Default::default()
+        });
         let (view, _est, truncated) = budget_tree(&t, 300, 6);
-        let ids: Vec<String> = view["children"].as_array().unwrap().iter()
-            .map(|c| c["id"].as_str().unwrap().to_owned()).collect();
-        assert!(ids.contains(&"inp".to_owned()), "interactive node kept first: {ids:?}");
+        let ids: Vec<String> = view["children"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap().to_owned())
+            .collect();
+        assert!(
+            ids.contains(&"inp".to_owned()),
+            "interactive node kept first: {ids:?}"
+        );
         assert!(truncated);
     }
 }

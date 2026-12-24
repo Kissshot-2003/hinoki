@@ -12,8 +12,8 @@ use crate::model::{
     PatchRequest,
 };
 use crate::renderer::{
-    commit_ime_text, commit_patch, handle_edit_key, handle_ime, render_png,
-    set_focus_inner, AppState,
+    commit_ime_text, commit_patch, handle_edit_key, handle_ime, render_png, set_focus_inner,
+    AppState,
 };
 
 #[pyclass]
@@ -25,14 +25,17 @@ struct App {
 impl App {
     #[new]
     fn new() -> Self {
-        Self { state: std::sync::Arc::new(AppState::new()) }
+        Self {
+            state: std::sync::Arc::new(AppState::new()),
+        }
     }
 
     /// Atomically replace the whole UI tree from a JSON string.
     fn set_tree(&self, tree_json: &str) -> PyResult<()> {
         let node: crate::model::Node = serde_json::from_str(tree_json)
             .map_err(|e| PyValueError::new_err(format!("invalid tree JSON: {e}")))?;
-        self.state.record_trace("tree", &serde_json::to_value(&node).unwrap());
+        self.state
+            .record_trace("tree", &serde_json::to_value(&node).unwrap());
         // Same commit lock as commit_patch so a concurrent patch cannot be lost.
         let _commit = self.state.patch_lock.lock().unwrap();
         *self.state.tree.write().unwrap() = node;
@@ -56,7 +59,8 @@ impl App {
         let (view, est, truncated) = budget_tree(&tree, max_tokens, max_depth);
         serde_json::to_string_pretty(&json!({
             "est_tokens": est, "truncated": truncated, "tree": view
-        })).unwrap()
+        }))
+        .unwrap()
     }
 
     /// Semantic diff since the last diff_tree/set_tree. Output is a valid apply_patch payload.
@@ -67,7 +71,9 @@ impl App {
         let mut snap = self.state.snapshot.lock().unwrap();
         let out = match snap.as_ref() {
             Some(old) => json!({"ok": true, "tx": "diff", "ops": diff_nodes(old, &tree)}),
-            None => json!({"ok": true, "tx": "diff", "initial": true, "tree": semantic_tree(&tree, true)}),
+            None => {
+                json!({"ok": true, "tx": "diff", "initial": true, "tree": semantic_tree(&tree, true)})
+            }
         };
         *snap = Some(tree.clone());
         out.to_string()
@@ -78,7 +84,9 @@ impl App {
         let req: PatchRequest = serde_json::from_str(patch_json)
             .map_err(|e| PyValueError::new_err(format!("invalid patch JSON: {e}")))?;
         if let Err(e) = commit_patch(&self.state, &req) {
-            return Err(PyValueError::new_err(format!("patch rejected (rolled back): {e}")));
+            return Err(PyValueError::new_err(format!(
+                "patch rejected (rolled back): {e}"
+            )));
         }
         Ok(json!({"ok": true, "tx": req.tx, "ops": req.ops.len()}).to_string())
     }
@@ -95,7 +103,11 @@ impl App {
     fn load_font(&self, path: &str) -> PyResult<()> {
         let data = std::fs::read(path)
             .map_err(|e| PyValueError::new_err(format!("cannot read font {path}: {e}")))?;
-        self.state.fonts.lock().unwrap().push(std::sync::Arc::new(data));
+        self.state
+            .fonts
+            .lock()
+            .unwrap()
+            .push(std::sync::Arc::new(data));
         Ok(())
     }
 
@@ -198,7 +210,8 @@ impl App {
             "topmost": cfg.topmost,
             "centered": cfg.center_gen > 0,
             "has_icon": cfg.icon.is_some(),
-        }).to_string()
+        })
+        .to_string()
     }
 
     /// Drain user interaction events (click / hover / focus / change / key /
@@ -228,12 +241,20 @@ impl App {
 
     /// Set UTF-8-safe [anchor, focus] selection in char indices on an input and focus it.
     fn set_selection(&self, id: &str, anchor: usize, focus: usize) -> PyResult<()> {
-        let is_input = find(&self.state.tree.read().unwrap(), id).map(|n| n.role == "input").unwrap_or(false);
-        if !is_input { return Err(PyValueError::new_err(format!("not an input: {id}"))); }
+        let is_input = find(&self.state.tree.read().unwrap(), id)
+            .map(|n| n.role == "input")
+            .unwrap_or(false);
+        if !is_input {
+            return Err(PyValueError::new_err(format!("not an input: {id}")));
+        }
         set_focus_inner(&self.state, Some(id.to_owned()));
         let req = PatchRequest {
             tx: Some("set_selection".into()),
-            ops: vec![PatchOp::SetSelection { id: id.to_owned(), anchor, focus }],
+            ops: vec![PatchOp::SetSelection {
+                id: id.to_owned(),
+                anchor,
+                focus,
+            }],
         };
         commit_patch(&self.state, &req).map_err(PyValueError::new_err)?;
         Ok(())
@@ -266,17 +287,27 @@ impl App {
     fn scroll_to(&self, id: &str, offset: f32) -> PyResult<()> {
         let req = PatchRequest {
             tx: Some("scroll_to".into()),
-            ops: vec![PatchOp::SetScroll { id: id.to_owned(), offset }],
+            ops: vec![PatchOp::SetScroll {
+                id: id.to_owned(),
+                offset,
+            }],
         };
-        commit_patch(&self.state, &req).map(|_| ()).map_err(PyValueError::new_err)
+        commit_patch(&self.state, &req)
+            .map(|_| ())
+            .map_err(PyValueError::new_err)
     }
 
     fn scroll_by(&self, id: &str, delta: f32) -> PyResult<()> {
         let req = PatchRequest {
             tx: Some("scroll_by".into()),
-            ops: vec![PatchOp::ScrollBy { id: id.to_owned(), delta }],
+            ops: vec![PatchOp::ScrollBy {
+                id: id.to_owned(),
+                delta,
+            }],
         };
-        commit_patch(&self.state, &req).map(|_| ()).map_err(PyValueError::new_err)
+        commit_patch(&self.state, &req)
+            .map(|_| ())
+            .map_err(PyValueError::new_err)
     }
 
     fn ensure_visible(&self, id: &str) -> PyResult<()> {
@@ -284,7 +315,9 @@ impl App {
             tx: Some("ensure_visible".into()),
             ops: vec![PatchOp::EnsureVisible { id: id.to_owned() }],
         };
-        commit_patch(&self.state, &req).map(|_| ()).map_err(PyValueError::new_err)
+        commit_patch(&self.state, &req)
+            .map(|_| ())
+            .map_err(PyValueError::new_err)
     }
 
     /// The AccessKit (UIA) projection of the same semantic tree.
@@ -306,7 +339,8 @@ impl App {
             "active": ime.active,
             "preedit": ime.preedit,
             "selection": ime.selection,
-        })).unwrap()
+        }))
+        .unwrap()
     }
 
     /// Drive the exact same IME event path as the OS, for headless scripts and self-tests.
@@ -317,7 +351,11 @@ impl App {
             "preedit" => winit::event::Ime::Preedit(text.to_owned(), sel),
             "commit" => winit::event::Ime::Commit(text.to_owned()),
             "disabled" => winit::event::Ime::Disabled,
-            _ => return Err(PyValueError::new_err("kind must be enabled/preedit/commit/disabled")),
+            _ => {
+                return Err(PyValueError::new_err(
+                    "kind must be enabled/preedit/commit/disabled",
+                ))
+            }
         };
         handle_ime(&self.state, ime, None);
         Ok(())
@@ -349,7 +387,8 @@ impl App {
             "sent_total": self.state.ax_sent_total.load(Ordering::SeqCst),
             "sent_last": self.state.ax_sent_last.load(Ordering::SeqCst),
             "nodes": self.state.ax_last.lock().unwrap().len(),
-        }).to_string()
+        })
+        .to_string()
     }
 
     /// Start/retarget a spring animation on a node property
@@ -380,14 +419,29 @@ impl App {
         let mut cache = crate::display::ShapeCache::new();
         let mut run = |tree: &mut crate::model::Node| {
             crate::display::build_display_list(
-                tree, width, height, 1.0, &mut fs, &mut sc, &mut atlas, &mut color_atlas,
-                &mut cache, None, None, None, None,
+                tree,
+                width,
+                height,
+                1.0,
+                &mut fs,
+                &mut sc,
+                &mut atlas,
+                &mut color_atlas,
+                &mut cache,
+                None,
+                None,
+                None,
+                None,
             );
         };
-        for _ in 0..3 { run(&mut tree); }
+        for _ in 0..3 {
+            run(&mut tree);
+        }
         let t0 = std::time::Instant::now();
         let n = iters.max(1);
-        for _ in 0..n { run(&mut tree); }
+        for _ in 0..n {
+            run(&mut tree);
+        }
         t0.elapsed().as_secs_f64() * 1000.0 / n as f64
     }
 
@@ -404,11 +458,14 @@ impl App {
 
     /// Deterministically replay a JSONL trace of set_tree / apply_patch records.
     fn replay(&self, path: &str) -> PyResult<String> {
-        let text = std::fs::read_to_string(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let text =
+            std::fs::read_to_string(path).map_err(|e| PyValueError::new_err(e.to_string()))?;
         let mut applied = 0usize;
         let mut events = 0usize;
         for line in text.lines() {
-            if line.trim().is_empty() { continue; }
+            if line.trim().is_empty() {
+                continue;
+            }
             let v: Value = serde_json::from_str(line)
                 .map_err(|e| PyValueError::new_err(format!("bad trace line: {e}")))?;
             match v.get("kind").and_then(|k| k.as_str()) {
@@ -448,7 +505,8 @@ impl App {
                 }
                 Some("event") => {
                     if v["data"]["type"] == "focus" {
-                        *self.state.focus.lock().unwrap() = v["data"]["id"].as_str().map(str::to_owned);
+                        *self.state.focus.lock().unwrap() =
+                            v["data"]["id"].as_str().map(str::to_owned);
                     }
                     events += 1;
                 }

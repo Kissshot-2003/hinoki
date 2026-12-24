@@ -12,8 +12,8 @@ use std::{
 use accesskit::{Action, ActionData};
 use accesskit_winit::{Event as AxEvent, WindowEvent as AxWindowEvent};
 use cosmic_text::FontSystem;
-use unicode_segmentation::UnicodeSegmentation;
 use serde_json::{json, Value};
+use unicode_segmentation::UnicodeSegmentation;
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
@@ -24,14 +24,13 @@ use winit::{
 };
 
 use crate::display::{
-    build_display_list, build_prims, hit_input_char_index, rasterize_display_list,
-    Atlas, Prim, ShapeCache, ATLAS_SIZE,
+    build_display_list, build_prims, hit_input_char_index, rasterize_display_list, Atlas, Prim,
+    ShapeCache, ATLAS_SIZE,
 };
 use crate::model::{
-    apply_ops, byte_to_char, char_len, char_to_byte, default_tree,
-    effective_sel, find, find_mut, get_prop, hit_test, layout, line_starts,
-    max_input_chars, scrollbar_geometry, scroll_ancestor_of, semantic_tree, set_prop,
-    ImeState, Node, PatchOp, PatchRequest,
+    apply_ops, byte_to_char, char_len, char_to_byte, default_tree, effective_sel, find, find_mut,
+    get_prop, hit_test, layout, line_starts, max_input_chars, scroll_ancestor_of,
+    scrollbar_geometry, semantic_tree, set_prop, ImeState, Node, PatchOp, PatchRequest,
 };
 
 static CLIP_FALLBACK: OnceLock<Mutex<String>> = OnceLock::new();
@@ -84,7 +83,13 @@ impl Default for WindowConfig {
 static NEXT_ICON_GEN: AtomicU64 = AtomicU64::new(1);
 
 /// Window commands accepted by `App.window_action`.
-pub const WINDOW_ACTIONS: [&str; 5] = ["minimize", "maximize", "restore", "toggle_maximize", "close"];
+pub const WINDOW_ACTIONS: [&str; 5] = [
+    "minimize",
+    "maximize",
+    "restore",
+    "toggle_maximize",
+    "close",
+];
 
 pub fn set_window_title(state: &AppState, title: String) {
     state.win_cfg.lock().unwrap().title = title;
@@ -129,7 +134,9 @@ pub fn center_window_now(state: &AppState) {
 
 /// Queue a window command (minimize/maximize/restore/toggle_maximize/close).
 pub fn queue_window_action(state: &AppState, action: &str) -> Result<(), String> {
-    if !WINDOW_ACTIONS.contains(&action) { return Err(format!("unknown window action: {action}")); }
+    if !WINDOW_ACTIONS.contains(&action) {
+        return Err(format!("unknown window action: {action}"));
+    }
     state.win_cmds.lock().unwrap().push(action.to_owned());
     state.notify();
     Ok(())
@@ -141,12 +148,20 @@ pub fn decode_png_rgba(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
     let mut reader = decoder.read_info().map_err(|e| format!("bad png: {e}"))?;
     let mut buf = vec![0u8; reader.output_buffer_size().ok_or("png too large")?];
-    let info = reader.next_frame(&mut buf).map_err(|e| format!("bad png: {e}"))?;
+    let info = reader
+        .next_frame(&mut buf)
+        .map_err(|e| format!("bad png: {e}"))?;
     let src = &buf[..info.buffer_size()];
     let rgba: Vec<u8> = match info.color_type {
         png::ColorType::Rgba => src.to_vec(),
-        png::ColorType::Rgb => src.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
-        png::ColorType::GrayscaleAlpha => src.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Rgb => src
+            .chunks(3)
+            .flat_map(|c| [c[0], c[1], c[2], 255])
+            .collect(),
+        png::ColorType::GrayscaleAlpha => src
+            .chunks(2)
+            .flat_map(|c| [c[0], c[0], c[0], c[1]])
+            .collect(),
         png::ColorType::Grayscale => src.iter().flat_map(|&g| [g, g, g, 255]).collect(),
         png::ColorType::Indexed => return Err("indexed png not supported".into()),
     };
@@ -157,14 +172,24 @@ pub fn set_window_icon(state: &AppState, path: &str) -> Result<(), String> {
     let data = std::fs::read(path).map_err(|e| format!("cannot read icon {path}: {e}"))?;
     let (width, height, rgba) = decode_png_rgba(&data)?;
     let gen = NEXT_ICON_GEN.fetch_add(1, Ordering::SeqCst);
-    state.win_cfg.lock().unwrap().icon = Some(Arc::new(WindowIcon { width, height, rgba, generation: gen }));
+    state.win_cfg.lock().unwrap().icon = Some(Arc::new(WindowIcon {
+        width,
+        height,
+        rgba,
+        generation: gen,
+    }));
     state.notify();
     Ok(())
 }
 
 /// Center the window (with its current outer size) on its current monitor.
 fn center_on_monitor(window: &Window) {
-    let Some(mon) = window.current_monitor().or_else(|| window.primary_monitor()) else { return };
+    let Some(mon) = window
+        .current_monitor()
+        .or_else(|| window.primary_monitor())
+    else {
+        return;
+    };
     let msize = mon.size();
     let mpos = mon.position();
     let outer = window.outer_size();
@@ -234,7 +259,9 @@ fn resize_cursor(dir: &str) -> CursorIcon {
 /// Stage diagnostics for GPU/backend debugging; silent unless HINOKI_DEBUG is set.
 #[inline]
 pub fn vdbg(msg: &str) {
-    if std::env::var_os("HINOKI_DEBUG").is_some() { eprintln!("[hinoki] {msg}"); }
+    if std::env::var_os("HINOKI_DEBUG").is_some() {
+        eprintln!("[hinoki] {msg}");
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -244,16 +271,23 @@ fn clipboard_write(text: &str) {
     }
     match CLIP_FALLBACK.get() {
         Some(m) => *m.lock().unwrap() = text.to_owned(),
-        None => { let _ = CLIP_FALLBACK.set(Mutex::new(text.to_owned())); }
+        None => {
+            let _ = CLIP_FALLBACK.set(Mutex::new(text.to_owned()));
+        }
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn clipboard_read() -> String {
     if let Ok(mut cb) = arboard::Clipboard::new() {
-        if let Ok(s) = cb.get_text() { return s; }
+        if let Ok(s) = cb.get_text() {
+            return s;
+        }
     }
-    CLIP_FALLBACK.get().map(|m| m.lock().unwrap().clone()).unwrap_or_default()
+    CLIP_FALLBACK
+        .get()
+        .map(|m| m.lock().unwrap().clone())
+        .unwrap_or_default()
 }
 
 // Browser clipboard: `navigator.clipboard` is async and gesture-gated, so the
@@ -265,7 +299,9 @@ fn clipboard_read() -> String {
 fn clipboard_write(text: &str) {
     match CLIP_FALLBACK.get() {
         Some(m) => *m.lock().unwrap() = text.to_owned(),
-        None => { let _ = CLIP_FALLBACK.set(Mutex::new(text.to_owned())); }
+        None => {
+            let _ = CLIP_FALLBACK.set(Mutex::new(text.to_owned()));
+        }
     }
     if let Some(clip) = browser_clipboard() {
         let t = text.to_owned();
@@ -281,12 +317,17 @@ fn clipboard_read() -> String {
         wasm_bindgen_futures::spawn_local(async move {
             if let Ok(js) = wasm_bindgen_futures::JsFuture::from(clip.read_text()).await {
                 if let Some(s) = js.as_string() {
-                    if let Some(m) = CLIP_FALLBACK.get() { *m.lock().unwrap() = s; }
+                    if let Some(m) = CLIP_FALLBACK.get() {
+                        *m.lock().unwrap() = s;
+                    }
                 }
             }
         });
     }
-    CLIP_FALLBACK.get().map(|m| m.lock().unwrap().clone()).unwrap_or_default()
+    CLIP_FALLBACK
+        .get()
+        .map(|m| m.lock().unwrap().clone())
+        .unwrap_or_default()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -309,7 +350,9 @@ fn take_pending_gpus() -> Vec<(Arc<AppState>, Gpu)> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn take_pending_gpus() -> Vec<(Arc<AppState>, Gpu)> { Vec::new() }
+fn take_pending_gpus() -> Vec<(Arc<AppState>, Gpu)> {
+    Vec::new()
+}
 
 /// User events multiplexed onto the winit event loop: wakeups and AccessKit requests.
 #[derive(Debug)]
@@ -390,7 +433,9 @@ pub struct AppState {
 pub fn apply_app_fonts(fs: &mut FontSystem, state: &AppState) {
     let fonts = state.fonts.lock().unwrap().clone();
     let sans = state.sans_family.lock().unwrap().clone();
-    if fonts.is_empty() && sans.is_none() { return; }
+    if fonts.is_empty() && sans.is_none() {
+        return;
+    }
     let db = fs.db_mut();
     for data in fonts {
         db.load_font_source(cosmic_text::fontdb::Source::Binary(data));
@@ -420,8 +465,11 @@ pub fn new_font_system(state: &AppState) -> FontSystem {
     if let Some(family) = sans {
         db.set_sans_serif_family(family);
     }
-    let locale = std::env::var("LC_ALL").or_else(|_| std::env::var("LANG"))
-        .ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "en-US".to_owned());
+    let locale = std::env::var("LC_ALL")
+        .or_else(|_| std::env::var("LANG"))
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "en-US".to_owned());
     FontSystem::new_with_locale_and_db(locale, db)
 }
 
@@ -445,7 +493,12 @@ pub struct Spring {
 
 /// Start or retarget a spring animation from the property's current value.
 pub fn animate_prop(
-    state: &AppState, id: &str, prop: &str, to: f32, stiffness: f32, damping: f32,
+    state: &AppState,
+    id: &str,
+    prop: &str,
+    to: f32,
+    stiffness: f32,
+    damping: f32,
 ) -> Result<(), String> {
     let current = {
         let tree = state.tree.read().unwrap();
@@ -455,7 +508,13 @@ pub fn animate_prop(
     let mut anims = state.anims.lock().unwrap();
     let s = anims
         .entry((id.to_owned(), prop.to_owned()))
-        .or_insert(Spring { value: current, velocity: 0.0, target: to, stiffness, damping });
+        .or_insert(Spring {
+            value: current,
+            velocity: 0.0,
+            target: to,
+            stiffness,
+            damping,
+        });
     s.target = to;
     s.stiffness = stiffness;
     s.damping = damping;
@@ -467,7 +526,9 @@ pub fn animate_prop(
 pub fn tick_animations(state: &AppState, dt: f32) -> usize {
     let dt = dt.clamp(0.0, 0.1);
     let mut anims = state.anims.lock().unwrap();
-    if anims.is_empty() { return 0; }
+    if anims.is_empty() {
+        return 0;
+    }
     let mut updates: Vec<(String, String, f32)> = Vec::with_capacity(anims.len());
     anims.retain(|(id, prop), s| {
         let steps = ((dt / 0.008).ceil() as usize).clamp(1, 8);
@@ -478,7 +539,9 @@ pub fn tick_animations(state: &AppState, dt: f32) -> usize {
             s.value += s.velocity * h;
         }
         let settled = (s.value - s.target).abs() < 0.01 && s.velocity.abs() < 0.01;
-        if settled { s.value = s.target; }
+        if settled {
+            s.value = s.target;
+        }
         updates.push((id.clone(), prop.clone(), s.value));
         !settled
     });
@@ -487,12 +550,20 @@ pub fn tick_animations(state: &AppState, dt: f32) -> usize {
     {
         let mut tree = state.tree.write().unwrap();
         for (id, prop, v) in updates {
-            if let Some(n) = find_mut(&mut tree, &id) { set_prop(n, &prop, v); }
+            if let Some(n) = find_mut(&mut tree, &id) {
+                set_prop(n, &prop, v);
+            }
         }
     }
     state.touch();
     state.notify();
     active
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl AppState {
@@ -544,9 +615,16 @@ impl AppState {
     /// last pass. Returns true when a layout pass actually ran. The caller must
     /// hold the tree write lock; layout is deterministic for a given version.
     pub fn ensure_layout(&self, tree: &mut Node, w: u32, h: u32, scale: f32) -> bool {
-        let key = (self.tree_version.load(Ordering::SeqCst), w.max(1), h.max(1), scale.to_bits());
+        let key = (
+            self.tree_version.load(Ordering::SeqCst),
+            w.max(1),
+            h.max(1),
+            scale.to_bits(),
+        );
         let mut stamp = self.laid_out.lock().unwrap();
-        if *stamp == Some(key) { return false; }
+        if *stamp == Some(key) {
+            return false;
+        }
         crate::model::layout(tree, 0.0, 0.0, w.max(1) as f32, h.max(1) as f32, scale);
         *stamp = Some(key);
         self.layout_count.fetch_add(1, Ordering::SeqCst);
@@ -564,7 +642,10 @@ impl AppState {
         let guard = self.trace.lock().unwrap();
         let Some(file) = guard.as_ref() else { return };
         let mut f = file.try_clone().expect("clone trace file");
-        let ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
+        let ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis();
         let line = json!({"t": ms, "kind": kind, "data": data});
         let _ = writeln!(f, "{}", line);
     }
@@ -604,7 +685,11 @@ pub fn commit_patch(state: &AppState, req: &PatchRequest) -> Result<Vec<Value>, 
     commit_patch_inner(state, req, true)
 }
 
-fn commit_patch_inner(state: &AppState, req: &PatchRequest, record: bool) -> Result<Vec<Value>, String> {
+fn commit_patch_inner(
+    state: &AppState,
+    req: &PatchRequest,
+    record: bool,
+) -> Result<Vec<Value>, String> {
     // Serialize commits: concurrent producers (AI thread, window thread)
     // must not interleave partial tree mutations.
     let _commit = state.patch_lock.lock().unwrap();
@@ -687,7 +772,10 @@ pub fn dispatch_action(
             "radio" => {
                 // Radios are set, never toggled off; exclusivity is the app's job.
                 focus_change = Some(Some(id.to_owned()));
-                ops.push(PatchOp::SetValue { id: id.to_owned(), value: "1".into() });
+                ops.push(PatchOp::SetValue {
+                    id: id.to_owned(),
+                    value: "1".into(),
+                });
             }
             "slider" => {
                 focus_change = Some(Some(id.to_owned()));
@@ -716,9 +804,12 @@ pub fn dispatch_action(
                         let n = crate::model::find(&tree_ref, id).unwrap();
                         v.chars().take(max_input_chars(n)).collect::<String>()
                     }
-                    "checkbox" => {
-                        if matches!(v, "1" | "true" | "True") { "1" } else { "0" }.into()
+                    "checkbox" => if matches!(v, "1" | "true" | "True") {
+                        "1"
+                    } else {
+                        "0"
                     }
+                    .into(),
                     "slider" => format!(
                         "{:.0}",
                         v.parse::<f64>().unwrap_or(0.0).clamp(0.0, 100.0).round()
@@ -726,16 +817,25 @@ pub fn dispatch_action(
                     _ => return false,
                 };
                 if next != old_value {
-                    ops.push(PatchOp::SetValue { id: id.to_owned(), value: next });
+                    ops.push(PatchOp::SetValue {
+                        id: id.to_owned(),
+                        value: next,
+                    });
                 }
             }
         }
         "set_selection" => {
             if let Some(v) = value {
                 if let Some((a, b)) = v.split_once(':') {
-                    if let (Ok(anchor), Ok(focus)) = (a.trim().parse::<usize>(), b.trim().parse::<usize>()) {
+                    if let (Ok(anchor), Ok(focus)) =
+                        (a.trim().parse::<usize>(), b.trim().parse::<usize>())
+                    {
                         focus_change = Some(Some(id.to_owned()));
-                        ops.push(PatchOp::SetSelection { id: id.to_owned(), anchor, focus });
+                        ops.push(PatchOp::SetSelection {
+                            id: id.to_owned(),
+                            anchor,
+                            focus,
+                        });
                     }
                 }
             }
@@ -744,20 +844,32 @@ pub fn dispatch_action(
             if role == "input" {
                 if let Some(v) = value {
                     focus_change = Some(Some(id.to_owned()));
-                    ops.push(PatchOp::ReplaceSelection { id: id.to_owned(), text: v.to_owned() });
+                    ops.push(PatchOp::ReplaceSelection {
+                        id: id.to_owned(),
+                        text: v.to_owned(),
+                    });
                 }
             }
         }
         "scroll_up" if role == "scroll" => {
-            ops.push(PatchOp::ScrollBy { id: id.to_owned(), delta: -48.0 });
+            ops.push(PatchOp::ScrollBy {
+                id: id.to_owned(),
+                delta: -48.0,
+            });
         }
         "scroll_down" if role == "scroll" => {
-            ops.push(PatchOp::ScrollBy { id: id.to_owned(), delta: 48.0 });
+            ops.push(PatchOp::ScrollBy {
+                id: id.to_owned(),
+                delta: 48.0,
+            });
         }
         "set_scroll_offset" if role == "scroll" => {
             if let Some(v) = value {
                 if let Ok(offset) = v.parse::<f32>() {
-                    ops.push(PatchOp::SetScroll { id: id.to_owned(), offset });
+                    ops.push(PatchOp::SetScroll {
+                        id: id.to_owned(),
+                        offset,
+                    });
                 }
             }
         }
@@ -769,7 +881,10 @@ pub fn dispatch_action(
             let next = (old_value.parse::<f64>().unwrap_or(0.0) + step)
                 .clamp(0.0, 100.0)
                 .round();
-            ops.push(PatchOp::SetValue { id: id.to_owned(), value: format!("{:.0}", next) });
+            ops.push(PatchOp::SetValue {
+                id: id.to_owned(),
+                value: format!("{:.0}", next),
+            });
         }
         _ => return false,
     }
@@ -777,7 +892,11 @@ pub fn dispatch_action(
         set_focus_inner(state, f);
     }
     if !ops.is_empty() {
-        let tx = if matches!(action, "scroll_into_view") { "ax-scroll_into_view".to_owned() } else { format!("ax-{action}") };
+        let tx = if matches!(action, "scroll_into_view") {
+            "ax-scroll_into_view".to_owned()
+        } else {
+            format!("ax-{action}")
+        };
         let req = PatchRequest { tx: Some(tx), ops };
         let _ = commit_patch(state, &req);
     }
@@ -787,10 +906,18 @@ pub fn dispatch_action(
 
 /// Translate an AccessKit UIA action request into the unified action path.
 pub fn handle_ax_action(state: &AppState, req: &accesskit::ActionRequest, window: Option<&Window>) {
-    let key = state.ax_rev.lock().unwrap().get(&req.target_node.0).cloned();
+    let key = state
+        .ax_rev
+        .lock()
+        .unwrap()
+        .get(&req.target_node.0)
+        .cloned();
     let Some(key) = key else { return };
     // Requests targeting an internal TextRun belong to its parent input node.
-    let id = key.split_once('\u{1f}').map(|(p, _)| p.to_owned()).unwrap_or(key);
+    let id = key
+        .split_once('\u{1f}')
+        .map(|(p, _)| p.to_owned())
+        .unwrap_or(key);
     let (action, value) = match (req.action, req.data.as_ref()) {
         (Action::SetValue, Some(ActionData::Value(v))) => ("set_value", Some(v.to_string())),
         (Action::SetValue, Some(ActionData::NumericValue(v))) => {
@@ -802,7 +929,10 @@ pub fn handle_ax_action(state: &AppState, req: &accesskit::ActionRequest, window
         }
         (Action::SetTextSelection, Some(ActionData::SetTextSelection(ts))) => (
             "set_selection",
-            Some(format!("{}:{}", ts.anchor.character_index, ts.focus.character_index)),
+            Some(format!(
+                "{}:{}",
+                ts.anchor.character_index, ts.focus.character_index
+            )),
         ),
         (Action::ScrollUp, _) => ("scroll_up", None),
         (Action::ScrollDown, _) => ("scroll_down", None),
@@ -823,7 +953,9 @@ pub fn handle_ax_action(state: &AppState, req: &accesskit::ActionRequest, window
 }
 
 fn attach_ime(node: &mut Value, focus_id: &str, ime: &ImeState) {
-    let Some(obj) = node.as_object_mut() else { return };
+    let Some(obj) = node.as_object_mut() else {
+        return;
+    };
     if obj.get("id").and_then(|v| v.as_str()) == Some(focus_id) {
         if obj.get("role").and_then(|v| v.as_str()) == Some("input") {
             obj.insert("preedit".into(), json!(ime.preedit));
@@ -832,7 +964,9 @@ fn attach_ime(node: &mut Value, focus_id: &str, ime: &ImeState) {
         return;
     }
     if let Some(children) = obj.get_mut("children").and_then(|v| v.as_array_mut()) {
-        for c in children { attach_ime(c, focus_id, ime); }
+        for c in children {
+            attach_ime(c, focus_id, ime);
+        }
     }
 }
 
@@ -869,7 +1003,17 @@ pub fn sync_ime(state: &AppState, window: Option<&Window>) {
             let caret_char = focused_caret_char(state);
             let prefix: String = value.chars().take(caret_char).collect();
             let text = format!("{}{}", prefix, ime_snapshot.1);
-            let width: f32 = text.chars().map(|c| if c.is_ascii() { font_size * 0.56 } else { font_size }).sum::<f32>() + 10.0;
+            let width: f32 = text
+                .chars()
+                .map(|c| {
+                    if c.is_ascii() {
+                        font_size * 0.56
+                    } else {
+                        font_size
+                    }
+                })
+                .sum::<f32>()
+                + 10.0;
             let cx = x + width.min((bw - 12.0).max(0.0));
             window.set_ime_cursor_area(
                 LogicalPosition::new(cx, y + bh),
@@ -880,38 +1024,55 @@ pub fn sync_ime(state: &AppState, window: Option<&Window>) {
 }
 
 fn focused_caret_char(state: &AppState) -> usize {
-    let Some(id) = state.focus.lock().unwrap().clone() else { return 0 };
-    find(&state.tree.read().unwrap(), &id).map(effective_sel).map(|s| s[1]).unwrap_or(0)
+    let Some(id) = state.focus.lock().unwrap().clone() else {
+        return 0;
+    };
+    find(&state.tree.read().unwrap(), &id)
+        .map(effective_sel)
+        .map(|s| s[1])
+        .unwrap_or(0)
 }
 
 /// Insert committed IME text into the focused input at the current selection.
 pub fn commit_ime_text(state: &AppState, s: &str) -> (String, bool) {
     let focus = state.focus.lock().unwrap().clone();
-    let Some(id) = focus else { return (String::new(), false) };
-    let is_input = find(&state.tree.read().unwrap(), &id).map(|n| n.role == "input").unwrap_or(false);
-    if !is_input { return (String::new(), false); }
+    let Some(id) = focus else {
+        return (String::new(), false);
+    };
+    let is_input = find(&state.tree.read().unwrap(), &id)
+        .map(|n| n.role == "input")
+        .unwrap_or(false);
+    if !is_input {
+        return (String::new(), false);
+    }
     let snap = {
         let tree = state.tree.read().unwrap();
         find(&tree, &id).map(|n| (n.value.clone(), n.selection))
     };
-    if let Some((v, sel)) = snap { push_undo(state, &id, &v, sel); }
+    if let Some((v, sel)) = snap {
+        push_undo(state, &id, &v, sel);
+    }
     let req = PatchRequest {
         tx: Some("ime-commit".into()),
-        ops: vec![PatchOp::ReplaceSelection { id: id.clone(), text: s.to_owned() }],
+        ops: vec![PatchOp::ReplaceSelection {
+            id: id.clone(),
+            text: s.to_owned(),
+        }],
     };
     // record=false: handle_ime records an explicit "ime_commit" trace entry instead.
     let _ = commit_patch_inner(state, &req, false);
-    let value = find(&state.tree.read().unwrap(), &id).map(|n| n.value.clone()).unwrap_or_default();
+    let value = find(&state.tree.read().unwrap(), &id)
+        .map(|n| n.value.clone())
+        .unwrap_or_default();
     (value, true)
 }
 
 /// Single IME event path shared by the real winit window and headless scripted input.
 pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
-    let ev;
-    match ime {
+    let ev = match ime {
         Ime::Enabled => {
             state.ime.lock().unwrap().active = true;
-            ev = Some(json!({"type": "ime_enabled"}));
+            Some(json!({"type": "ime_enabled"}))
         }
         Ime::Preedit(s, sel) => {
             {
@@ -920,13 +1081,13 @@ pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
                 im.selection = sel;
                 im.sanitize();
             }
-            ev = Some(json!({"type": "ime_preedit", "text": s}));
+            Some(json!({"type": "ime_preedit", "text": s}))
         }
         Ime::Commit(s) => {
             let (value, changed) = commit_ime_text(state, &s);
             state.ime.lock().unwrap().clear_preedit();
             state.record_trace("ime_commit", &json!({"text": s}));
-            ev = Some(json!({"type": "ime_commit", "text": s, "value": value, "changed": changed}));
+            Some(json!({"type": "ime_commit", "text": s, "value": value, "changed": changed}))
         }
         Ime::Disabled => {
             {
@@ -934,9 +1095,9 @@ pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
                 im.active = false;
                 im.clear_preedit();
             }
-            ev = Some(json!({"type": "ime_disabled"}));
+            Some(json!({"type": "ime_disabled"}))
         }
-    }
+    };
     if let Some(e) = ev {
         state.record_trace("event", &e);
         state.push_event(e);
@@ -946,16 +1107,27 @@ pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
 }
 
 /// Insert text replacing [anchor, focus) in `value`; returns (next_value, caret_char_idx).
-fn insert_at_selection(value: &str, sel: [usize; 2], insert: &str, multiline: bool) -> (String, usize) {
+fn insert_at_selection(
+    value: &str,
+    sel: [usize; 2],
+    insert: &str,
+    multiline: bool,
+) -> (String, usize) {
     let lo = sel[0].min(sel[1]);
     let hi = sel[0].max(sel[1]);
     let b0 = char_to_byte(value, lo);
     let b1 = char_to_byte(value, hi);
     let mut ins = String::new();
     for c in insert.chars() {
-        if c == '\r' { continue; }
-        if c == '\n' && !multiline { continue; }
-        if !c.is_control() || (c == '\n' && multiline) { ins.push(c); }
+        if c == '\r' {
+            continue;
+        }
+        if c == '\n' && !multiline {
+            continue;
+        }
+        if !c.is_control() || (c == '\n' && multiline) {
+            ins.push(c);
+        }
     }
     let next = format!("{}{}{}", &value[..b0], ins, &value[b1..]);
     let caret = byte_to_char(&next, b0 + ins.len());
@@ -973,8 +1145,14 @@ fn word_prev_char(s: &str, pos: usize) -> usize {
     let byte = char_to_byte(s, pos);
     let mut i = s[..byte].chars().count();
     let mut it = s[..byte].chars().rev().peekable();
-    while it.peek().is_some_and(|c| c.is_whitespace()) { it.next(); i -= 1; }
-    while it.peek().is_some_and(|c| !c.is_whitespace()) { it.next(); i -= 1; }
+    while it.peek().is_some_and(|c| c.is_whitespace()) {
+        it.next();
+        i -= 1;
+    }
+    while it.peek().is_some_and(|c| !c.is_whitespace()) {
+        it.next();
+        i -= 1;
+    }
     i
 }
 
@@ -984,8 +1162,12 @@ fn word_range(s: &str, char_idx: usize) -> (usize, usize) {
     let mut fallback = (char_idx, char_idx);
     for seg in s.split_word_bounds() {
         let len = seg.chars().count();
-        if len == 0 { continue; }
-        if char_idx >= n && char_idx < n + len { return (n, n + len); }
+        if len == 0 {
+            continue;
+        }
+        if char_idx >= n && char_idx < n + len {
+            return (n, n + len);
+        }
         fallback = (n, n + len);
         n += len;
     }
@@ -999,7 +1181,9 @@ fn line_range(s: &str, char_idx: usize) -> (usize, usize) {
     let line = starts.iter().rposition(|&st| st <= byte).unwrap_or(0);
     let start = starts[line];
     let mut end = starts.get(line + 1).copied().unwrap_or(s.len());
-    if end > start && s.as_bytes()[end - 1] == b'\n' { end -= 1; }
+    if end > start && s.as_bytes()[end - 1] == b'\n' {
+        end -= 1;
+    }
     (byte_to_char(s, start), byte_to_char(s, end))
 }
 
@@ -1009,7 +1193,9 @@ fn prev_grapheme_char(s: &str, pos: usize) -> usize {
     let byte = char_to_byte(s, pos);
     let mut prev = 0;
     for (b, _) in s.grapheme_indices(true) {
-        if b >= byte { break; }
+        if b >= byte {
+            break;
+        }
         prev = b;
     }
     byte_to_char(s, prev)
@@ -1019,7 +1205,9 @@ fn prev_grapheme_char(s: &str, pos: usize) -> usize {
 fn next_grapheme_char(s: &str, pos: usize) -> usize {
     let byte = char_to_byte(s, pos);
     for (b, _) in s.grapheme_indices(true) {
-        if b > byte { return byte_to_char(s, b); }
+        if b > byte {
+            return byte_to_char(s, b);
+        }
     }
     char_len(s)
 }
@@ -1027,8 +1215,14 @@ fn next_grapheme_char(s: &str, pos: usize) -> usize {
 /// Record the pre-edit state of an input for Ctrl+Z (and clear redo).
 fn push_undo(state: &AppState, id: &str, value: &str, selection: Option<[usize; 2]>) {
     let mut undo = state.undo.lock().unwrap();
-    if undo.len() >= 200 { undo.remove(0); }
-    undo.push(EditSnapshot { id: id.to_owned(), value: value.to_owned(), selection });
+    if undo.len() >= 200 {
+        undo.remove(0);
+    }
+    undo.push(EditSnapshot {
+        id: id.to_owned(),
+        value: value.to_owned(),
+        selection,
+    });
     state.redo.lock().unwrap().clear();
 }
 
@@ -1037,25 +1231,40 @@ fn restore_snapshot(state: &AppState, e: EditSnapshot, to: &Mutex<Vec<EditSnapsh
         let tree = state.tree.read().unwrap();
         find(&tree, &e.id).map(|n| (n.value.clone(), n.selection))
     } {
-        to.lock().unwrap().push(EditSnapshot { id: e.id.clone(), value: v, selection: s });
+        to.lock().unwrap().push(EditSnapshot {
+            id: e.id.clone(),
+            value: v,
+            selection: s,
+        });
     }
-    let sel = e.selection.unwrap_or_else(|| { let l = char_len(&e.value); [l, l] });
+    let sel = e.selection.unwrap_or_else(|| {
+        let l = char_len(&e.value);
+        [l, l]
+    });
     let req = PatchRequest {
         tx: Some("undo".into()),
-        ops: vec![PatchOp::SetText { id: e.id, value: e.value, selection: Some(sel) }],
+        ops: vec![PatchOp::SetText {
+            id: e.id,
+            value: e.value,
+            selection: Some(sel),
+        }],
     };
     let _ = commit_patch(state, &req);
 }
 
 fn do_undo(state: &AppState, window: Option<&Window>) {
     let entry = state.undo.lock().unwrap().pop();
-    if let Some(e) = entry { restore_snapshot(state, e, &state.redo); }
+    if let Some(e) = entry {
+        restore_snapshot(state, e, &state.redo);
+    }
     sync_ime(state, window);
 }
 
 fn do_redo(state: &AppState, window: Option<&Window>) {
     let entry = state.redo.lock().unwrap().pop();
-    if let Some(e) = entry { restore_snapshot(state, e, &state.undo); }
+    if let Some(e) = entry {
+        restore_snapshot(state, e, &state.undo);
+    }
     sync_ime(state, window);
 }
 
@@ -1064,8 +1273,14 @@ fn word_next_char(s: &str, pos: usize) -> usize {
     let byte = char_to_byte(s, pos);
     let mut i = s[..byte].chars().count();
     let mut it = s[byte..].chars().peekable();
-    while it.peek().is_some_and(|c| !c.is_whitespace()) { it.next(); i += 1; }
-    while it.peek().is_some_and(|c| c.is_whitespace()) { it.next(); i += 1; }
+    while it.peek().is_some_and(|c| !c.is_whitespace()) {
+        it.next();
+        i += 1;
+    }
+    while it.peek().is_some_and(|c| c.is_whitespace()) {
+        it.next();
+        i += 1;
+    }
     i
 }
 
@@ -1073,9 +1288,14 @@ fn word_next_char(s: &str, pos: usize) -> usize {
 /// call this; every mutation is committed atomically through `commit_patch`.
 /// Enabled interactive nodes in tree order, skipping culled subtrees (Tab order).
 fn collect_interactive(node: &Node, out: &mut Vec<String>) {
-    if node.culled { return; }
+    if node.culled {
+        return;
+    }
     if node.enabled
-        && matches!(node.role.as_str(), "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch" | "tab")
+        && matches!(
+            node.role.as_str(),
+            "button" | "input" | "checkbox" | "slider" | "radio" | "link" | "switch" | "tab"
+        )
     {
         out.push(node.id.clone());
     }
@@ -1091,9 +1311,13 @@ fn tab_focus(state: &AppState, back: bool, window: Option<&Window>) -> bool {
         let tree = state.tree.read().unwrap();
         collect_interactive(&tree, &mut order);
     }
-    if order.is_empty() { return false; }
+    if order.is_empty() {
+        return false;
+    }
     let cur = state.focus.lock().unwrap().clone();
-    let idx = cur.as_deref().and_then(|c| order.iter().position(|id| id == c));
+    let idx = cur
+        .as_deref()
+        .and_then(|c| order.iter().position(|id| id == c));
     let next = match (idx, back) {
         (None, false) => 0,
         (None, true) => order.len() - 1,
@@ -1125,15 +1349,25 @@ pub fn handle_edit_key(
         tab_focus(state, shift, window);
         return true;
     }
-    let Some(id) = state.focus.lock().unwrap().clone() else { return false };
+    let Some(id) = state.focus.lock().unwrap().clone() else {
+        return false;
+    };
     let info = {
         let tree = state.tree.read().unwrap();
         find(&tree, &id).filter(|n| n.enabled).map(|n| {
-            (n.role.clone(), n.value.clone(), effective_sel(n), n.multiline,
-             (n.bounds[2] - 16.0).max(1.0), n.font_size)
+            (
+                n.role.clone(),
+                n.value.clone(),
+                effective_sel(n),
+                n.multiline,
+                (n.bounds[2] - 16.0).max(1.0),
+                n.font_size,
+            )
         })
     };
-    let Some((role, value, sel, multiline, text_w, font_size)) = info else { return false };
+    let Some((role, value, sel, multiline, text_w, font_size)) = info else {
+        return false;
+    };
     // Focused non-text controls (reached by Tab / Shift+Tab / UIA focus):
     // Enter / Space activate, arrows and Home/End drive sliders, Escape drops
     // focus. Everything funnels into the same `dispatch_action` path as clicks.
@@ -1150,7 +1384,9 @@ pub fn handle_edit_key(
                 if text == Some(" ") {
                     ok = dispatch_action(state, "click", &id, None, None, window);
                     activated = true;
-                } else { ok = false; }
+                } else {
+                    ok = false;
+                }
             }
             "escape" => {
                 set_focus_inner(state, None);
@@ -1172,7 +1408,9 @@ pub fn handle_edit_key(
         }
         // Buttons/links clear focus in the generic click path; keyboard activation
         // keeps focus on the control so repeated Space/Enter keeps working.
-        if activated && ok && matches!(role.as_str(), "button" | "link")
+        if activated
+            && ok
+            && matches!(role.as_str(), "button" | "link")
             && state.focus.lock().unwrap().is_none()
         {
             set_focus_inner(state, Some(id));
@@ -1188,31 +1426,39 @@ pub fn handle_edit_key(
         "escape" => {
             set_focus_inner(state, None);
             sync_ime(state, window);
-            return true;
+            true
         }
         "z" if ctrl => {
-            if shift { do_redo(state, window) } else { do_undo(state, window) }
-            return true;
+            if shift {
+                do_redo(state, window)
+            } else {
+                do_undo(state, window)
+            }
+            true
         }
         "y" if ctrl => {
             do_redo(state, window);
-            return true;
+            true
         }
         "a" if ctrl => {
             let req = PatchRequest {
                 tx: Some("select-all".into()),
-                ops: vec![PatchOp::SetSelection { id, anchor: 0, focus: len }],
+                ops: vec![PatchOp::SetSelection {
+                    id,
+                    anchor: 0,
+                    focus: len,
+                }],
             };
             let _ = commit_patch(state, &req);
             sync_ime(state, window);
-            return true;
+            true
         }
         "c" if ctrl => {
             if lo != hi {
                 let s: String = value.chars().skip(lo).take(hi - lo).collect();
                 clipboard_write(&s);
             }
-            return true;
+            true
         }
         "x" if ctrl => {
             if lo != hi {
@@ -1222,12 +1468,16 @@ pub fn handle_edit_key(
                 let next = delete_char_range(&value, lo, hi);
                 let req = PatchRequest {
                     tx: Some("cut".into()),
-                    ops: vec![PatchOp::SetText { id, value: next, selection: Some([lo, lo]) }],
+                    ops: vec![PatchOp::SetText {
+                        id,
+                        value: next,
+                        selection: Some([lo, lo]),
+                    }],
                 };
                 let _ = commit_patch(state, &req);
                 sync_ime(state, window);
             }
-            return true;
+            true
         }
         "v" if ctrl => {
             let clip = clipboard_read();
@@ -1236,29 +1486,43 @@ pub fn handle_edit_key(
                 push_undo(state, &id, &value, Some(sel));
                 let req = PatchRequest {
                     tx: Some("paste".into()),
-                    ops: vec![PatchOp::SetText { id, value: next, selection: Some([caret, caret]) }],
+                    ops: vec![PatchOp::SetText {
+                        id,
+                        value: next,
+                        selection: Some([caret, caret]),
+                    }],
                 };
                 let _ = commit_patch(state, &req);
                 sync_ime(state, window);
             }
-            return true;
+            true
         }
         "insert" | "space" => {
-            if ctrl { return false; }
-            let t = if k == "space" && text.is_none() { Some(" ") } else { text };
+            if ctrl {
+                return false;
+            }
+            let t = if k == "space" && text.is_none() {
+                Some(" ")
+            } else {
+                text
+            };
             if let Some(t) = t {
                 let (next, caret) = insert_at_selection(&value, sel, t, multiline);
                 if next != value {
                     push_undo(state, &id, &value, Some(sel));
                     let req = PatchRequest {
                         tx: Some("type".into()),
-                        ops: vec![PatchOp::SetText { id, value: next, selection: Some([caret, caret]) }],
+                        ops: vec![PatchOp::SetText {
+                            id,
+                            value: next,
+                            selection: Some([caret, caret]),
+                        }],
                     };
                     let _ = commit_patch(state, &req);
                     sync_ime(state, window);
                 }
             }
-            return true;
+            true
         }
         "backspace" | "delete" => {
             let is_bs = k == "backspace";
@@ -1276,11 +1540,15 @@ pub fn handle_edit_key(
             push_undo(state, &id, &value, Some(sel));
             let req = PatchRequest {
                 tx: Some("key".into()),
-                ops: vec![PatchOp::SetText { id, value: next, selection: Some([caret, caret]) }],
+                ops: vec![PatchOp::SetText {
+                    id,
+                    value: next,
+                    selection: Some([caret, caret]),
+                }],
             };
             let _ = commit_patch(state, &req);
             sync_ime(state, window);
-            return true;
+            true
         }
         "enter" => {
             if multiline {
@@ -1288,7 +1556,11 @@ pub fn handle_edit_key(
                 push_undo(state, &id, &value, Some(sel));
                 let req = PatchRequest {
                     tx: Some("key".into()),
-                    ops: vec![PatchOp::SetText { id, value: next, selection: Some([caret, caret]) }],
+                    ops: vec![PatchOp::SetText {
+                        id,
+                        value: next,
+                        selection: Some([caret, caret]),
+                    }],
                 };
                 let _ = commit_patch(state, &req);
             } else {
@@ -1298,26 +1570,48 @@ pub fn handle_edit_key(
                 state.notify();
             }
             sync_ime(state, window);
-            return true;
+            true
         }
         "left" | "right" | "home" | "end" | "up" | "down" => {
             // Visual (bidi-aware) movement: left/right follow visual order, up/down
             // keep the visual column across wrapped lines, home/end hit visual line
             // ends. Falls back to logical grapheme stepping if shaping fails.
-            let vis = |dir: &str| crate::display::visual_caret_move(&value, focus, dir, multiline, text_w, font_size);
+            let vis = |dir: &str| {
+                crate::display::visual_caret_move(&value, focus, dir, multiline, text_w, font_size)
+            };
             let nf = match k.as_str() {
                 "left" => {
-                    if !shift && lo != hi { lo }
-                    else if ctrl { word_prev_char(&value, focus) }
-                    else { vis("left").unwrap_or_else(|| prev_grapheme_char(&value, focus)) }
+                    if !shift && lo != hi {
+                        lo
+                    } else if ctrl {
+                        word_prev_char(&value, focus)
+                    } else {
+                        vis("left").unwrap_or_else(|| prev_grapheme_char(&value, focus))
+                    }
                 }
                 "right" => {
-                    if !shift && lo != hi { hi }
-                    else if ctrl { word_next_char(&value, focus) }
-                    else { vis("right").unwrap_or_else(|| next_grapheme_char(&value, focus)) }
+                    if !shift && lo != hi {
+                        hi
+                    } else if ctrl {
+                        word_next_char(&value, focus)
+                    } else {
+                        vis("right").unwrap_or_else(|| next_grapheme_char(&value, focus))
+                    }
                 }
-                "home" => if ctrl { 0 } else { vis("home").unwrap_or(0) },
-                "end" => if ctrl { len } else { vis("end").unwrap_or(len) },
+                "home" => {
+                    if ctrl {
+                        0
+                    } else {
+                        vis("home").unwrap_or(0)
+                    }
+                }
+                "end" => {
+                    if ctrl {
+                        len
+                    } else {
+                        vis("end").unwrap_or(len)
+                    }
+                }
                 "up" if multiline => vis("up").unwrap_or(focus),
                 "down" if multiline => vis("down").unwrap_or(focus),
                 _ => focus,
@@ -1325,11 +1619,15 @@ pub fn handle_edit_key(
             let na = if shift { anchor } else { nf };
             let req = PatchRequest {
                 tx: Some("nav".into()),
-                ops: vec![PatchOp::SetSelection { id, anchor: na, focus: nf }],
+                ops: vec![PatchOp::SetSelection {
+                    id,
+                    anchor: na,
+                    focus: nf,
+                }],
             };
             let _ = commit_patch(state, &req);
             sync_ime(state, window);
-            return true;
+            true
         }
         _ => false,
     }
@@ -1337,17 +1635,23 @@ pub fn handle_edit_key(
 
 fn hit_scrollbar(node: &Node, px: f32, py: f32) -> Option<String> {
     if let Some([tx, ty, tw, th, _, _]) = scrollbar_geometry(node) {
-        if px >= tx - 2.0 && px <= tx + tw + 2.0 && py >= ty && py <= ty + th { return Some(node.id.clone()); }
+        if px >= tx - 2.0 && px <= tx + tw + 2.0 && py >= ty && py <= ty + th {
+            return Some(node.id.clone());
+        }
     }
     for c in node.children.iter().rev() {
-        if let Some(id) = hit_scrollbar(c, px, py) { return Some(id); }
+        if let Some(id) = hit_scrollbar(c, px, py) {
+            return Some(id);
+        }
     }
     None
 }
 
 /// Compute scroll offset so the scrollbar thumb follows the pointer y.
 fn scroll_offset_for_mouse(node: &Node, py: f32) -> f32 {
-    let Some([_, ty, _, th, _, thh]) = scrollbar_geometry(node) else { return 0.0 };
+    let Some([_, ty, _, th, _, thh]) = scrollbar_geometry(node) else {
+        return 0.0;
+    };
     let travel = (th - thh).max(1.0);
     let frac = ((py - ty - thh * 0.5) / travel).clamp(0.0, 1.0);
     (frac * node.scroll_max).clamp(0.0, node.scroll_max)
@@ -1372,8 +1676,21 @@ pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Resu
         let mut guard = cell.borrow_mut();
         let (fs_slot, cache) = &mut *guard;
         let fs = fs_slot.get_or_insert_with(|| new_font_system(state));
-        build_display_list(&mut tree, width, height, 1.0, fs, &mut sc, &mut atlas, &mut color_atlas, cache,
-            focus.as_deref(), Some(&ime), None, None)
+        build_display_list(
+            &mut tree,
+            width,
+            height,
+            1.0,
+            fs,
+            &mut sc,
+            &mut atlas,
+            &mut color_atlas,
+            cache,
+            focus.as_deref(),
+            Some(&ime),
+            None,
+            None,
+        )
     });
     let rgba = rasterize_display_list(&dl, width, height, &atlas, &color_atlas);
     let file = std::fs::File::create(path).map_err(|e| e.to_string())?;
@@ -1548,7 +1865,9 @@ const FS_SINGLE: &str = r#"
 
 /// Upload the dirty texel region of an atlas (rows keep their full stride).
 fn upload_atlas(queue: &wgpu::Queue, texture: &wgpu::Texture, atlas: &mut Atlas) {
-    let Some([x0, y0, x1, y1]) = atlas.take_dirty() else { return };
+    let Some([x0, y0, x1, y1]) = atlas.take_dirty() else {
+        return;
+    };
     let ch = atlas.channels as usize;
     let stride = ATLAS_SIZE as usize * ch;
     let offset = y0 as usize * stride + x0 as usize * ch;
@@ -1565,7 +1884,11 @@ fn upload_atlas(queue: &wgpu::Queue, texture: &wgpu::Texture, atlas: &mut Atlas)
             bytes_per_row: Some(ATLAS_SIZE * atlas.channels),
             rows_per_image: Some(ATLAS_SIZE),
         },
-        wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 },
+        wgpu::Extent3d {
+            width: x1 - x0,
+            height: y1 - y0,
+            depth_or_array_layers: 1,
+        },
     );
 }
 
@@ -1611,13 +1934,19 @@ struct Gpu {
 }
 
 impl Gpu {
-    async fn new(window: Arc<Window>, ax: accesskit_winit::Adapter, state: &AppState) -> Result<Self, String> {
+    async fn new(
+        window: Arc<Window>,
+        ax: accesskit_winit::Adapter,
+        state: &AppState,
+    ) -> Result<Self, String> {
         let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
         if let Ok(b) = std::env::var("HINOKI_BACKEND") {
             idesc.backends = wgpu::Backends::from_comma_list(&b);
         }
         let instance = wgpu::Instance::new(idesc);
-        let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        let surface = instance
+            .create_surface(window.clone())
+            .map_err(|e| e.to_string())?;
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::LowPower,
@@ -1630,11 +1959,19 @@ impl Gpu {
             .map_err(|e| e.to_string())?;
         {
             let info = adapter.get_info();
-            let dual_src = adapter.features().contains(wgpu::Features::DUAL_SOURCE_BLENDING);
+            let dual_src = adapter
+                .features()
+                .contains(wgpu::Features::DUAL_SOURCE_BLENDING);
             *state.gpu_info.lock().unwrap() = format!(
                 "{} · {:?} · {:?}{}",
-                info.name, info.backend, info.device_type,
-                if dual_src { "" } else { " · no dual-source blending" }
+                info.name,
+                info.backend,
+                info.device_type,
+                if dual_src {
+                    ""
+                } else {
+                    " · no dual-source blending"
+                }
             );
         }
         // Dual-source blending gives ClearType-style per-channel alpha for
@@ -1642,8 +1979,12 @@ impl Gpu {
         // (WARP included); WebGPU in browsers and some software adapters lack
         // it and fall back to the single-source shader.
         vdbg(&format!("adapter: {:?}", adapter.get_info()));
-        let mut dual = adapter.features().contains(wgpu::Features::DUAL_SOURCE_BLENDING);
-        if std::env::var_os("HINOKI_NO_DUAL").is_some() { dual = false; }
+        let mut dual = adapter
+            .features()
+            .contains(wgpu::Features::DUAL_SOURCE_BLENDING);
+        if std::env::var_os("HINOKI_NO_DUAL").is_some() {
+            dual = false;
+        }
         vdbg(&format!("request_device dual={dual}..."));
         let desc = wgpu::DeviceDescriptor {
             required_features: if dual {
@@ -1682,7 +2023,11 @@ impl Gpu {
 
         let shader_src = format!(
             "{}{}{}",
-            if dual { "enable dual_source_blending;\n" } else { "" },
+            if dual {
+                "enable dual_source_blending;\n"
+            } else {
+                ""
+            },
             SHADER_HEAD,
             if dual { FS_DUAL } else { FS_SINGLE },
         );
@@ -1691,11 +2036,31 @@ impl Gpu {
             source: wgpu::ShaderSource::Wgsl(shader_src.into()),
         });
         let attributes = &[
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 0, shader_location: 0 },
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 16, shader_location: 1 },
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 32, shader_location: 2 },
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 48, shader_location: 3 },
-            wgpu::VertexAttribute { format: wgpu::VertexFormat::Float32x4, offset: 64, shader_location: 4 },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 0,
+                shader_location: 0,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 16,
+                shader_location: 1,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 32,
+                shader_location: 2,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 48,
+                shader_location: 3,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 64,
+                shader_location: 4,
+            },
         ];
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("hinoki-sdf-uberquad"),
@@ -1746,7 +2111,11 @@ impl Gpu {
         vdbg("pipeline ok");
         let atlas_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("hinoki-glyph-atlas"),
-            size: wgpu::Extent3d { width: ATLAS_SIZE, height: ATLAS_SIZE, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: ATLAS_SIZE,
+                height: ATLAS_SIZE,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -1756,7 +2125,11 @@ impl Gpu {
         });
         let color_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("hinoki-color-atlas"),
-            size: wgpu::Extent3d { width: ATLAS_SIZE, height: ATLAS_SIZE, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width: ATLAS_SIZE,
+                height: ATLAS_SIZE,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -1783,15 +2156,28 @@ impl Gpu {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&atlas_texture.create_view(&wgpu::TextureViewDescriptor::default())),
+                    resource: wgpu::BindingResource::TextureView(
+                        &atlas_texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                    ),
                 },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
-                wgpu::BindGroupEntry { binding: 2, resource: uniform_buffer.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: uniform_buffer.as_entire_binding(),
+                },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&color_texture.create_view(&wgpu::TextureViewDescriptor::default())),
+                    resource: wgpu::BindingResource::TextureView(
+                        &color_texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                    ),
                 },
-                wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::Sampler(&sampler) },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
             ],
         });
         let instance_capacity = 4 * 1024;
@@ -1814,17 +2200,29 @@ impl Gpu {
             icon: cfg.icon.as_ref().map(|i| i.generation).unwrap_or(0),
         };
         Ok(Self {
-            window, device, queue, surface, config, pipeline,
-            atlas_texture, atlas: Atlas::new(),
-            color_texture, color_atlas: Atlas::new_rgba(),
-            instance_buffer, instance_capacity,
-            uniform_buffer, bind_group,
+            window,
+            device,
+            queue,
+            surface,
+            config,
+            pipeline,
+            atlas_texture,
+            atlas: Atlas::new(),
+            color_texture,
+            color_atlas: Atlas::new_rgba(),
+            instance_buffer,
+            instance_capacity,
+            uniform_buffer,
+            bind_group,
             font_system: new_font_system(state),
             glyph_raster: crate::display::GlyphRasterizer::new(),
             shape_cache: ShapeCache::new(),
             prim_buf: Vec::with_capacity(256),
-            ax, width, height,
-            applied, pending_center: false,
+            ax,
+            width,
+            height,
+            applied,
+            pending_center: false,
         })
     }
 
@@ -1854,14 +2252,17 @@ impl Gpu {
         let mut size_changed = false;
         if (cfg.width, cfg.height) != self.applied.size {
             if !self.window.is_maximized() && !self.window.is_minimized().unwrap_or(false) {
-                let _ = self.window.request_inner_size(LogicalSize::new(cfg.width as f64, cfg.height as f64));
+                let _ = self
+                    .window
+                    .request_inner_size(LogicalSize::new(cfg.width as f64, cfg.height as f64));
             }
             self.applied.size = (cfg.width, cfg.height);
             size_changed = true;
         }
         let min = cfg.min_width.zip(cfg.min_height);
         if min != self.applied.min {
-            self.window.set_min_inner_size(min.map(|(w, h)| LogicalSize::new(w as f64, h as f64)));
+            self.window
+                .set_min_inner_size(min.map(|(w, h)| LogicalSize::new(w as f64, h as f64)));
             self.applied.min = min;
         }
         if cfg.resizable != self.applied.resizable {
@@ -1873,12 +2274,19 @@ impl Gpu {
             self.applied.decorations = cfg.decorations;
         }
         if cfg.topmost != self.applied.topmost {
-            self.window.set_window_level(if cfg.topmost { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal });
+            self.window.set_window_level(if cfg.topmost {
+                WindowLevel::AlwaysOnTop
+            } else {
+                WindowLevel::Normal
+            });
             self.applied.topmost = cfg.topmost;
         }
         let icon_gen = cfg.icon.as_ref().map(|i| i.generation).unwrap_or(0);
         if icon_gen != self.applied.icon {
-            let icon = cfg.icon.as_ref().and_then(|i| Icon::from_rgba(i.rgba.clone(), i.width, i.height).ok());
+            let icon = cfg
+                .icon
+                .as_ref()
+                .and_then(|i| Icon::from_rgba(i.rgba.clone(), i.width, i.height).ok());
             self.window.set_window_icon(icon);
             self.applied.icon = icon_gen;
         }
@@ -1926,7 +2334,9 @@ impl Gpu {
     fn resize(&mut self, w: u32, h: u32) {
         let w = w.max(1);
         let h = h.max(1);
-        if w == self.width && h == self.height { return; }
+        if w == self.width && h == self.height {
+            return;
+        }
         self.width = w;
         self.height = h;
         self.config.width = w;
@@ -1938,7 +2348,9 @@ impl Gpu {
         *state.viewport.write().unwrap() = (self.width, self.height);
         *state.ax_scale.lock().unwrap() = self.window.scale_factor();
         // Dirty-frame gating: idle windows do zero CPU work and zero GPU submission.
-        if !state.dirty.swap(false, Ordering::SeqCst) { return; }
+        if !state.dirty.swap(false, Ordering::SeqCst) {
+            return;
+        }
         let scale = self.window.scale_factor() as f32;
         let focus = state.focus.lock().unwrap().clone();
         let ime = state.ime.lock().unwrap().clone();
@@ -1949,11 +2361,20 @@ impl Gpu {
             let mut tree = state.tree.write().unwrap();
             state.ensure_layout(&mut tree, self.width, self.height, scale);
             build_prims(
-                &tree, self.width, self.height, scale,
-                &mut self.font_system, &mut self.glyph_raster, &mut self.atlas,
-                &mut self.color_atlas, &mut self.shape_cache,
-                focus.as_deref(), Some(&ime),
-                hover, Some(pointer), &mut prims,
+                &tree,
+                self.width,
+                self.height,
+                scale,
+                &mut self.font_system,
+                &mut self.glyph_raster,
+                &mut self.atlas,
+                &mut self.color_atlas,
+                &mut self.shape_cache,
+                focus.as_deref(),
+                Some(&ime),
+                hover,
+                Some(pointer),
+                &mut prims,
             )
         };
         state.draw_count.fetch_add(1, Ordering::SeqCst);
@@ -1962,8 +2383,11 @@ impl Gpu {
         // Upload only the atlas regions touched by new glyphs (full-stride rows).
         upload_atlas(&self.queue, &self.atlas_texture, &mut self.atlas);
         upload_atlas(&self.queue, &self.color_texture, &mut self.color_atlas);
-        self.queue.write_buffer(&self.uniform_buffer, 0,
-            bytemuck::cast_slice(&[self.width as f32, self.height as f32, 0.0f32, 0.0f32]));
+        self.queue.write_buffer(
+            &self.uniform_buffer,
+            0,
+            bytemuck::cast_slice(&[self.width as f32, self.height as f32, 0.0f32, 0.0f32]),
+        );
 
         let bytes = bytemuck::cast_slice(&prims);
         if bytes.len() > self.instance_capacity {
@@ -1980,7 +2404,8 @@ impl Gpu {
 
         let current = self.surface.get_current_texture();
         let tex = match current {
-            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            wgpu::CurrentSurfaceTexture::Success(t)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated => {
                 state.dirty.store(true, Ordering::SeqCst);
                 self.resize(self.width, self.height);
@@ -1989,8 +2414,12 @@ impl Gpu {
             }
             _ => return,
         };
-        let view = tex.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let view = tex
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
@@ -1999,7 +2428,12 @@ impl Gpu {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color { r: bg[0] as f64, g: bg[1] as f64, b: bg[2] as f64, a: bg[3] as f64 }),
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: bg[0] as f64,
+                            g: bg[1] as f64,
+                            b: bg[2] as f64,
+                            a: bg[3] as f64,
+                        }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -2019,7 +2453,9 @@ impl Gpu {
 fn cursor_icon_for(role: Option<&str>) -> CursorIcon {
     match role {
         Some("input") => CursorIcon::Text,
-        Some("button" | "link" | "checkbox" | "switch" | "radio" | "slider" | "tab") => CursorIcon::Pointer,
+        Some("button" | "link" | "checkbox" | "switch" | "radio" | "slider" | "tab") => {
+            CursorIcon::Pointer
+        }
         _ => CursorIcon::Default,
     }
 }
@@ -2050,11 +2486,20 @@ struct WindowUnit {
 impl WindowUnit {
     fn new(state: Arc<AppState>) -> Self {
         Self {
-            state, gpu: None, window_id: None,
-            last_cursor: (0.0, 0.0), last_cursor_icon: CursorIcon::Default, last_hover: None,
-            modifiers: ModifiersState::empty(), drag_select: None, drag_scroll: None,
-            last_tick: std::time::Instant::now(), last_click: None,
-            gpu_pending: false, dropped: Vec::new(), drop_hover: false,
+            state,
+            gpu: None,
+            window_id: None,
+            last_cursor: (0.0, 0.0),
+            last_cursor_icon: CursorIcon::Default,
+            last_hover: None,
+            modifiers: ModifiersState::empty(),
+            drag_select: None,
+            drag_scroll: None,
+            last_tick: std::time::Instant::now(),
+            last_click: None,
+            gpu_pending: false,
+            dropped: Vec::new(),
+            drop_hover: false,
         }
     }
 
@@ -2071,9 +2516,11 @@ impl WindowUnit {
         }
         let was_hover = self.drop_hover;
         self.drop_hover = false;
-        self.state.push_event(json!({"type": "drop", "paths": paths}));
+        self.state
+            .push_event(json!({"type": "drop", "paths": paths}));
         if was_hover {
-            self.state.push_event(json!({"type": "drop_hover", "active": false}));
+            self.state
+                .push_event(json!({"type": "drop_hover", "active": false}));
         }
         self.state.dirty.store(true, Ordering::SeqCst);
         if let Some(gpu) = self.gpu.as_ref() {
@@ -2163,7 +2610,8 @@ impl WindowUnit {
                 // DragEnter lists every path at once: one hover-active event.
                 if !self.drop_hover {
                     self.drop_hover = true;
-                    self.state.push_event(json!({"type": "drop_hover", "active": true}));
+                    self.state
+                        .push_event(json!({"type": "drop_hover", "active": true}));
                     self.state.dirty.store(true, Ordering::SeqCst);
                     gpu.window.request_redraw();
                 }
@@ -2171,7 +2619,8 @@ impl WindowUnit {
             WindowEvent::HoveredFileCancelled => {
                 if self.drop_hover {
                     self.drop_hover = false;
-                    self.state.push_event(json!({"type": "drop_hover", "active": false}));
+                    self.state
+                        .push_event(json!({"type": "drop_hover", "active": false}));
                     self.state.dirty.store(true, Ordering::SeqCst);
                     gpu.window.request_redraw();
                 }
@@ -2192,18 +2641,40 @@ impl WindowUnit {
                     };
                     if let Some((cur, next)) = pair.filter(|(c, n)| (c - n).abs() > 0.05) {
                         let _ = cur;
-                        let _ = commit_patch(&self.state, &PatchRequest {
-                            tx: Some("scrollbar".into()),
-                            ops: vec![PatchOp::SetScroll { id: sid, offset: next }],
-                        });
+                        let _ = commit_patch(
+                            &self.state,
+                            &PatchRequest {
+                                tx: Some("scrollbar".into()),
+                                ops: vec![PatchOp::SetScroll {
+                                    id: sid,
+                                    offset: next,
+                                }],
+                            },
+                        );
                     }
                     return;
                 }
                 if let Some((id, anchor)) = self.drag_select.clone() {
                     let next = {
                         let mut tree = self.state.tree.write().unwrap();
-                        layout(&mut tree, 0.0, 0.0, gpu.width as f32 / scale.max(0.01), gpu.height as f32 / scale.max(0.01), scale);
-                        find(&tree, &id).map(|n| hit_input_char_index(n, px, py, scale, &mut gpu.font_system, &mut gpu.shape_cache))
+                        layout(
+                            &mut tree,
+                            0.0,
+                            0.0,
+                            gpu.width as f32 / scale.max(0.01),
+                            gpu.height as f32 / scale.max(0.01),
+                            scale,
+                        );
+                        find(&tree, &id).map(|n| {
+                            hit_input_char_index(
+                                n,
+                                px,
+                                py,
+                                scale,
+                                &mut gpu.font_system,
+                                &mut gpu.shape_cache,
+                            )
+                        })
                     };
                     if let Some(f) = next {
                         let cur_sel = {
@@ -2211,10 +2682,17 @@ impl WindowUnit {
                             find(&tree, &id).map(effective_sel)
                         };
                         if cur_sel != Some([anchor, f]) {
-                            let _ = commit_patch(&self.state, &PatchRequest {
-                                tx: Some("drag-select".into()),
-                                ops: vec![PatchOp::SetSelection { id, anchor, focus: f }],
-                            });
+                            let _ = commit_patch(
+                                &self.state,
+                                &PatchRequest {
+                                    tx: Some("drag-select".into()),
+                                    ops: vec![PatchOp::SetSelection {
+                                        id,
+                                        anchor,
+                                        focus: f,
+                                    }],
+                                },
+                            );
                         }
                     }
                     return;
@@ -2222,14 +2700,23 @@ impl WindowUnit {
                 let (hit, hover_role, has_tooltip, drag_hint) = {
                     let tree = self.state.tree.read().unwrap();
                     let hit = hit_test(&tree, px, py);
-                    let (role, has_tooltip, drag) = hit.as_deref()
+                    let (role, has_tooltip, drag) = hit
+                        .as_deref()
                         .and_then(|id| find(&tree, id))
-                        .map(|n| (Some(n.role.clone()), n.tooltip.is_some(),
-                                  hit.as_deref().and_then(|id| crate::model::drag_of(&tree, id).map(str::to_owned))))
+                        .map(|n| {
+                            (
+                                Some(n.role.clone()),
+                                n.tooltip.is_some(),
+                                hit.as_deref().and_then(|id| {
+                                    crate::model::drag_of(&tree, id).map(str::to_owned)
+                                }),
+                            )
+                        })
                         .unwrap_or((None, false, None));
                     (hit, role, has_tooltip, drag)
                 };
-                let (hit, hover_role, has_tooltip, drag_hint) = (hit, hover_role, has_tooltip, drag_hint);
+                let (hit, hover_role, has_tooltip, drag_hint) =
+                    (hit, hover_role, has_tooltip, drag_hint);
                 let frameless = {
                     let c = self.state.win_cfg.lock().unwrap();
                     !c.decorations && c.resizable
@@ -2265,7 +2752,11 @@ impl WindowUnit {
                     gpu.window.set_cursor(cursor);
                 }
             }
-            WindowEvent::MouseInput { state: btn_state, button: MouseButton::Right, .. } => {
+            WindowEvent::MouseInput {
+                state: btn_state,
+                button: MouseButton::Right,
+                ..
+            } => {
                 if btn_state == ElementState::Pressed {
                     // Context-menu workflow: apps react to this event by opening an overlay menu.
                     let (px, py) = self.last_cursor;
@@ -2276,7 +2767,11 @@ impl WindowUnit {
                     self.state.dirty.store(true, Ordering::SeqCst);
                 }
             }
-            WindowEvent::MouseInput { state: btn_state, button: MouseButton::Left, .. } => {
+            WindowEvent::MouseInput {
+                state: btn_state,
+                button: MouseButton::Left,
+                ..
+            } => {
                 if btn_state == ElementState::Released {
                     self.drag_select = None;
                     self.drag_scroll = None;
@@ -2287,8 +2782,13 @@ impl WindowUnit {
                 // Double/triple click detection (500 ms, 4 px radius).
                 let now = std::time::Instant::now();
                 let click_count = match self.last_click {
-                    Some((t, lx, ly, c)) if now.duration_since(t).as_millis() < 500
-                        && (lx - px).abs() < 4.0 && (ly - py).abs() < 4.0 => (c + 1).min(3),
+                    Some((t, lx, ly, c))
+                        if now.duration_since(t).as_millis() < 500
+                            && (lx - px).abs() < 4.0
+                            && (ly - py).abs() < 4.0 =>
+                    {
+                        (c + 1).min(3)
+                    }
                     _ => 1,
                 };
                 self.last_click = Some((now, px, py, click_count));
@@ -2297,18 +2797,26 @@ impl WindowUnit {
                 let drag_hint = {
                     let tree = self.state.tree.read().unwrap();
                     let hit = hit_test(&tree, px, py);
-                    hit.as_deref().and_then(|id| crate::model::drag_of(&tree, id).map(str::to_owned))
+                    hit.as_deref()
+                        .and_then(|id| crate::model::drag_of(&tree, id).map(str::to_owned))
                 };
                 let frameless = {
                     let c = self.state.win_cfg.lock().unwrap();
                     !c.decorations && c.resizable
                 };
-                let resize_dir = drag_hint.as_deref()
+                let resize_dir = drag_hint
+                    .as_deref()
                     .and_then(|d| d.strip_prefix("resize:").map(str::to_owned))
                     .or_else(|| {
                         if drag_hint.is_none() && frameless {
-                            edge_resize_dir(px, py, gpu.width as f32, gpu.height as f32, 6.0 * scale)
-                                .map(str::to_owned)
+                            edge_resize_dir(
+                                px,
+                                py,
+                                gpu.width as f32,
+                                gpu.height as f32,
+                                6.0 * scale,
+                            )
+                            .map(str::to_owned)
                         } else {
                             None
                         }
@@ -2333,31 +2841,56 @@ impl WindowUnit {
                 // 1. Scrollbar track takes precedence over content.
                 let sb_hit = {
                     let mut tree = self.state.tree.write().unwrap();
-                    layout(&mut tree, 0.0, 0.0, gpu.width as f32 / scale.max(0.01), gpu.height as f32 / scale.max(0.01), scale);
+                    layout(
+                        &mut tree,
+                        0.0,
+                        0.0,
+                        gpu.width as f32 / scale.max(0.01),
+                        gpu.height as f32 / scale.max(0.01),
+                        scale,
+                    );
                     hit_scrollbar(&tree, px, py)
                 };
                 if let Some(sid) = sb_hit {
                     let off = {
                         let tree = self.state.tree.read().unwrap();
-                        find(&tree, &sid).map(|n| scroll_offset_for_mouse(n, py)).unwrap_or(0.0)
+                        find(&tree, &sid)
+                            .map(|n| scroll_offset_for_mouse(n, py))
+                            .unwrap_or(0.0)
                     };
                     self.drag_scroll = Some(sid.clone());
-                    let _ = commit_patch(&self.state, &PatchRequest {
-                        tx: Some("scrollbar".into()),
-                        ops: vec![PatchOp::SetScroll { id: sid, offset: off }],
-                    });
+                    let _ = commit_patch(
+                        &self.state,
+                        &PatchRequest {
+                            tx: Some("scrollbar".into()),
+                            ops: vec![PatchOp::SetScroll {
+                                id: sid,
+                                offset: off,
+                            }],
+                        },
+                    );
                     need_sync = true;
                 } else {
                     let hit = { hit_test(&self.state.tree.read().unwrap(), px, py) };
-                    let is_input = hit.as_deref().and_then(|id| {
-                        find(&self.state.tree.read().unwrap(), id).map(|n| n.role == "input")
-                    }).unwrap_or(false);
+                    let is_input = hit
+                        .as_deref()
+                        .and_then(|id| {
+                            find(&self.state.tree.read().unwrap(), id).map(|n| n.role == "input")
+                        })
+                        .unwrap_or(false);
                     match hit {
                         Some(id) if is_input => {
                             let (c, anchor) = {
                                 let mut tree = self.state.tree.write().unwrap();
                                 let n = find_mut_in_tree(&mut tree, &id).unwrap();
-                                let c = hit_input_char_index(n, px, py, scale, &mut gpu.font_system, &mut gpu.shape_cache);
+                                let c = hit_input_char_index(
+                                    n,
+                                    px,
+                                    py,
+                                    scale,
+                                    &mut gpu.font_system,
+                                    &mut gpu.shape_cache,
+                                );
                                 if click_count >= 2 {
                                     // Double click selects the word, triple click the line.
                                     let (s, e) = if click_count == 2 {
@@ -2367,21 +2900,39 @@ impl WindowUnit {
                                     };
                                     (e, s)
                                 } else {
-                                    let a = if self.modifiers.shift_key() { effective_sel(n)[0] } else { c };
+                                    let a = if self.modifiers.shift_key() {
+                                        effective_sel(n)[0]
+                                    } else {
+                                        c
+                                    };
                                     (c, a)
                                 }
                             };
                             set_focus_inner(&self.state, Some(id.clone()));
-                            let _ = commit_patch(&self.state, &PatchRequest {
-                                tx: Some("mouse-select".into()),
-                                ops: vec![PatchOp::SetSelection { id: id.clone(), anchor, focus: c }],
-                            });
+                            let _ = commit_patch(
+                                &self.state,
+                                &PatchRequest {
+                                    tx: Some("mouse-select".into()),
+                                    ops: vec![PatchOp::SetSelection {
+                                        id: id.clone(),
+                                        anchor,
+                                        focus: c,
+                                    }],
+                                },
+                            );
                             self.drag_select = Some((id, anchor));
                             need_sync = true;
                         }
                         Some(id) => {
                             self.drag_select = None;
-                            dispatch_action(&self.state, "click", &id, None, Some(px), Some(&gpu.window));
+                            dispatch_action(
+                                &self.state,
+                                "click",
+                                &id,
+                                None,
+                                Some(px),
+                                Some(&gpu.window),
+                            );
                             need_sync = true;
                         }
                         None => {
@@ -2404,20 +2955,33 @@ impl WindowUnit {
                         let tree = self.state.tree.read().unwrap();
                         hit_test(&tree, px, py).and_then(|id| {
                             let role = find(&tree, &id).map(|n| n.role.clone());
-                            if role.as_deref() == Some("scroll") { Some(id) }
-                            else { scroll_ancestor_of(&tree, &id) }
+                            if role.as_deref() == Some("scroll") {
+                                Some(id)
+                            } else {
+                                scroll_ancestor_of(&tree, &id)
+                            }
                         })
                     };
                     if let Some(sid) = sid {
-                        let _ = commit_patch(&self.state, &PatchRequest {
-                            tx: Some("wheel".into()),
-                            ops: vec![PatchOp::ScrollBy { id: sid, delta: dy }],
-                        });
+                        let _ = commit_patch(
+                            &self.state,
+                            &PatchRequest {
+                                tx: Some("wheel".into()),
+                                ops: vec![PatchOp::ScrollBy { id: sid, delta: dy }],
+                            },
+                        );
                     }
                 }
             }
             WindowEvent::KeyboardInput {
-                event: KeyEvent { logical_key, text, state: ElementState::Pressed, .. }, ..
+                event:
+                    KeyEvent {
+                        logical_key,
+                        text,
+                        state: ElementState::Pressed,
+                        ..
+                    },
+                ..
             } => {
                 // While an IME composition is active, let the IME own keys (Escape cancels).
                 let preedit_active = !self.state.ime.lock().unwrap().preedit.is_empty();
@@ -2431,29 +2995,74 @@ impl WindowUnit {
                 let ctrl = self.modifiers.control_key();
                 let shift = self.modifiers.shift_key();
                 let handled = match &logical_key {
-                    Key::Named(NamedKey::Backspace) => handle_edit_key(&self.state, "backspace", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::Delete) => handle_edit_key(&self.state, "delete", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::ArrowLeft) => handle_edit_key(&self.state, "left", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::ArrowRight) => handle_edit_key(&self.state, "right", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::ArrowUp) => handle_edit_key(&self.state, "up", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::ArrowDown) => handle_edit_key(&self.state, "down", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::Tab) => handle_edit_key(&self.state, "tab", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::Home) => handle_edit_key(&self.state, "home", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::End) => handle_edit_key(&self.state, "end", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::Escape) => handle_edit_key(&self.state, "escape", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::Enter) => handle_edit_key(&self.state, "enter", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Named(NamedKey::Space) => handle_edit_key(&self.state, "space", None, shift, ctrl, Some(&gpu.window)),
-                    Key::Character(s) if ctrl => {
-                        handle_edit_key(&self.state, &s.to_ascii_lowercase(), None, shift, true, Some(&gpu.window))
+                    Key::Named(NamedKey::Backspace) => handle_edit_key(
+                        &self.state,
+                        "backspace",
+                        None,
+                        shift,
+                        ctrl,
+                        Some(&gpu.window),
+                    ),
+                    Key::Named(NamedKey::Delete) => {
+                        handle_edit_key(&self.state, "delete", None, shift, ctrl, Some(&gpu.window))
                     }
+                    Key::Named(NamedKey::ArrowLeft) => {
+                        handle_edit_key(&self.state, "left", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::ArrowRight) => {
+                        handle_edit_key(&self.state, "right", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::ArrowUp) => {
+                        handle_edit_key(&self.state, "up", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::ArrowDown) => {
+                        handle_edit_key(&self.state, "down", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::Tab) => {
+                        handle_edit_key(&self.state, "tab", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::Home) => {
+                        handle_edit_key(&self.state, "home", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::End) => {
+                        handle_edit_key(&self.state, "end", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::Escape) => {
+                        handle_edit_key(&self.state, "escape", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::Enter) => {
+                        handle_edit_key(&self.state, "enter", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Named(NamedKey::Space) => {
+                        handle_edit_key(&self.state, "space", None, shift, ctrl, Some(&gpu.window))
+                    }
+                    Key::Character(s) if ctrl => handle_edit_key(
+                        &self.state,
+                        &s.to_ascii_lowercase(),
+                        None,
+                        shift,
+                        true,
+                        Some(&gpu.window),
+                    ),
                     _ if !ctrl => {
                         if let Some(t) = text.filter(|t| !t.chars().all(|c| c.is_control())) {
-                            handle_edit_key(&self.state, "insert", Some(t.as_str()), shift, false, Some(&gpu.window))
-                        } else { false }
+                            handle_edit_key(
+                                &self.state,
+                                "insert",
+                                Some(t.as_str()),
+                                shift,
+                                false,
+                                Some(&gpu.window),
+                            )
+                        } else {
+                            false
+                        }
                     }
                     _ => false,
                 };
-                if handled { need_sync = true; }
+                if handled {
+                    need_sync = true;
+                }
             }
             WindowEvent::Ime(ime) => {
                 handle_ime(&self.state, ime, Some(&gpu.window));
@@ -2485,19 +3094,31 @@ impl AppHandler {
     fn ensure_windows(&mut self, event_loop: &ActiveEventLoop) {
         // Attach asynchronously initialized browser GPUs to their windows.
         for (state, g) in take_pending_gpus() {
-            if let Some(u) = self.windows.iter_mut().find(|u| u.gpu.is_none() && Arc::ptr_eq(&u.state, &state)) {
+            if let Some(u) = self
+                .windows
+                .iter_mut()
+                .find(|u| u.gpu.is_none() && Arc::ptr_eq(&u.state, &state))
+            {
                 u.attach_gpu(g);
             }
         }
         for u in &mut self.windows {
-            if u.gpu.is_some() || u.gpu_pending { continue; }
+            if u.gpu.is_some() || u.gpu_pending {
+                continue;
+            }
             let wcfg = u.state.win_cfg.lock().unwrap().clone();
             let window = Arc::new(
                 event_loop
                     .create_window(window_attributes(&wcfg))
                     .expect("create window"),
             );
-            let proxy = u.state.proxy.lock().unwrap().clone().expect("event loop proxy");
+            let proxy = u
+                .state
+                .proxy
+                .lock()
+                .unwrap()
+                .clone()
+                .expect("event loop proxy");
             let ax = accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &window, proxy);
             #[cfg(target_arch = "wasm32")]
             {
@@ -2513,7 +3134,9 @@ impl AppHandler {
                             PENDING_GPUS.with(|q| q.borrow_mut().push((state, g)));
                         }
                         Err(e) => {
-                            web_sys::console::error_1(&format!("[hinoki] GPU init failed: {e}").into());
+                            web_sys::console::error_1(
+                                &format!("[hinoki] GPU init failed: {e}").into(),
+                            );
                             state.running.store(false, Ordering::SeqCst);
                         }
                     }
@@ -2561,7 +3184,11 @@ impl ApplicationHandler<AppEvent> for AppHandler {
         self.drain_pending();
         // A finished async GPU init arrives as a Wake: attach it before waking.
         for (state, g) in take_pending_gpus() {
-            if let Some(u) = self.windows.iter_mut().find(|u| u.gpu.is_none() && Arc::ptr_eq(&u.state, &state)) {
+            if let Some(u) = self
+                .windows
+                .iter_mut()
+                .find(|u| u.gpu.is_none() && Arc::ptr_eq(&u.state, &state))
+            {
                 u.attach_gpu(g);
             }
         }
@@ -2597,7 +3224,11 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                 }
             }
             AppEvent::Ax(ax) => {
-                let Some(u) = self.windows.iter_mut().find(|u| u.window_id == Some(ax.window_id)) else {
+                let Some(u) = self
+                    .windows
+                    .iter_mut()
+                    .find(|u| u.window_id == Some(ax.window_id))
+                else {
                     return;
                 };
                 match ax.window_event {
@@ -2608,10 +3239,13 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                         u.push_ax_update();
                     }
                     AxWindowEvent::ActionRequested(req) => {
-                        u.state.record_trace("ax_action", &json!({
-                            "action": format!("{:?}", req.action),
-                            "target": req.target_node.0,
-                        }));
+                        u.state.record_trace(
+                            "ax_action",
+                            &json!({
+                                "action": format!("{:?}", req.action),
+                                "target": req.target_node.0,
+                            }),
+                        );
                         let window = u.gpu.as_ref().map(|g| &*g.window);
                         handle_ax_action(&u.state, &req, window);
                         u.push_ax_update();
@@ -2692,7 +3326,10 @@ pub fn start_window(state: Arc<AppState>) {
                 return;
             }
             0 => {
-                if LOOP_STATE.compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst).is_ok() {
+                if LOOP_STATE
+                    .compare_exchange(0, 1, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok()
+                {
                     pending_queue().lock().unwrap().push(state);
                     std::thread::spawn(run_multi_loop);
                     return;
@@ -2709,30 +3346,36 @@ pub fn start_window(state: Arc<AppState>) {
     }
 }
 
-    fn run_multi_loop() {
+fn run_multi_loop() {
     // The loop runs on its own thread, so every platform must allow off-main-thread
     // event loops explicitly.
     #[cfg(target_os = "windows")]
     let event_loop = {
         use winit::platform::windows::EventLoopBuilderExtWindows;
-        EventLoop::<AppEvent>::with_user_event().with_any_thread(true).build().expect("event loop")
+        EventLoop::<AppEvent>::with_user_event()
+            .with_any_thread(true)
+            .build()
+            .expect("event loop")
     };
     #[cfg(target_os = "linux")]
     let event_loop = {
-        use winit::platform::{
-            wayland::EventLoopBuilderExtWayland, x11::EventLoopBuilderExtX11,
-        };
+        use winit::platform::{wayland::EventLoopBuilderExtWayland, x11::EventLoopBuilderExtX11};
         let mut b = EventLoop::<AppEvent>::with_user_event();
         let _ = EventLoopBuilderExtX11::with_any_thread(&mut b, true);
         let _ = EventLoopBuilderExtWayland::with_any_thread(&mut b, true);
         b.build().expect("event loop")
     };
     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    let event_loop = EventLoop::<AppEvent>::with_user_event().build().expect("event loop");
+    let event_loop = EventLoop::<AppEvent>::with_user_event()
+        .build()
+        .expect("event loop");
     let proxy = event_loop.create_proxy();
     *loop_proxy().lock().unwrap() = Some(proxy.clone());
     #[allow(unused_mut)]
-    let mut handler = AppHandler { windows: Vec::new(), proxy };
+    let mut handler = AppHandler {
+        windows: Vec::new(),
+        proxy,
+    };
     #[cfg(target_arch = "wasm32")]
     {
         use winit::platform::web::EventLoopExtWebSys;
@@ -2773,13 +3416,25 @@ mod tests {
         let st = AppState::new();
         let mut tree = default_tree();
         assert!(st.ensure_layout(&mut tree, 960, 640, 1.0));
-        assert!(!st.ensure_layout(&mut tree, 960, 640, 1.0), "unchanged frame reuses layout");
+        assert!(
+            !st.ensure_layout(&mut tree, 960, 640, 1.0),
+            "unchanged frame reuses layout"
+        );
         assert!(!st.ensure_layout(&mut tree, 960, 640, 1.0));
         st.touch();
-        assert!(st.ensure_layout(&mut tree, 960, 640, 1.0), "mutation forces a new pass");
+        assert!(
+            st.ensure_layout(&mut tree, 960, 640, 1.0),
+            "mutation forces a new pass"
+        );
         assert!(!st.ensure_layout(&mut tree, 960, 640, 1.0));
-        assert!(st.ensure_layout(&mut tree, 800, 640, 1.0), "resize forces a new pass");
-        assert!(st.ensure_layout(&mut tree, 800, 640, 1.5), "scale change forces a new pass");
+        assert!(
+            st.ensure_layout(&mut tree, 800, 640, 1.0),
+            "resize forces a new pass"
+        );
+        assert!(
+            st.ensure_layout(&mut tree, 800, 640, 1.5),
+            "scale change forces a new pass"
+        );
         assert_eq!(st.layout_count.load(Ordering::SeqCst), 4);
     }
 
@@ -2787,10 +3442,16 @@ mod tests {
     fn cursor_icon_follows_role() {
         assert!(matches!(cursor_icon_for(Some("input")), CursorIcon::Text));
         for role in ["button", "link", "checkbox", "switch", "radio", "slider"] {
-            assert!(matches!(cursor_icon_for(Some(role)), CursorIcon::Pointer), "{role}");
+            assert!(
+                matches!(cursor_icon_for(Some(role)), CursorIcon::Pointer),
+                "{role}"
+            );
         }
         assert!(matches!(cursor_icon_for(Some("text")), CursorIcon::Default));
-        assert!(matches!(cursor_icon_for(Some("scroll")), CursorIcon::Default));
+        assert!(matches!(
+            cursor_icon_for(Some("scroll")),
+            CursorIcon::Default
+        ));
         assert!(matches!(cursor_icon_for(None), CursorIcon::Default));
     }
 
@@ -2807,7 +3468,7 @@ mod tests {
     #[test]
     fn app_fonts_apply_to_fresh_font_system() {
         let st = AppState::new();
-        let mut src = FontSystem::new();
+        let src = FontSystem::new();
         let face = src.db().faces().next().expect("system font").clone();
         let family = face.families.first().expect("family name").0.clone();
         let mut bytes = Vec::new();
@@ -2828,14 +3489,17 @@ mod tests {
             families: &[cosmic_text::Family::SansSerif],
             ..Default::default()
         };
-        let id = fs.db().query(&q).expect("sans-serif resolves after override");
+        let id = fs
+            .db()
+            .query(&q)
+            .expect("sans-serif resolves after override");
         assert_eq!(fs.db().face(id).unwrap().families[0].0, family);
     }
 
     #[test]
     fn no_system_fonts_uses_only_registered_faces() {
         let st = AppState::new();
-        let mut src = FontSystem::new();
+        let src = FontSystem::new();
         let face = src.db().faces().next().expect("system font").clone();
         let family = face.families.first().expect("family name").0.clone();
         let mut bytes = Vec::new();
@@ -2850,12 +3514,20 @@ mod tests {
 
         let mut fs = new_font_system(&st);
         // Only the registered font's faces, not the OS database.
-        assert!(fs.db().faces().count() <= 2, "faces={} sys={}", fs.db().faces().count(), sys_faces);
+        assert!(
+            fs.db().faces().count() <= 2,
+            "faces={} sys={}",
+            fs.db().faces().count(),
+            sys_faces
+        );
         let q = cosmic_text::fontdb::Query {
             families: &[cosmic_text::Family::SansSerif],
             ..Default::default()
         };
-        let id = fs.db().query(&q).expect("sans-serif resolves from registered font");
+        let id = fs
+            .db()
+            .query(&q)
+            .expect("sans-serif resolves from registered font");
         assert_eq!(fs.db().face(id).unwrap().families[0].0, family);
         // Shaping still produces a real non-empty glyph with the minimal DB.
         let mut buf = cosmic_text::Buffer::new(&mut fs, cosmic_text::Metrics::new(16.0, 22.0));
@@ -2916,7 +3588,10 @@ mod tests {
             enc.set_color(png::ColorType::Rgba);
             enc.set_depth(png::BitDepth::Eight);
             let mut w = enc.write_header().unwrap();
-            w.write_image_data(&[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128, 255, 255, 255, 0]).unwrap();
+            w.write_image_data(&[
+                255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128, 255, 255, 255, 0,
+            ])
+            .unwrap();
         }
         let (w, h, rgba) = decode_png_rgba(&buf).unwrap();
         assert_eq!((w, h), (2, 2));
@@ -2960,15 +3635,42 @@ mod tests {
 
     #[test]
     fn drag_regions_inherit_only_through_non_interactive_nodes() {
-        let mut bar = Node { id: "bar".into(), role: "row".into(), drag: Some("window".into()), ..Default::default() };
-        let title = Node { id: "title".into(), role: "text".into(), ..Default::default() };
-        let btn = Node { id: "btn".into(), role: "button".into(), ..Default::default() };
-        let edge = Node { id: "edge".into(), role: "column".into(), drag: Some("resize:e".into()), ..Default::default() };
+        let mut bar = Node {
+            id: "bar".into(),
+            role: "row".into(),
+            drag: Some("window".into()),
+            ..Default::default()
+        };
+        let title = Node {
+            id: "title".into(),
+            role: "text".into(),
+            ..Default::default()
+        };
+        let btn = Node {
+            id: "btn".into(),
+            role: "button".into(),
+            ..Default::default()
+        };
+        let edge = Node {
+            id: "edge".into(),
+            role: "column".into(),
+            drag: Some("resize:e".into()),
+            ..Default::default()
+        };
         bar.children = vec![title, btn, edge];
-        let root = Node { id: "root".into(), role: "column".into(), children: vec![bar], ..Default::default() };
+        let root = Node {
+            id: "root".into(),
+            role: "column".into(),
+            children: vec![bar],
+            ..Default::default()
+        };
         assert_eq!(crate::model::drag_of(&root, "bar"), Some("window"));
         assert_eq!(crate::model::drag_of(&root, "title"), Some("window"));
-        assert_eq!(crate::model::drag_of(&root, "btn"), None, "buttons stay clickable");
+        assert_eq!(
+            crate::model::drag_of(&root, "btn"),
+            None,
+            "buttons stay clickable"
+        );
         assert_eq!(crate::model::drag_of(&root, "edge"), Some("resize:e"));
         assert_eq!(crate::model::drag_of(&root, "root"), None);
     }
@@ -2991,4 +3693,3 @@ mod tests {
         assert!(resize_direction("center").is_none());
     }
 }
-

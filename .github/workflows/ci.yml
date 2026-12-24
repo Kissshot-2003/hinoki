@@ -19,6 +19,15 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Rustfmt check
+        run: cargo fmt --check
+
+      - name: Clippy (pure Rust, deny warnings)
+        run: cargo clippy --no-default-features --all-targets -- -D warnings
+
+      - name: Clippy (python feature, deny warnings)
+        run: cargo clippy --features python --all-targets -- -D warnings
+
       - name: Rust unit tests (pure Rust, no Python)
         run: cargo test --release --no-default-features
 

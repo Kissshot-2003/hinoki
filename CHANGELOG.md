@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2 — 2026-12-24
+
+- 代码质量：`cargo clippy --all-targets -- -D warnings` 零告警（纯 Rust 与 `python` feature 均通过）；全仓 `cargo fmt` 统一格式。
+- 清理实现细节：移除 AX 遍历中未使用的 `focus` 参数；为 `Atlas` / `ShapeCache` / `AppState` 补 `Default`；
+  使用 `as_chunks` / `div_ceil` / `sort_by_key` / `and_then` 等惯用写法；私有撤销日志 `Undo::Removed` 的 `Node` 装箱以缩小枚举。
+- CI：新增 `cargo fmt --check` 与 `cargo clippy -D warnings`（纯 Rust + `python` feature）步骤。
+- README 增加 crates.io / docs.rs / license 徽章。
+- 无 API 变更（`PatchOp::Insert.node` 保持 `Node` 类型，未做破坏性装箱）。
+
 ## 0.1.1 — 2026-12-24
 
 - 文档清理：README 删除历史项目名与第三方框架引用；同步更新 `hinoki_api.py` 模块说明。
