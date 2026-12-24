@@ -22,11 +22,16 @@ jobs:
       - name: Rust unit tests (pure Rust, no Python)
         run: cargo test --release --no-default-features
 
-      - name: Pure-Rust example build
-        run: cargo build --release --example native --no-default-features
+      - name: Pure-Rust example builds
+        run: |
+          cargo build --release --example native
+          cargo build --release --example counter
+
+      - name: Rust docs build
+        run: cargo doc --no-deps --no-default-features
 
       - name: Build Python extension
-        run: cargo build --release
+        run: cargo build --release --features python
 
       - name: Python self-test (headless groups)
         env:

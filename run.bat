@@ -7,10 +7,10 @@ if defined CARGO_TARGET_DIR set "BUILD_DIR=%CARGO_TARGET_DIR%\release"
 
 echo [1/3] Building Rust core (wgpu + PyO3 + AccessKit)...
 set "CARGO_BUILD_JOBS=2"
-cargo build --release --offline
+cargo build --release --features python --offline
 if errorlevel 1 (
   echo Offline cache miss, retrying online...
-  cargo build --release
+  cargo build --release --features python
 )
 if errorlevel 1 exit /b 1
 

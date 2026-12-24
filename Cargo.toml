@@ -3,41 +3,63 @@ name = "hinoki"
 version = "0.1.0"
 edition = "2021"
 description = "Hinoki: Rust-native wgpu GUI core with Python declarative API and AI semantic tree"
+license = "MIT"
+repository = "https://github.com/Kissshot-2003/hinoki"
+readme = "README.md"
+keywords = ["gui", "wgpu", "accessibility", "ai-agents", "rendering"]
+categories = ["gui", "rendering", "accessibility"]
+# Repository-only tooling and screenshots are not part of the published crate.
+exclude = [
+    "/*.png",
+    "/REVIEW.md",
+    "/selftest.py",
+    "/practicality_test.py",
+    "/demo.py",
+    "/demo_app.py",
+    "/mcp_server.py",
+    "/run.bat",
+]
 
 [lib]
 name = "hinoki"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["python"]
-# Python bindings (PyO3). Disable for a pure-Rust build:
-#   cargo build --release --no-default-features
+# Pure Rust by default. Python bindings (PyO3) are opt-in:
+#   cargo build --release --features python
+default = []
 python = ["dep:pyo3"]
 
+# Caret requirements so downstream crates can share these dependencies
+# (a pinned `wgpu = "=30.0.2"` would duplicate wgpu for any app on 30.0.x).
+# Cargo.lock in this repository still pins the exact versions CI validates.
 [dependencies]
-pyo3 = { version = "=0.29.2", features = ["extension-module", "abi3-py39"], optional = true }
-winit = "=0.30.13"
-wgpu = "=30.0.2"
-cosmic-text = "=0.12.1"
-swash = "=0.1.19"
-serde = { version = "=1.0.230", features = ["derive"] }
-serde_json = "=1.0.149"
-bytemuck = { version = "=1.25.2", features = ["derive"] }
-png = "=0.18.1"
-accesskit = { version = "=0.25.2", features = ["serde"] }
-accesskit_winit = { version = "=0.34.2", default-features = false, features = ["rwh_06"] }
-unicode-segmentation = "=1.14.0"
+pyo3 = { version = "0.29.2", features = ["extension-module", "abi3-py39"], optional = true }
+winit = "0.30.13"
+wgpu = "30.0.2"
+cosmic-text = "0.12.1"
+swash = "0.1.19"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.149"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+png = "0.18.1"
+accesskit = { version = "0.25.2", features = ["serde"] }
+accesskit_winit = { version = "0.34.2", default-features = false, features = ["rwh_06"] }
+unicode-segmentation = "1.14.0"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-arboard = "=3.7.0"
-pollster = "=1.0.3"
+arboard = "3.7.0"
+pollster = "1.0.3"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+# Keep wasm-bindgen in lockstep with the wasm-bindgen CLI used by web/build.ps1.
 wasm-bindgen = "=0.2.130"
-wasm-bindgen-futures = "=0.4.80"
-js-sys = "=0.3.107"
-web-sys = { version = "=0.3.107", features = ["Window", "Navigator", "Clipboard", "console"] }
+wasm-bindgen-futures = "0.4.80"
+js-sys = "0.3.107"
+web-sys = { version = "0.3.107", features = ["Window", "Navigator", "Clipboard", "console"] }
 
+# Applies when this package is the root (standalone builds, examples, tests);
+# ignored when `hinoki` is used as a dependency.
 [profile.release]
 opt-level = 1
 codegen-units = 16

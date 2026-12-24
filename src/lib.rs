@@ -1,16 +1,84 @@
-//! Hinoki: Rust-native wgpu GUI core with a single semantic tree that projects
-//! to three consumers: the GPU display list, the AI semantic tree and the
-//! AccessKit (UIA) accessibility tree.
+//! # Hinoki
 //!
-//! Pure Rust API: build an [`renderer::AppState`], fill its
-//! [`model::Node`] tree and drive it with [`renderer::run_loop`]
-//! (`cargo run --example native --no-default-features`).
-//! Python bindings live behind the default `python` feature.
+//! Rust-native `wgpu` GUI core in which **UI is data**: one [`model::Node`] tree
+//! is projected to three consumers — the GPU display list, an AI-readable
+//! semantic tree and the AccessKit (UIA) accessibility tree.
+//!
+//! The crate builds as a pure-Rust library by default. The Python bindings
+//! (PyO3) are opt-in through the `python` feature:
+//!
+//! ```toml
+//! hinoki = "0.1"                                    # Rust library (no Python)
+//! hinoki = { version = "0.1", features = ["python"] } # Python extension module
+//! ```
+//!
+//! ## Quick start (headless)
+//!
+//! ```
+//! use hinoki::prelude::*;
+//!
+//! let app = App::new();
+//! app.set_tree(
+//!     Node::column("root")
+//!         .padding(16.0)
+//!         .gap(8.0)
+//!         .child(Node::text("title", "Counter"))
+//!         .child(Node::button("inc", "+1")),
+//! );
+//!
+//! // Drive the same action path a mouse click or an AI patch takes.
+//! assert!(app.click("inc"));
+//! let events = app.events();
+//! assert_eq!(events[0]["type"], "click");
+//! assert_eq!(events[0]["id"], "inc");
+//! ```
+//!
+//! ## Windowed app
+//!
+//! ```no_run
+//! use hinoki::prelude::*;
+//!
+//! let app = App::new();
+//! app.set_window_title("Hello Hinoki");
+//! app.set_tree(Node::column("root").child(Node::text("hello", "Hello, world!")));
+//! app.run(); // blocks until the window is closed
+//! ```
+//!
+//! See [`examples/counter.rs`](https://github.com/Kissshot-2003/hinoki/blob/main/examples/counter.rs)
+//! for an interactive Rust application and `examples/native.rs` for the
+//! minimal low-level entry point.
+//!
+//! ## Modules
+//!
+//! - [`app`] / [`App`]: high-level Rust API (tree, events, window, rendering).
+//! - [`build`]: typed chainable [`model::Node`] builders and color helpers.
+//! - [`model`]: tree, transactional patches, layout, scrolling, semantic diff.
+//! - [`display`]: display-list construction, glyph atlas, headless rasterizer.
+//! - [`renderer`]: `wgpu`/`winit` event loop, input, IME, window management.
+//! - [`access`]: AccessKit tree projection and action mapping.
+//!
+//! ## Feature flags
+//!
+//! - `python`: build the PyO3 `App` extension module (`abi3-py39`,
+//!   `extension-module`). Off by default so ordinary Rust binaries link cleanly.
 
 pub mod access;
+pub mod app;
+pub mod build;
 pub mod display;
 pub mod model;
 pub mod renderer;
+
+/// Re-exports for `use hinoki::prelude::*;`.
+pub mod prelude {
+    pub use crate::app::App;
+    pub use crate::build::{hex_color, rgba};
+    pub use crate::model::{Node, PatchOp, PatchRequest, TextSpan};
+    pub use crate::renderer::WindowConfig;
+}
+
+/// Convenient root re-export: `use hinoki::App;`.
+pub use app::App;
 
 #[cfg(feature = "python")]
 mod python;
