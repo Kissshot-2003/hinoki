@@ -22,7 +22,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **图片与图表**：PNG 图片解码一次后进入共享 RGBA 图集（`img()`）；`sparkline()` 折线图；右键 `context` 事件 + `menu()` 弹层构成完整右键菜单工作流。
 - **富文本**：`text(..., spans=[span(0, 4, "#F00", bold=True)])` 单节点多段样式（分段 attrs 整形、每字形颜色由 `color_opt` 烘焙），语义树可见 spans。
 - **更多组合件**：`password()` 掩码输入（AccessKit `PasswordInput`，AI 语义树只见圆点）、`Collapsing` 折叠区、`Toast` 浮层通知（定时自动消失）、`viewport()` 查询。
-- **纯 Rust API（默认）**：crate 默认 feature 为空，作为依赖引入即纯 Rust 构建（不需要 Python）；`python` 是可选 feature，仅构建 PyO3 扩展时启用。高层句柄 `hinoki::App`（`src/app.rs`：树、事件、窗口、headless 截图、动画、可观测性）与链式 `Node` 构造器（`src/build.rs`：`Node::column/row/text/button/input/checkbox/...` + `hex_color/rgba`）见 `examples/counter.rs`；低层 `examples/native.rs` 直接驱动 `AppState` + `run_loop`；crate 文档见 `cargo doc --no-deps --open`。
+- **纯 Rust API（默认）**：crate 默认 feature 为空，作为依赖引入即纯 Rust 构建（不需要 Python）；`python` 是可选 feature，仅构建 PyO3 扩展时启用。高层句柄 `hinoki::App`（`src/app.rs`：树、事件、`click/dispatch/edit_key`、`set_selection/selection_state`、`scroll_to/by/ensure_visible`、`simulate_ime/ime_state`、`simulate_ax_action`、`dump_tree/inspect_json/ax_tree_json/apply_patch`、`render_png`、`animate`、`start_trace/stop_trace/replay`、`bench_build`、窗口配置与可观测性——与 Python `App` 能力对齐）与链式 `Node` 构造器（`src/build.rs`：`Node::column/row/grid/text/button/input/textarea/password_input/checkbox/switch/radio/slider/progress/scroll/divider/...`、全套字段 setter、`hex_color/rgba`）。示例：`examples/todo.rs`（交互式待办应用，`HINOKI_HEADLESS=1` 可无窗口脚本验证并渲染 PNG）、`examples/counter.rs`、低层 `examples/native.rs`（`AppState` + `run_loop`）；crate 文档见 `cargo doc --no-deps --open`。
 - **多窗口**：多个 `App` 实例共享同一个进程级 winit 事件循环（winit 每进程仅允许一个 EventLoop），每个窗口独立的树、GPU 表面、IME 与无障碍适配器；关闭一个窗口不影响其他窗口。注意：事件循环退出后进程内不能再开新窗口（winit 限制）。
 - **浏览器 wasm 运行时**：`wasm32-unknown-unknown` 目标包含异步 `Gpu::new`（`wasm-bindgen-futures::spawn_local` + 事件循环唤醒挂载）、`navigator.clipboard` 读写、winit web canvas/事件循环，并导出 JS 入口 `hinoki_start/set_tree/apply_patch/dispatch/edit_key/events/dump_tree/ax_tree`；`web/` 提供示例页、`build.ps1`（cargo + wasm-bindgen CLI）与 `serve.py`。
 - **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**；`cull=True` 时启用**节点级虚拟化**（视口外子树跳过布局，语义/AX/绘制/命中统一剪枝并标记 `culled`）。
@@ -46,16 +46,18 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 | `src/access.rs` | AccessKit `TreeUpdate` 构建与无障碍树 JSON 投影 |
 | `src/lib.rs` | crate 入口：模块导出 + `python` feature 开关 + wasm 浏览器导出（`hinoki_start` 等） |
 | `src/python.rs` | PyO3 `App` 绑定（全部 Python API，仅 `python` feature） |
-| `src/app.rs` | 高层 Rust API `App`：`set_tree/update/tree/click/dispatch/events/dump_tree/apply_patch/render_png/animate/start/run/stop` 与窗口配置封装 |
-| `src/build.rs` | 链式 `Node` 构造器与颜色工具（Rust 版 `hinoki_api.py` 构造函数）：`Node::column/row/grid/text/button/input/textarea/checkbox/switch/radio/slider/progress/scroll/...`、`hex_color/rgba` |
-| `examples/counter.rs` | 纯 Rust 交互示例：`App` + `Node` 构造器 + `start()` 事件循环（`cargo run --release --example counter`） |
+| `src/app.rs` | 高层 Rust API `App`：与 Python `App` 能力对齐（树/输入/选区/IME/AX/滚动/补丁/截图/动画/trace+replay/bench/窗口配置/生命周期/可观测性） |
+| `src/build.rs` | 链式 `Node` 构造器与颜色工具（Rust 版 `hinoki_api.py` 构造函数）：`Node::column/row/grid/text/button/input/textarea/password_input/checkbox/switch/radio/slider/progress/scroll/divider/...`、`hex_color/rgba` |
+| `examples/todo.rs` | 完整纯 Rust 示例：待办应用（输入/Enter 提交、复选框、删除、清空、虚拟化滚动），`HINOKI_HEADLESS=1` 时脚本驱动并出图 |
+| `examples/counter.rs` | 纯 Rust 最小交互示例：`App` + `Node` 构造器 + `start()` 事件循环（`cargo run --release --example counter`） |
 | `examples/native.rs` | 低层纯 Rust 示例：直接驱动 `AppState` + `run_loop` |
+| `tests/rust_api.rs` | 下游视角集成测试（仅用公开 API）：语义/AX 投影、事件与补丁回滚、选区/键盘/IME/AX 动作、滚动裁剪与命中、动画、窗口配置、headless PNG、trace 回放、bench |
 | `hinoki_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme/alert/tag/avatar/toolbar/breadcrumb/TabList/Stepper/Toast/WindowControls/FileDialog/MessageDialog` 等） |
 | `web/` | 浏览器 wasm 运行时示例页 `index.html`/`app.js`、`build.ps1`（cargo + wasm-bindgen）、`serve.py` 静态服务 |
 | `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
 | `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |
 | `selftest.py` | 44 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji、多窗口、密码掩码、RTL 视觉导航、亚像素/自动高度/布局戳、控件库、shaping 缓存淘汰） |
-| `.github/workflows/ci.yml` | CI：纯 Rust 单测（33 个）+ doctest + 示例构建（native/counter）+ `cargo doc` + headless 自测 + 跨平台 check + wasm32 check |
+| `.github/workflows/ci.yml` | CI：`cargo fmt --check` + `cargo clippy -D warnings`（纯 Rust / python）+ 单测 33 + 集成测试 9 + doctest 5 + 示例构建与 todo 无窗口脚本（native/counter/todo）+ `cargo doc` + headless 自测 + 跨平台 check + wasm32 check |
 | `LICENSE` | MIT 许可证 |
 | `practicality_test.py` | 实用性评价：headless 驱动 `demo_app` 全交互链路并截图 |
 | `mcp_server.py` | MCP stdio 服务器：把 App 的 AI 接口暴露为 agent 可调用的工具 |
@@ -127,10 +129,11 @@ fn main() {
 }
 ```
 
-- 无窗口 headless（AI/自动化/测试）：`App::new()` → `set_tree` / `click` / `dispatch` / `dump_tree` / `apply_patch` / `render_png`，全部走与窗口相同的统一输入路径。
+- 无窗口 headless（AI/自动化/测试）：`App::new()` → `set_tree` / `click` / `dispatch` / `edit_key` / `set_selection` / `simulate_ime` / `simulate_ax_action` / `scroll_to` / `dump_tree` / `apply_patch` / `render_png` / `start_trace`+`replay`，全部走与窗口相同的统一输入路径。
+- 完整示例：`cargo run --release --example todo`；无窗口脚本验证并出两张 PNG：`HINOKI_HEADLESS=1 cargo run --example todo`。
 - 低层控制：`App::state()` 暴露 `Arc<AppState>`；`hinoki::model`、`display`、`renderer`（`run_loop`/`start_window`）、`access` 模块保持公开。
 - 特性开关：默认无 feature；`python` = PyO3 扩展模块。wasm 目标（`--target wasm32-unknown-unknown`）导出 `hinoki_start` 等 JS 入口。
-- 复现/发布校验：`cargo test`（33 个 Rust 单测）、`cargo test --doc`（crate 文档示例）、`cargo doc --no-deps`、`cargo package`。
+- 复现/发布校验：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`（纯 Rust 与 `--features python`）、`cargo test`（33 单测 + 9 集成测试 + 5 doctest）、`cargo doc --no-deps`、`cargo package`。
 
 环境变量（仅实时窗口，均须在 `App.start()` 前设置）：
 - `HINOKI_GPU=hardware`：默认 Windows 强制 `force_fallback_adapter`（即 WARP / “Microsoft Basic Render Driver” 软件光栅）。本机实测 DX12 与 Vulkan 的 `request_device` 在 Intel UHD 630 驱动上会崩溃，所以默认走 WARP；`HINOKI_GPU=hardware` 放开硬件适配器选择。

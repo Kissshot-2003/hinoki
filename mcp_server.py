@@ -127,6 +127,11 @@ TOOLS = [
 
 
 def main() -> int:
+    # MCP stdio is UTF-8 regardless of the host code page. On Windows (cp1252 /
+    # cp936) non-ASCII labels otherwise decode to surrogates and fail to encode.
+    for stream in (sys.stdin, sys.stdout):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
     ap.add_argument("--window", action="store_true", help="open the live wgpu window")
     ap.add_argument("--tree", help="initial UI tree JSON file")
@@ -192,7 +197,7 @@ def main() -> int:
             result = {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "hinoki", "version": "0.1.0"},
+                "serverInfo": {"name": "hinoki", "version": "0.2.0"},
             }
         elif method == "ping":
             result = {}

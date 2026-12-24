@@ -5,8 +5,28 @@
 
 ## 0.2.0 — 未发布（完善中）
 
-在 0.1.2 基础上继续打磨，待整体完善后重新发布。已具备的基础：纯 Rust 默认构建、`App` / `Node` 高层 API、
-零 clippy 告警、`cargo fmt`、33 单测 + 5 doctest、CI 质量门禁。
+在 0.1.2 基础上继续完善，待整体打磨后重新发布：
+
+### 修复
+
+- **Linux CI 编译失败**：`ab_glyph` 0.2.32 与 `owned_ttf_parser` 0.25.3 不兼容（`PreParsedSubtables.face` 已私有），
+  导致 Wayland 依赖链 `winit → sctk-adwaita → ab_glyph` 在 Linux 上编译失败；升级 `ab_glyph` 到 0.2.33 修复。
+- **MCP stdio 中文损坏**：`mcp_server.py` 在 Windows 非 UTF-8 代码页（cp1252/cp936）下读取 UTF-8 输入会产生 surrogate
+  并触发 `UnicodeEncodeError`；现强制 stdin/stdout 为 UTF-8，协议版本号同步为 0.2.0。
+
+### Rust API（与 Python `App` 能力对齐）
+
+- 新增：`set_selection` / `selection_state`、`scroll_to` / `scroll_by` / `ensure_visible`、
+  `simulate_ime` / `ime_state`、`simulate_ax_action` / `ax_active` / `ax_update_stats`、
+  `window_config`、`start_trace` / `stop_trace` / `replay`、`bench_build`。
+
+### 测试与示例
+
+- 新增 `tests/rust_api.rs`：9 个下游视角集成测试（仅用公开 API），覆盖语义/AX 投影、事件与补丁回滚、
+  选区/键盘/IME/AX 动作、滚动裁剪与命中、动画、窗口配置、headless PNG、trace 回放与 bench。
+- 新增 `examples/todo.rs`：完整纯 Rust 待办应用（输入 + Enter 提交、复选框、删除、清空、`cull` 滚动列表），
+  `HINOKI_HEADLESS=1` 时脚本驱动同一事件路径并渲染 `todo_headless*.png`。
+- CI：新增 `cargo clippy -D warnings`（纯 Rust / `python`）与 `cargo fmt --check` 门禁、todo 示例无窗口脚本步骤。
 
 ## 0.1.2 — 2026-12-24（已撤回）
 

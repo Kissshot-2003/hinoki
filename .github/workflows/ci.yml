@@ -35,6 +35,12 @@ jobs:
         run: |
           cargo build --release --example native
           cargo build --release --example counter
+          cargo build --release --example todo
+
+      - name: Todo example headless flow
+        env:
+          HINOKI_HEADLESS: "1"
+        run: cargo run --release --example todo
 
       - name: Rust docs build
         run: cargo doc --no-deps --no-default-features

@@ -44,9 +44,9 @@
 //! app.run(); // blocks until the window is closed
 //! ```
 //!
-//! See [`examples/counter.rs`](https://github.com/Kissshot-2003/hinoki/blob/main/examples/counter.rs)
-//! for an interactive Rust application and `examples/native.rs` for the
-//! minimal low-level entry point.
+//! See [`examples/todo.rs`](https://github.com/Kissshot-2003/hinoki/blob/main/examples/todo.rs)
+//! for a complete interactive Rust application, `examples/counter.rs` for a
+//! minimal one and `examples/native.rs` for the low-level entry point.
 //!
 //! ## Modules
 //!

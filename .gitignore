@@ -7,5 +7,6 @@ __pycache__/
 trace*.jsonl
 demo_app.png
 bench.png
+todo_headless*.png
 
 web/pkg/

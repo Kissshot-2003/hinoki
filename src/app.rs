@@ -222,6 +222,47 @@ impl App {
         renderer::handle_edit_key(&self.state, key, text, shift, ctrl, None)
     }
 
+    /// Drive the same IME event path as the OS (`enabled`, `preedit`, `commit`,
+    /// `disabled`) for headless automation and tests.
+    pub fn simulate_ime(
+        &self,
+        kind: &str,
+        text: &str,
+        selection: Option<(usize, usize)>,
+    ) -> Result<(), String> {
+        use winit::event::Ime;
+        let ime = match kind {
+            "enabled" => Ime::Enabled,
+            "preedit" => Ime::Preedit(text.to_owned(), selection),
+            "commit" => Ime::Commit(text.to_owned()),
+            "disabled" => Ime::Disabled,
+            _ => return Err("kind must be enabled/preedit/commit/disabled".into()),
+        };
+        renderer::handle_ime(&self.state, ime, None);
+        Ok(())
+    }
+
+    /// Current IME composition state: `{"active", "preedit", "selection"}`.
+    pub fn ime_state(&self) -> Value {
+        let ime = self.state.ime.lock().unwrap();
+        json!({
+            "active": ime.active,
+            "preedit": ime.preedit,
+            "selection": ime.selection,
+        })
+    }
+
+    /// Drive the same `ActionRequest` path a Windows UIA / screen-reader client
+    /// uses (`click`, `focus`, `set_value`, `set_text_selection`, …).
+    pub fn simulate_ax_action(
+        &self,
+        action: &str,
+        id: &str,
+        value: Option<&str>,
+    ) -> Result<(), String> {
+        crate::access::simulate_action(&self.state, action, id, value.map(str::to_owned))
+    }
+
     /// Drain queued UI events (clicks, changes, hover, keys, drag-and-drop…).
     pub fn events(&self) -> Vec<Value> {
         self.state.take_events()
@@ -230,6 +271,78 @@ impl App {
     /// Programmatically set or clear keyboard focus (headless-safe).
     pub fn set_focus(&self, id: Option<&str>) {
         renderer::set_focus_inner(&self.state, id.map(str::to_owned));
+    }
+
+    /// Set a UTF-8-safe `[anchor, focus]` char selection on an `input` and
+    /// focus it. Returns `Err` when `id` is not an input node.
+    pub fn set_selection(&self, id: &str, anchor: usize, focus: usize) -> Result<(), String> {
+        let is_input = model::find(&self.state.tree.read().unwrap(), id)
+            .map(|n| n.role == "input")
+            .unwrap_or(false);
+        if !is_input {
+            return Err(format!("not an input: {id}"));
+        }
+        renderer::set_focus_inner(&self.state, Some(id.to_owned()));
+        let req = PatchRequest {
+            tx: Some("set_selection".into()),
+            ops: vec![model::PatchOp::SetSelection {
+                id: id.to_owned(),
+                anchor,
+                focus,
+            }],
+        };
+        renderer::commit_patch(&self.state, &req).map(|_| ())
+    }
+
+    /// Selection state of `id` (or the focused node):
+    /// `{"id", "anchor", "focus", "selected"}`.
+    pub fn selection_state(&self, id: Option<&str>) -> Value {
+        let id = id
+            .map(str::to_owned)
+            .or_else(|| self.state.focus.lock().unwrap().clone());
+        let mut out = json!({"id": id, "anchor": 0, "focus": 0, "selected": ""});
+        if let Some(k) = id {
+            if let Some(n) = model::find(&self.state.tree.read().unwrap(), &k) {
+                let [a, f] = model::effective_sel(n);
+                let (lo, hi) = (a.min(f), a.max(f));
+                let selected: String = n.value.chars().skip(lo).take(hi - lo).collect();
+                out = json!({"id": k, "anchor": a, "focus": f, "selected": selected});
+            }
+        }
+        out
+    }
+
+    /// Set the scroll offset of a `scroll` container through the patch path.
+    pub fn scroll_to(&self, id: &str, offset: f32) -> Result<(), String> {
+        let req = PatchRequest {
+            tx: Some("scroll_to".into()),
+            ops: vec![model::PatchOp::SetScroll {
+                id: id.to_owned(),
+                offset,
+            }],
+        };
+        renderer::commit_patch(&self.state, &req).map(|_| ())
+    }
+
+    /// Scroll a `scroll` container by `delta` logical pixels.
+    pub fn scroll_by(&self, id: &str, delta: f32) -> Result<(), String> {
+        let req = PatchRequest {
+            tx: Some("scroll_by".into()),
+            ops: vec![model::PatchOp::ScrollBy {
+                id: id.to_owned(),
+                delta,
+            }],
+        };
+        renderer::commit_patch(&self.state, &req).map(|_| ())
+    }
+
+    /// Scroll ancestors so the node `id` becomes visible.
+    pub fn ensure_visible(&self, id: &str) -> Result<(), String> {
+        let req = PatchRequest {
+            tx: Some("ensure_visible".into()),
+            ops: vec![model::PatchOp::EnsureVisible { id: id.to_owned() }],
+        };
+        renderer::commit_patch(&self.state, &req).map(|_| ())
     }
 
     /// Node id under a viewport point (overlays win).
@@ -365,6 +478,25 @@ impl App {
         self.state.win_state.lock().unwrap().clone()
     }
 
+    /// Declarative window configuration snapshot (what the next/current window
+    /// uses): title, size, minimum size, resizable, decorations, topmost,
+    /// centered and has_icon.
+    pub fn window_config(&self) -> Value {
+        let cfg = self.state.win_cfg.lock().unwrap();
+        json!({
+            "title": cfg.title,
+            "width": cfg.width,
+            "height": cfg.height,
+            "min_width": cfg.min_width,
+            "min_height": cfg.min_height,
+            "resizable": cfg.resizable,
+            "decorations": cfg.decorations,
+            "topmost": cfg.topmost,
+            "centered": cfg.center_gen > 0,
+            "has_icon": cfg.icon.is_some(),
+        })
+    }
+
     // ---- lifecycle -----------------------------------------------------------
 
     /// Open the window and return immediately (the event loop runs on its own
@@ -390,11 +522,138 @@ impl App {
         self.state.running.load(Ordering::SeqCst)
     }
 
+    // ---- diagnostics: trace, replay, benchmarks ------------------------------
+
+    /// Start recording a JSONL trace of tree / patch / event / focus entries
+    /// into `path` (replayable with [`App::replay`]).
+    pub fn start_trace(&self, path: impl AsRef<Path>) -> Result<(), String> {
+        let f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+        *self.state.trace.lock().unwrap() = Some(f);
+        Ok(())
+    }
+
+    /// Stop recording the JSONL trace.
+    pub fn stop_trace(&self) {
+        *self.state.trace.lock().unwrap() = None;
+    }
+
+    /// Deterministically replay a JSONL trace written by this or another
+    /// [`App`]; returns `{"applied": N, "events": M}`.
+    pub fn replay(&self, path: impl AsRef<Path>) -> Result<Value, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let mut applied = 0usize;
+        let mut events = 0usize;
+        for line in text.lines() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let v: Value =
+                serde_json::from_str(line).map_err(|e| format!("bad trace line: {e}"))?;
+            match v.get("kind").and_then(|k| k.as_str()) {
+                Some("tree") => {
+                    let node = serde_json::from_value(v["data"].clone())
+                        .map_err(|e| format!("bad tree in trace: {e}"))?;
+                    *self.state.tree.write().unwrap() = node;
+                    self.state.touch();
+                    applied += 1;
+                }
+                Some("patch") => {
+                    let req: PatchRequest = serde_json::from_value(v["data"].clone())
+                        .map_err(|e| format!("bad patch in trace: {e}"))?;
+                    let (w, h) = *self.state.viewport.read().unwrap();
+                    let mut candidate = self.state.tree.read().unwrap().clone();
+                    model::layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
+                    let mut evs = Vec::new();
+                    model::apply_ops(&mut candidate, &req.ops, &mut evs)
+                        .map_err(|e| format!("replay failed: {e}"))?;
+                    model::layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
+                    *self.state.tree.write().unwrap() = candidate;
+                    self.state.touch();
+                    events += evs.len();
+                    for e in evs {
+                        self.state.push_event(e);
+                    }
+                    applied += 1;
+                }
+                Some("focus") => {
+                    *self.state.focus.lock().unwrap() = v["data"]["id"].as_str().map(str::to_owned);
+                    applied += 1;
+                }
+                Some("ime_commit") => {
+                    let text = v["data"]["text"].as_str().unwrap_or("");
+                    renderer::commit_ime_text(&self.state, text);
+                    applied += 1;
+                }
+                Some("event") => {
+                    if v["data"]["type"] == "focus" {
+                        *self.state.focus.lock().unwrap() =
+                            v["data"]["id"].as_str().map(str::to_owned);
+                    }
+                    events += 1;
+                }
+                _ => {}
+            }
+        }
+        self.state.notify();
+        Ok(json!({"applied": applied, "events": events}))
+    }
+
+    /// Mean milliseconds per display-list build (layout + cached shaping +
+    /// prim count, no rasterization or GPU). Warm cache, for comparisons.
+    pub fn bench_build(&self, width: u32, height: u32, iters: usize) -> f64 {
+        let mut tree = self.state.tree.read().unwrap().clone();
+        let mut fs = cosmic_text::FontSystem::new();
+        let mut sc = crate::display::GlyphRasterizer::new();
+        let mut atlas = crate::display::Atlas::new();
+        let mut color_atlas = crate::display::Atlas::new_rgba();
+        let mut cache = crate::display::ShapeCache::new();
+        let mut run = |tree: &mut crate::model::Node| {
+            crate::display::build_display_list(
+                tree,
+                width,
+                height,
+                1.0,
+                &mut fs,
+                &mut sc,
+                &mut atlas,
+                &mut color_atlas,
+                &mut cache,
+                None,
+                None,
+                None,
+                None,
+            );
+        };
+        for _ in 0..3 {
+            run(&mut tree);
+        }
+        let t0 = std::time::Instant::now();
+        let n = iters.max(1);
+        for _ in 0..n {
+            run(&mut tree);
+        }
+        t0.elapsed().as_secs_f64() * 1000.0 / n as f64
+    }
+
     // ---- observability -------------------------------------------------------
 
     /// Adapter description of the live window (empty before `start`).
     pub fn adapter_info(&self) -> String {
         self.state.gpu_info.lock().unwrap().clone()
+    }
+
+    /// Whether a screen reader / UIA client has activated the AccessKit tree.
+    pub fn ax_active(&self) -> bool {
+        self.state.ax_active.load(Ordering::SeqCst)
+    }
+
+    /// Incremental AccessKit push stats: `{"sent_total", "sent_last", "nodes"}`.
+    pub fn ax_update_stats(&self) -> Value {
+        json!({
+            "sent_total": self.state.ax_sent_total.load(Ordering::SeqCst),
+            "sent_last": self.state.ax_sent_last.load(Ordering::SeqCst),
+            "nodes": self.state.ax_last.lock().unwrap().len(),
+        })
     }
 
     /// Number of actual GPU frames drawn since `start`.
