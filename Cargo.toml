@@ -9,6 +9,9 @@ authors = ["LuoChen <Karl20070509@live.cn>"]
 keywords = ["gui", "wgpu", "accessibility", "ai", "python"]
 categories = ["gui", "rendering"]
 readme = "README.md"
+# crates.io package stays Rust-only (+ docs/examples); Python tooling,
+# screenshots and CI config live in the repository only.
+exclude = [".github/", "web/", "tools/", "*.png", "run.bat", "*.py", "pyproject.toml"]
 
 [lib]
 name = "hinoki"

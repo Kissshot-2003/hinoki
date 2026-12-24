@@ -1,7 +1,7 @@
 # Hinoki 特性明细
 
 > 本文件是 README 的展开版，记录当前版本（0.2.0，里程碑编号 M3.5）已经落地的能力、实现方式与已知边界。
-> 版本历史与早期自评见 [`docs/REVIEW.md`](REVIEW.md)（2026-12-23 快照，部分结论已过时）。
+> 当前版本的评审、验证数据与剩余风险见 [`docs/REVIEW.md`](REVIEW.md)。
 
 ## 1. 渲染与文本
 
@@ -79,6 +79,7 @@
 ## 9. 平台与已知限制
 
 - **Windows 实测**；ubuntu/macOS 在 CI 中 `cargo check` + Rust 单测；wasm32 编译级检查。
+- 真实窗口 / Win32 IME / UIA 的完整自测由 CI 的 `windows-live` job 执行（PR 不跑；push 上 informational，nightly 强制），并附带截图回归对比（`tools/screenshot_diff.py`，基线为开发机 headless 截图，阈值 `--max-changed 5% / --max-mean 3.0`；有意变更后用 `--update` 刷新基线）。
 - 默认 Windows 走 WARP（软件光栅）：本机 Intel UHD 630 上 DX12/Vulkan 的 `request_device` 会崩溃，因此 `HINOKI_GPU=hardware` 需手动开启；`HINOKI_BACKEND=gl HINOKI_GPU=hardware` 为已验证的硬件路径（OpenGL 4.6，支持 dual-source blending）。
 - **未完成/路线图**：虚拟化列表/表格数据绑定层；富文本编辑（当前 spans 为只读展示）；真实微软拼音人工实测；浏览器端到端测试；完整控件库（日期选择、树视图、富文本编辑器等）。
 

@@ -114,7 +114,8 @@ cargo build --release                        # 带 Python 扩展（hinoki.dll）
 | `examples/` | `native.rs`（纯 Rust 窗口）、`device_probe.rs`（adapter 探测） |
 | `web/` | wasm 浏览器运行时示例页与构建脚本 |
 | `docs/FEATURES.md` | 完整特性、环境变量、排障备忘与已知限制 |
-| `docs/REVIEW.md` | 2026-12-23 的项目自评快照（历史文档，部分结论已过时） |
+| `docs/REVIEW.md` | v0.2.0 评审报告：评分、已验证数据、仍存在的风险与路线图 |
+| `tools/screenshot_diff.py` | 截图回归对比（headless 截图 vs 基线，含差异图输出）；`windows-live` CI 使用 |
 | `.github/workflows/ci.yml` | CI：纯 Rust 单测 + 示例构建 + Python 扩展 + headless 自测 + 跨平台 check/wasm check |
 | `LICENSE` | MIT |
 

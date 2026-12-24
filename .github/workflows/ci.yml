@@ -30,8 +30,11 @@ jobs:
       - name: Clippy (pure Rust lib + tests, warnings denied)
         run: cargo clippy --release --no-default-features --lib --tests -- -D warnings
 
-      - name: Clippy (default features: Python bindings, warnings denied)
+      - name: Clippy (default features, Python bindings, warnings denied)
         run: cargo clippy --release --lib --tests -- -D warnings
+
+      - name: Packaging manifest check (crate contents)
+        run: cargo package --list --allow-dirty
 
       - name: Rust unit tests (pure Rust, no Python)
         run: cargo test --release --no-default-features
@@ -73,17 +76,33 @@ jobs:
       - name: Build Python extension
         run: cargo build --release
 
+      # selftest.render_png() overwrites these tracked PNGs in the repo root;
+      # keep a copy first so the post-run step can diff against the baselines.
+      - name: Snapshot screenshot baselines
+        run: |
+          New-Item -ItemType Directory -Force -Path screenshot-baseline | Out-Null
+          Copy-Item screenshot.png,ime_preedit.png,scroll_top.png,scroll_bottom.png,selection_initial.png screenshot-baseline
+
       - name: Full selftest (window + IME + UIA groups)
         run: |
           Copy-Item target/release/hinoki.dll hinoki.pyd
           python -m pip install --disable-pip-version-check pillow
           python -u selftest.py
 
+      - name: Screenshot regression diff (baseline vs regenerated)
+        run: python -u tools/screenshot_diff.py screenshot-baseline . --diff-dir screenshot-diff
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: live-selftest-screenshots
-          path: "*.png"
+          path: |
+            screenshot.png
+            ime_preedit.png
+            scroll_top.png
+            scroll_bottom.png
+            selection_initial.png
+            screenshot-diff/
           if-no-files-found: ignore
 
   cross-platform-check:
