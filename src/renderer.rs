@@ -2060,17 +2060,18 @@ impl WindowUnit {
 
     /// Emit one `drop` event for the whole batch plus a `drop_hover` off
     /// transition. Runs once per event-loop pass so multi-file drops arrive
-    /// as a single list instead of one event per file.
+    /// as a single list instead of one event per file. A hover-only pass
+    /// (no `DroppedFile` yet) must NOT clear the hover state: winit keeps a
+    /// drag hovered across many event-loop passes and only sends
+    /// `HoveredFileCancelled`/`DroppedFile` when the drag leaves or drops.
     fn flush_dropped(&mut self) {
         let paths = std::mem::take(&mut self.dropped);
-        let was_hover = self.drop_hover;
-        self.drop_hover = false;
-        if paths.is_empty() && !was_hover {
+        if paths.is_empty() {
             return;
         }
-        if !paths.is_empty() {
-            self.state.push_event(json!({"type": "drop", "paths": paths}));
-        }
+        let was_hover = self.drop_hover;
+        self.drop_hover = false;
+        self.state.push_event(json!({"type": "drop", "paths": paths}));
         if was_hover {
             self.state.push_event(json!({"type": "drop_hover", "active": false}));
         }
@@ -2929,6 +2930,32 @@ mod tests {
         let ic = st.win_cfg.lock().unwrap().icon.clone().expect("icon set");
         assert_eq!((ic.width, ic.height, ic.rgba.len()), (2, 2, 16));
         assert!(set_window_icon(&st, "Z:/definitely/missing.png").is_err());
+    }
+
+    #[test]
+    fn flush_dropped_keeps_hover_and_batches_drop() {
+        let st = Arc::new(AppState::new());
+        let mut u = WindowUnit::new(st.clone());
+        // Hover-only event-loop pass (no DroppedFile yet) must not clear hover.
+        u.drop_hover = true;
+        st.push_event(json!({"type": "drop_hover", "active": true}));
+        u.flush_dropped();
+        assert!(u.drop_hover, "hover must survive empty flush");
+        let evs = st.take_events();
+        assert_eq!(evs.len(), 1);
+        assert_eq!(evs[0]["type"], "drop_hover");
+        // Whole dropped batch is published once, then hover turns off.
+        u.dropped.push("a.zf".into());
+        u.dropped.push("b.zf".into());
+        u.flush_dropped();
+        assert!(!u.drop_hover);
+        let evs = st.take_events();
+        assert_eq!(evs.len(), 2);
+        assert_eq!(evs[0], json!({"type": "drop", "paths": ["a.zf", "b.zf"]}));
+        assert_eq!(evs[1], json!({"type": "drop_hover", "active": false}));
+        // Nothing pending: no stray events.
+        u.flush_dropped();
+        assert!(st.take_events().is_empty());
     }
 
     #[test]

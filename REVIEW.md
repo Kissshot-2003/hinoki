@@ -477,3 +477,13 @@ GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blendin
   - fork headless 自测 **13 组全过**（新增第 11 组拖放事件：drop_hover toast、drop 批量加入/去重/非支持扩展名过滤、模态期间忽略；第 12 组 `--auto`：窗口配置 620×340/无边框/不可缩放/置顶/居中/图标、标题栏仅关闭且贴右缘、完成对话框文案/进度 100/日志、关闭取消退出码 1（门控批量入口）、`--quiet` CLI 退出码 0/1/2）；`_out/test_auto_done.png` 渲染复核。
   - 实时 GL（`_diag_live.py` / `_diag_auto.py`）：主窗口 `drop_hover` 出现「松开鼠标以添加文件」toast、`drop` 事件加入 `drop_demo.zf`（计数 0→1、日志/状态更新，`diag_live_drop_hover.png`、`diag_live_drop.png`）；auto 小窗外部矩形 620×340（居中 650,370）、`WS_EX_TOPMOST` 为真、`resizable=false`、完成弹窗后点击「确定」窗口关闭、事件循环退出（`diag_auto.png`）。
 - **已知限制**：系统级 OLE 拖放由 winit `IDropTarget` 处理，自动化只能注入事件层验证（未做真实鼠标拖拽的 GUI 自动化）；`--auto` 小窗固定 620×340 不随 DPI 布局重排（逻辑像素经 winit 缩放）；标题栏无 DWM 系统阴影/圆角。
+
+## 16. 第十四轮补测（2026-12-24）：真实鼠标 OLE 拖放自动化 + `drop_hover` 保持修复
+
+- **真实拖放自动化（fork `_dragtest.py` + `_ole_drag_source.py`，零外部依赖）**：
+  - 纯 Python ctypes 手写 COM 虚表：`IDataObject`（`QueryInterface/AddRef/Release/GetData` 提供 `CF_HDROP` HGLOBAL `DROPFILES`、`QueryGetData`）与 `IDropSource`（`QueryContinueDrag` 依据左键状态返回继续 / `DRAGDROP_S_DROP` / Esc 取消，`GiveFeedback` 返回 `DRAGDROP_S_USEDEFAULTCURSORS`）；独立线程 `OleInitialize` + 顶层橙色源窗，`WM_LBUTTONDOWN` 内调用 `ole32.DoDragDrop`。
+  - `user32.SendInput` 注入绝对坐标鼠标移动与左键按下/松开（INPUT 40 字节校验），把光标从源窗分步移动到 Hinoki 窗口悬停再松手；测试后恢复原光标位置。
+  - 实测：3 个临时文件（2×`.zf` + 1×`.txt`）→ `DoDragDrop` 返回 `(0x40100 DRAGDROP_S_DROP, effect=1 COPY)`；事件 `drop_hover(active)` → `drop(paths=[3])` → `drop_hover(active=false)`；悬停时主窗口出现「松开鼠标以添加文件」toast，松手后立即收起；列表加入 2 个 `.zf`、`.txt` 被扩展名过滤，状态「已添加 2 个文件」；截图 `_out/drag_real_hover.png`、`_out/drag_real_drop.png`。
+- **核心修复（真实拖放暴露）**：`WindowUnit::flush_dropped()` 原实现只看 `drop_hover` 就清悬停，导致 `HoveredFile` 后的下一个 `about_to_wait`（尚无 `DroppedFile`）误清悬停并误发 `drop_hover active=false`。改为仅在 `dropped` 非空时清悬停并合并发送 `drop` + `drop_hover(false)`；离开由 winit `HoveredFileCancelled` 负责 `drop_hover(false)`；悬停状态真实持续到放下或拖出。
+- **fork 界面修正**：`HinokiExtractApp` 跟踪 `_toast_text`，收到 `drop_hover(active=false)` 或 `drop` 时若当前是「松开鼠标以添加文件」toast 则立即关闭（`_clear_hover_toast`），避免落下后提示残留 2 秒。
+- **验证**：Rust 单测 **33 / 33**（新增 `flush_dropped_keeps_hover_and_batches_drop`：仅悬停空刷新不清 hover、批量 drop 只发 1 个事件并附带 hover off、无残留事件）；fork headless **13 组全过**；`_dragtest.py` 实时 GL PASS；`_diag_live.py`、`_diag_auto.py` 回归正常。
