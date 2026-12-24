@@ -1,6 +1,6 @@
 [package]
 name = "hinoki"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Hinoki: Rust-native wgpu GUI core with Python declarative API and AI semantic tree"
 license = "MIT"
