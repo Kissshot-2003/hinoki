@@ -8,9 +8,17 @@ Usage:
   python mcp_server.py                # headless (patches + screenshots)
   python mcp_server.py --window       # also open the live wgpu window
   python mcp_server.py --tree ui.json # start from a saved UI tree
+  python mcp_server.py --read-only    # inspection tools only (no set_tree/patch/...)
+  python mcp_server.py --screenshot-dir out   # confine screenshot writes to a dir
+
+Security model: this server is intended for a trusted local agent on the same
+machine. Passwords are masked by the framework before any event / view / trace
+is produced, so they cannot be read back through these tools. Use --read-only
+and --screenshot-dir when exposing the server to less trusted automation.
 """
 import argparse
 import json
+import os
 import sys
 
 import hinoki
@@ -126,10 +134,27 @@ TOOLS = [
 ]
 
 
+MUTATING_TOOLS = {"set_tree", "patch", "focus", "edit_key", "scroll", "animate"}
+
+
+def confined_screenshot_path(raw_path: str, out_dir: str) -> str:
+    """Resolve a screenshot path inside `out_dir` (only the file name is honoured)."""
+    root = os.path.realpath(out_dir)
+    os.makedirs(root, exist_ok=True)
+    name = os.path.basename(str(raw_path).replace("\\", "/").rstrip("/")) or "screenshot.png"
+    if not name.lower().endswith(".png"):
+        name += ".png"
+    return os.path.join(root, name)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--window", action="store_true", help="open the live wgpu window")
     ap.add_argument("--tree", help="initial UI tree JSON file")
+    ap.add_argument("--read-only", action="store_true",
+                    help="disable mutating tools (set_tree/patch/focus/edit_key/scroll/animate)")
+    ap.add_argument("--screenshot-dir", metavar="DIR",
+                    help="write screenshots into DIR only (paths from the agent are reduced to a file name)")
     args = ap.parse_args()
 
     app = hinoki.App()
@@ -138,6 +163,8 @@ def main() -> int:
             app.set_tree(f.read())
 
     def call(name, a):
+        if args.read_only and name in MUTATING_TOOLS:
+            raise PermissionError(f"tool '{name}' is disabled in --read-only mode")
         if name == "set_tree":
             app.set_tree(a["tree"]); return "ok"
         if name == "patch":
@@ -152,6 +179,8 @@ def main() -> int:
             return app.ax_tree()
         if name == "screenshot":
             path = a.get("path", "screenshot.png")
+            if args.screenshot_dir:
+                path = confined_screenshot_path(path, args.screenshot_dir)
             app.render_png(path, int(a.get("width", 960)), int(a.get("height", 640)))
             return json.dumps({"saved": path})
         if name == "focus":
@@ -192,7 +221,7 @@ def main() -> int:
             result = {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "hinoki", "version": "0.1.0"},
+                "serverInfo": {"name": "hinoki", "version": "0.2.0"},
             }
         elif method == "ping":
             result = {}

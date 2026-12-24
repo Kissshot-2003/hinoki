@@ -716,6 +716,96 @@ def main():
     assert dark > 20, dark
     print("[PASS] password input: masked render/AI/AX, real value still edits")
 
+    # 9.16b secret hygiene: raw password values never reach events / trace /
+    # diff / IME / selection / submit, while the real value still edits.
+    sec = hinoki.App()
+    sec.set_tree(col("root")
+                 .child(password("pin", "1234", width=200))
+                 .child(inp("name", "ab", width=200)).to_json())
+    sec.set_focus("pin")
+    # events produced by a patch stay masked, non-secret inputs keep their value
+    sec.apply_patch(patch("pw-set", {"op": "set_value", "id": "pin", "value": "998877"}))
+    evs = json.loads(sec.events())
+    assert evs and any(e.get("value") == "••••••" for e in evs), evs
+    assert "998877" not in json.dumps(evs), evs
+    sec.apply_patch(patch("name-set", {"op": "set_value", "id": "name", "value": "xy"}))
+    evs = json.loads(sec.events())
+    assert any(e.get("id") == "name" and e.get("value") == "xy" for e in evs), evs
+    # typed edits are masked in events; secret_value is the only raw accessor
+    sec.set_focus("pin")
+    sec.edit_key("insert", "0")
+    sec.events()
+    assert sec.secret_value("pin") == "9988770", sec.secret_value("pin")
+    assert sec.secret_value("name") is None
+    # IME preedit / commit / ime_state / dump_tree mask while a password is focused
+    sec.simulate_ime("preedit", "abc", None)
+    assert json.loads(sec.ime_state())["preedit"] == "•••", sec.ime_state()
+    assert "abc" not in sec.dump_tree(False)
+    sec.simulate_ime("commit", "隐", None)
+    evs = json.loads(sec.events())
+    assert "隐" not in json.dumps(evs, ensure_ascii=False), evs
+    assert find_node(sec, "pin")["value"] == "••••••••", find_node(sec, "pin")["value"]
+    # selection_state and submit keep the value private too
+    sec.set_selection("pin", 0, 2)
+    assert json.loads(sec.selection_state("pin"))["selected"] == "••"
+    sec.set_selection("pin", 0, 0)
+    sec.edit_key("enter")
+    evs = json.loads(sec.events())
+    assert any(e.get("type") == "submit" and e.get("value") == "••••••••" for e in evs), evs
+    assert "9988770" not in json.dumps(evs), evs
+    # token-budgeted inspect view is masked as well
+    assert "9988770" not in sec.inspect()
+    # diff_tree masks password changes and reports the redacted id list
+    pinned = col("root").child(password("pin", "1234", width=200)).to_json()
+    sec.set_tree(pinned)
+    assert json.loads(sec.diff_tree()).get("initial") is True
+    sec.apply_patch(patch("pw2", {"op": "set_value", "id": "pin", "value": "555555"}))
+    d2 = json.loads(sec.diff_tree())
+    raw = json.dumps(d2, ensure_ascii=False)
+    assert "555555" not in raw and "pin" in d2.get("redacted", []), d2
+    assert "••••••" in [op.get("value") for op in d2["ops"] if op["op"] == "set_value"], d2
+    # trace never stores the raw secret and replaying it reproduces the same view
+    sec.set_focus(None)  # focus is not part of the trace below; avoid preedit keys in dump
+    sec.start_trace("pw_trace.jsonl")
+    sec.set_tree(pinned)
+    sec.apply_patch(patch("pw3", {"op": "set_value", "id": "pin", "value": "s3cret!"}))
+    sec.stop_trace()
+    with open("pw_trace.jsonl", encoding="utf-8") as f:
+        trace_text = f.read()
+    assert "s3cret" not in trace_text and "555555" not in trace_text, trace_text
+    expected_pw = sec.dump_tree(True)
+    rep = hinoki.App()
+    rep.replay("pw_trace.jsonl")
+    os.remove("pw_trace.jsonl")
+    assert rep.dump_tree(True) == expected_pw, "replayed password view diverged"
+    # tree / patch validation: duplicate ids rejected, atomic rollback intact
+    bad = hinoki.App()
+    try:
+        bad.set_tree(json.dumps({"id": "root", "role": "column", "children": [
+            {"id": "dup", "role": "text", "label": "a"},
+            {"id": "dup", "role": "text", "label": "b"}]}))
+        raise AssertionError("duplicate id tree accepted")
+    except ValueError:
+        pass
+    bad.set_tree(col("root").child(text("a", "A")).to_json())
+    try:
+        bad.apply_patch(patch("dup-ins",
+                              {"op": "set_label", "id": "a", "label": "changed"},
+                              {"op": "insert", "parent": "root", "index": 0,
+                               "node": {"id": "a", "role": "text", "label": "dup"}}))
+        raise AssertionError("duplicate insert accepted")
+    except ValueError:
+        pass
+    assert find_node(bad, "a")["label"] == "A", "failed patch must roll back"
+    assert len(list(_flatten(json.loads(bad.dump_tree(False))))) == 2
+    big = json.dumps({"tx": "big", "ops": [{"op": "set_label", "id": "a", "label": "x"}] * 5000})
+    try:
+        bad.apply_patch(big)
+        raise AssertionError("oversized patch accepted")
+    except ValueError:
+        pass
+    print("[PASS] secret hygiene + tree/patch validation (dup ids, op cap, trace mask)")
+
     # 9.17 collapsing section + toast overlays
     clp = Collapsing("sec", "高级设置", text("inner", "内容"))
     capp = hinoki.App()
@@ -966,6 +1056,42 @@ def main():
     proc.stdin.close()
     proc.wait(timeout=10)
     print("[PASS] MCP stdio server: initialize / tools/list / tools/call roundtrip")
+
+    # 11b. MCP hardening: --read-only blocks mutating tools, --screenshot-dir confines paths
+    proc2 = subprocess.Popen(
+        [sys.executable, "-u", "mcp_server.py", "--read-only", "--screenshot-dir", "mcp_shots"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, encoding="utf-8",
+    )
+
+    def rpc2(obj):
+        proc2.stdin.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        proc2.stdin.flush()
+        return json.loads(proc2.stdout.readline())
+
+    rpc2({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+          "params": {"protocolVersion": "2024-11-05", "capabilities": {},
+                     "clientInfo": {"name": "selftest", "version": "0"}}})
+    r = rpc2({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+              "params": {"name": "patch",
+                         "arguments": {"patch": json.dumps({"tx": "ro", "ops": [
+                             {"op": "click", "id": "x"}]})}}})
+    assert r["result"]["isError"] is True and "read-only" in r["result"]["content"][0]["text"], r
+    r = rpc2({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+              "params": {"name": "screenshot",
+                         "arguments": {"path": "../escape.png", "width": 120, "height": 60}}})
+    assert r["result"]["isError"] is False, r
+    saved = json.loads(r["result"]["content"][0]["text"])["saved"]
+    assert os.path.realpath(saved).startswith(os.path.realpath("mcp_shots") + os.sep), saved
+    assert os.path.exists(saved)
+    os.remove(saved)
+    try:
+        os.rmdir("mcp_shots")
+    except OSError:
+        pass
+    proc2.stdin.close()
+    proc2.wait(timeout=10)
+    print("[PASS] MCP hardening: read-only mode + confined screenshot dir")
 
     if os.environ.get("HINOKI_HEADLESS_ONLY"):
         print("\nALL PASS (headless groups; window/IME/UIA tests skipped)")

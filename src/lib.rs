@@ -43,6 +43,8 @@ mod web {
         if let Some(json) = tree_json {
             let node: Node = serde_json::from_str(&json)
                 .map_err(|e| JsValue::from_str(&format!("invalid tree JSON: {e}")))?;
+            crate::model::validate_tree(&node)
+                .map_err(|e| JsValue::from_str(&format!("invalid tree: {e}")))?;
             *st.tree.write().unwrap() = node;
             st.touch();
         } else if st.tree.read().unwrap().children.is_empty() {
@@ -63,6 +65,8 @@ mod web {
         let st = state();
         let node: Node = serde_json::from_str(tree_json)
             .map_err(|e| JsValue::from_str(&format!("invalid tree JSON: {e}")))?;
+        crate::model::validate_tree(&node)
+            .map_err(|e| JsValue::from_str(&format!("invalid tree: {e}")))?;
         *st.tree.write().unwrap() = node;
         st.touch();
         st.notify();

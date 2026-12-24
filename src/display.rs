@@ -5,11 +5,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use bytemuck::{Pod, Zeroable};
-use cosmic_text::{Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FontSystem, Metrics, Shaping, Wrap};
+use cosmic_text::{
+    Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FontSystem, Metrics, Shaping, Wrap,
+};
 
 use crate::model::{
-    byte_to_char, char_len, char_to_byte, effective_sel, find, inner_bounds, layout,
-    line_starts, scrollbar_geometry, ImeState, Node,
+    byte_to_char, char_len, char_to_byte, effective_sel, find, inner_bounds, layout, line_starts,
+    scrollbar_geometry, ImeState, Node,
 };
 
 pub const KIND_ROUNDRECT: f32 = 0.0;
@@ -101,8 +103,7 @@ impl Atlas {
         // fresh atlases while the process-wide ShapeCache persists, so two
         // atlases both starting at 0 would make cached glyph prims look valid
         // and sample stale UVs (garbled glyphs on the 2nd+ headless render).
-        static NEXT_ATLAS_GEN: std::sync::atomic::AtomicU64 =
-            std::sync::atomic::AtomicU64::new(1);
+        static NEXT_ATLAS_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let generation = NEXT_ATLAS_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Self {
             data: vec![0u8; (ATLAS_SIZE * ATLAS_SIZE * channels) as usize],
@@ -133,7 +134,9 @@ impl Atlas {
 
     /// Reset a full atlas at a frame boundary (never mid-frame).
     pub fn begin_frame(&mut self) {
-        if !self.exhausted { return; }
+        if !self.exhausted {
+            return;
+        }
         self.data.fill(0);
         self.map.clear();
         self.image_map.clear();
@@ -147,16 +150,32 @@ impl Atlas {
     }
 
     /// Allocate a glyph mask and copy its pixels; returns (ax, ay, width, height).
-    pub fn alloc(&mut self, key: CacheKey, w: u32, h: u32, pixels: &[u8]) -> Option<(u32, u32, u32, u32)> {
-        if let Some(hit) = self.map.get(&key) { return Some(*hit); }
+    pub fn alloc(
+        &mut self,
+        key: CacheKey,
+        w: u32,
+        h: u32,
+        pixels: &[u8],
+    ) -> Option<(u32, u32, u32, u32)> {
+        if let Some(hit) = self.map.get(&key) {
+            return Some(*hit);
+        }
         let rect = self.alloc_rect(w, h, pixels)?;
         self.map.insert(key, rect);
         Some(rect)
     }
 
     /// Allocate an decoded image (keyed by path) in this atlas; deduplicated.
-    pub fn alloc_image(&mut self, key: &str, w: u32, h: u32, pixels: &[u8]) -> Option<(u32, u32, u32, u32)> {
-        if let Some(hit) = self.image_map.get(key) { return Some(*hit); }
+    pub fn alloc_image(
+        &mut self,
+        key: &str,
+        w: u32,
+        h: u32,
+        pixels: &[u8],
+    ) -> Option<(u32, u32, u32, u32)> {
+        if let Some(hit) = self.image_map.get(key) {
+            return Some(*hit);
+        }
         let rect = self.alloc_rect(w, h, pixels)?;
         self.image_map.insert(key.to_owned(), rect);
         Some(rect)
@@ -164,12 +183,17 @@ impl Atlas {
 
     fn alloc_rect(&mut self, w: u32, h: u32, pixels: &[u8]) -> Option<(u32, u32, u32, u32)> {
         let row_bytes = (w * self.channels) as usize;
-        if w == 0 || h == 0 || w + 2 > ATLAS_SIZE || h + 2 > ATLAS_SIZE
+        if w == 0
+            || h == 0
+            || w + 2 > ATLAS_SIZE
+            || h + 2 > ATLAS_SIZE
             || pixels.len() < row_bytes * h as usize
         {
             return None;
         }
-        if self.exhausted { return None; }
+        if self.exhausted {
+            return None;
+        }
         if self.cursor_x + w + 2 > ATLAS_SIZE {
             self.cursor_x = 1;
             self.cursor_y += self.row_h + 2;
@@ -211,7 +235,12 @@ impl Atlas {
     /// Exact texel-aligned UVs; shelf padding prevents linear bleeding between glyphs.
     pub fn uv(&self, ax: u32, ay: u32, w: u32, h: u32) -> [f32; 4] {
         let s = ATLAS_SIZE as f32;
-        [ax as f32 / s, ay as f32 / s, (ax + w) as f32 / s, (ay + h) as f32 / s]
+        [
+            ax as f32 / s,
+            ay as f32 / s,
+            (ax + w) as f32 / s,
+            (ay + h) as f32 / s,
+        ]
     }
 }
 
@@ -227,17 +256,25 @@ fn decode_png_rgba(path: &str) -> Option<(Vec<u8>, u32, u32)> {
     buf.truncate(info.buffer_size());
     let rgba = match info.color_type {
         png::ColorType::Rgba => buf,
-        png::ColorType::Rgb => buf.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::Rgb => buf
+            .chunks_exact(3)
+            .flat_map(|c| [c[0], c[1], c[2], 255])
+            .collect(),
         png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-        png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::GrayscaleAlpha => buf
+            .chunks_exact(2)
+            .flat_map(|c| [c[0], c[0], c[0], c[1]])
+            .collect(),
         png::ColorType::Indexed => {
             let palette = reader.info().palette.as_ref()?;
             let trns = reader.info().trns.as_ref();
-            buf.iter().flat_map(|&i| {
-                let p = i as usize * 3;
-                let a = trns.and_then(|t| t.get(i as usize).copied()).unwrap_or(255);
-                [palette[p], palette[p + 1], palette[p + 2], a]
-            }).collect()
+            buf.iter()
+                .flat_map(|&i| {
+                    let p = i as usize * 3;
+                    let a = trns.and_then(|t| t.get(i as usize).copied()).unwrap_or(255);
+                    [palette[p], palette[p + 1], palette[p + 2], a]
+                })
+                .collect()
         }
     };
     Some((rgba, info.width, info.height))
@@ -327,7 +364,9 @@ impl ShapeQuery<'_> {
             width: self.width,
             height: self.height,
             wrap_none: self.wrap_none,
-            spans: self.spans.iter()
+            spans: self
+                .spans
+                .iter()
                 .map(|s| (s.start as u32, s.end as u32, s.fg.map(color_bits), s.bold))
                 .collect(),
             base_fg: self.base_fg,
@@ -337,12 +376,21 @@ impl ShapeQuery<'_> {
 }
 
 fn color_bits(c: [f32; 4]) -> [u32; 4] {
-    [c[0].to_bits(), c[1].to_bits(), c[2].to_bits(), c[3].to_bits()]
+    [
+        c[0].to_bits(),
+        c[1].to_bits(),
+        c[2].to_bits(),
+        c[3].to_bits(),
+    ]
 }
 
 /// What a rasterized glyph contains.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum RasterKind { Mask, Subpixel, Color }
+pub enum RasterKind {
+    Mask,
+    Subpixel,
+    Color,
+}
 
 /// One rasterized glyph image.
 pub struct RasterGlyph {
@@ -367,13 +415,20 @@ pub struct GlyphRasterizer {
 
 impl GlyphRasterizer {
     pub fn new() -> Self {
-        Self { ctx: swash::scale::ScaleContext::new() }
+        Self {
+            ctx: swash::scale::ScaleContext::new(),
+        }
     }
 
     pub fn rasterize(&mut self, fs: &mut FontSystem, key: CacheKey) -> Option<RasterGlyph> {
         let font = fs.get_font(key.font_id)?;
         let size = f32::from_bits(key.font_size_bits);
-        let mut scaler = self.ctx.builder(font.as_swash()).size(size).hint(true).build();
+        let mut scaler = self
+            .ctx
+            .builder(font.as_swash())
+            .size(size)
+            .hint(true)
+            .build();
         let offset = swash::zeno::Vector::new(key.x_bin.as_float(), key.y_bin.as_float());
         let sources = [
             swash::scale::Source::ColorOutline(0),
@@ -396,14 +451,20 @@ impl GlyphRasterizer {
         };
         let p = img.placement;
         Some(RasterGlyph {
-            kind, data: img.data,
-            left: p.left, top: p.top, width: p.width, height: p.height,
+            kind,
+            data: img.data,
+            left: p.left,
+            top: p.top,
+            width: p.width,
+            height: p.height,
         })
     }
 }
 
 impl Default for GlyphRasterizer {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// A shaped text block plus its cached rasterized glyph quads.
@@ -415,7 +476,9 @@ pub struct ShapedText {
 
 impl std::ops::Deref for ShapedText {
     type Target = Buffer;
-    fn deref(&self) -> &Buffer { &self.buffer }
+    fn deref(&self) -> &Buffer {
+        &self.buffer
+    }
 }
 
 impl ShapedText {
@@ -423,20 +486,29 @@ impl ShapedText {
     /// Subpixel (RGB) masks and color glyphs share the RGBA atlas; plain masks
     /// (if a fallback face only yields alpha) go to the R8 atlas.
     pub fn glyphs(
-        &self, atlas: &mut Atlas, color_atlas: &mut Atlas, raster: &mut GlyphRasterizer,
+        &self,
+        atlas: &mut Atlas,
+        color_atlas: &mut Atlas,
+        raster: &mut GlyphRasterizer,
         fs: &mut FontSystem,
     ) -> Rc<Vec<Prim>> {
         let generation = (atlas.generation, color_atlas.generation);
         if let Some((g, prims)) = self.glyphs.borrow().as_ref() {
-            if *g == generation { return prims.clone(); }
+            if *g == generation {
+                return prims.clone();
+            }
         }
         let mut out = Vec::new();
         let mut complete = true;
         for run in self.buffer.layout_runs() {
             for glyph in run.glyphs.iter() {
                 let pg = glyph.physical((0.0, 0.0), 1.0);
-                let Some(img) = raster.rasterize(fs, pg.cache_key) else { continue };
-                if img.data.is_empty() { continue; }
+                let Some(img) = raster.rasterize(fs, pg.cache_key) else {
+                    continue;
+                };
+                if img.data.is_empty() {
+                    continue;
+                }
                 let (kind, target) = match img.kind {
                     RasterKind::Mask => (KIND_GLYPH, &mut *atlas),
                     RasterKind::Subpixel => (KIND_SUBPIXEL_GLYPH, &mut *color_atlas),
@@ -462,10 +534,18 @@ impl ShapedText {
                     ],
                     // Rich text bakes per-glyph colors here; plain text stays white
                     // and gets its color at emit time.
-                    color: glyph.color_opt.map(|c| {
-                        let [r, g, b, a] = c.as_rgba();
-                        [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a as f32 / 255.0]
-                    }).unwrap_or([1.0; 4]),
+                    color: glyph
+                        .color_opt
+                        .map(|c| {
+                            let [r, g, b, a] = c.as_rgba();
+                            [
+                                r as f32 / 255.0,
+                                g as f32 / 255.0,
+                                b as f32 / 255.0,
+                                a as f32 / 255.0,
+                            ]
+                        })
+                        .unwrap_or([1.0; 4]),
                     params: [0.0, kind, 0.0, 0.0],
                     seg: [ax as f32, ay as f32, 0.0, 0.0],
                     uv: target.uv(ax, ay, aw, ah),
@@ -474,7 +554,9 @@ impl ShapedText {
         }
         let rc = Rc::new(out);
         // Never cache an incomplete set (atlas exhausted mid-frame).
-        if complete { *self.glyphs.borrow_mut() = Some((generation, rc.clone())); }
+        if complete {
+            *self.glyphs.borrow_mut() = Some((generation, rc.clone()));
+        }
         rc
     }
 }
@@ -499,7 +581,12 @@ pub struct ShapeCache {
 
 impl ShapeCache {
     pub fn new() -> Self {
-        Self { buckets: HashMap::new(), len: 0, clock: 0, cap: 1024 }
+        Self {
+            buckets: HashMap::new(),
+            len: 0,
+            clock: 0,
+            cap: 1024,
+        }
     }
 
     fn lookup(&mut self, q: &ShapeQuery<'_>) -> Option<Rc<ShapedText>> {
@@ -515,25 +602,37 @@ impl ShapeCache {
     }
 
     fn insert(&mut self, q: &ShapeQuery<'_>, shaped: Rc<ShapedText>) {
-        if self.len >= self.cap { self.evict(); }
+        if self.len >= self.cap {
+            self.evict();
+        }
         self.clock += 1;
-        let entry = ShapeEntry { key: q.to_key(), shaped, last_use: self.clock };
+        let entry = ShapeEntry {
+            key: q.to_key(),
+            shaped,
+            last_use: self.clock,
+        };
         self.buckets.entry(q.hash64()).or_default().push(entry);
         self.len += 1;
     }
 
     fn evict(&mut self) {
-        let mut ticks: Vec<u64> = self.buckets.values()
+        let mut ticks: Vec<u64> = self
+            .buckets
+            .values()
             .flat_map(|b| b.iter().map(|e| e.last_use))
             .collect();
-        if ticks.is_empty() { return; }
+        if ticks.is_empty() {
+            return;
+        }
         ticks.sort_unstable();
         let cutoff = ticks[ticks.len() / 8];
         let mut removed = 0usize;
         self.buckets.retain(|_, b| {
             b.retain(|e| {
                 let keep = e.last_use > cutoff;
-                if !keep { removed += 1; }
+                if !keep {
+                    removed += 1;
+                }
                 keep
             });
             !b.is_empty()
@@ -563,16 +662,27 @@ impl ShapeCache {
             base_fg: [0; 4],
             rich: false,
         };
-        if let Some(hit) = self.lookup(&q) { return hit; }
+        if let Some(hit) = self.lookup(&q) {
+            return hit;
+        }
         let mut buffer = Buffer::new_empty(Metrics::new(size, line_h));
         {
             let mut b = buffer.borrow_with(fs);
             b.set_size(width, height);
-            if wrap_none { b.set_wrap(Wrap::None); }
-            b.set_text(text, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
+            if wrap_none {
+                b.set_wrap(Wrap::None);
+            }
+            b.set_text(
+                text,
+                Attrs::new().family(Family::SansSerif),
+                Shaping::Advanced,
+            );
             b.shape_until_scroll(true);
         }
-        let rc = Rc::new(ShapedText { buffer, glyphs: std::cell::RefCell::new(None) });
+        let rc = Rc::new(ShapedText {
+            buffer,
+            glyphs: std::cell::RefCell::new(None),
+        });
         self.insert(&q, rc.clone());
         rc
     }
@@ -601,7 +711,9 @@ impl ShapeCache {
             base_fg: color_bits(base_fg),
             rich: true,
         };
-        if let Some(hit) = self.lookup(&q) { return hit; }
+        if let Some(hit) = self.lookup(&q) {
+            return hit;
+        }
         let mut buffer = Buffer::new_empty(Metrics::new(size, line_h));
         {
             let mut b = buffer.borrow_with(fs);
@@ -614,7 +726,10 @@ impl ShapeCache {
             );
             b.shape_until_scroll(true);
         }
-        let rc = Rc::new(ShapedText { buffer, glyphs: std::cell::RefCell::new(None) });
+        let rc = Rc::new(ShapedText {
+            buffer,
+            glyphs: std::cell::RefCell::new(None),
+        });
         self.insert(&q, rc.clone());
         rc
     }
@@ -622,36 +737,59 @@ impl ShapeCache {
 
 /// Split `text` into styled segments at span boundaries; later spans win.
 fn rich_segments(
-    text: &str, spans: &[crate::model::TextSpan], base_fg: [f32; 4],
+    text: &str,
+    spans: &[crate::model::TextSpan],
+    base_fg: [f32; 4],
 ) -> Vec<(String, Attrs<'static>)> {
-    let ranges: Vec<(usize, usize)> = spans.iter().map(|s| {
-        let a = char_to_byte(text, s.start);
-        let b = char_to_byte(text, s.end);
-        (a.min(b), b)
-    }).collect();
+    let ranges: Vec<(usize, usize)> = spans
+        .iter()
+        .map(|s| {
+            let a = char_to_byte(text, s.start);
+            let b = char_to_byte(text, s.end);
+            (a.min(b), b)
+        })
+        .collect();
     let mut cuts: Vec<usize> = vec![0, text.len()];
-    for (a, b) in &ranges { cuts.push(*a); cuts.push(*b); }
+    for (a, b) in &ranges {
+        cuts.push(*a);
+        cuts.push(*b);
+    }
     cuts.sort_unstable();
     cuts.dedup();
     let mut out = Vec::new();
     for pair in cuts.windows(2) {
         let (a, b) = (pair[0], pair[1]);
-        if a >= b { continue; }
+        if a >= b {
+            continue;
+        }
         let mut fg = base_fg;
         let mut bold = false;
         for (i, (s, e)) in ranges.iter().enumerate() {
             if *s <= a && b <= *e {
-                if let Some(c) = spans[i].fg { fg = c; }
+                if let Some(c) = spans[i].fg {
+                    fg = c;
+                }
                 bold = spans[i].bold;
             }
         }
         let color = cosmic_text::Color::rgba(
-            (fg[0] * 255.0).round() as u8, (fg[1] * 255.0).round() as u8,
-            (fg[2] * 255.0).round() as u8, (fg[3] * 255.0).round() as u8,
+            (fg[0] * 255.0).round() as u8,
+            (fg[1] * 255.0).round() as u8,
+            (fg[2] * 255.0).round() as u8,
+            (fg[3] * 255.0).round() as u8,
         );
-        let weight = if bold { cosmic_text::Weight::BOLD } else { cosmic_text::Weight::NORMAL };
-        out.push((text[a..b].to_owned(),
-                  Attrs::new().family(Family::SansSerif).color(color).weight(weight)));
+        let weight = if bold {
+            cosmic_text::Weight::BOLD
+        } else {
+            cosmic_text::Weight::NORMAL
+        };
+        out.push((
+            text[a..b].to_owned(),
+            Attrs::new()
+                .family(Family::SansSerif)
+                .color(color)
+                .weight(weight),
+        ));
     }
     out
 }
@@ -661,8 +799,12 @@ fn rich_segments(
 /// Glyph rects are already integer pixel cells: only the block origin is snapped
 /// to an integer pixel so every mask texel maps 1:1 onto a framebuffer pixel.
 fn emit_glyphs(
-    out: &mut Vec<Prim>, glyphs: &[Prim], ox: f32, oy: f32,
-    fg: Option<[f32; 4]>, clip: Option<[f32; 4]>,
+    out: &mut Vec<Prim>,
+    glyphs: &[Prim],
+    ox: f32,
+    oy: f32,
+    fg: Option<[f32; 4]>,
+    clip: Option<[f32; 4]>,
 ) {
     let ox = ox.round();
     let oy = oy.round();
@@ -670,7 +812,9 @@ fn emit_glyphs(
         let mut q = *p;
         q.rect[0] += ox;
         q.rect[1] += oy;
-        if let Some(c) = fg { q.color = c; }
+        if let Some(c) = fg {
+            q.color = c;
+        }
         emit(out, q, clip);
     }
 }
@@ -684,7 +828,11 @@ fn intersect_clip(a: Option<[f32; 4]>, b: [f32; 4]) -> Option<[f32; 4]> {
             let y0 = ay0.max(b[1]);
             let x1 = ax1.min(b[2]);
             let y1 = ay1.min(b[3]);
-            if x1 <= x0 || y1 <= y0 { None } else { Some([x0, y0, x1, y1]) }
+            if x1 <= x0 || y1 <= y0 {
+                None
+            } else {
+                Some([x0, y0, x1, y1])
+            }
         }
     }
 }
@@ -699,11 +847,19 @@ fn clip_segment(x0: f32, y0: f32, x1: f32, y1: f32, c: [f32; 4]) -> Option<(f32,
     let mut u2: f32 = 1.0;
     for i in 0..4 {
         if p[i].abs() < 1e-6 {
-            if q[i] < 0.0 { return None; }
+            if q[i] < 0.0 {
+                return None;
+            }
         } else {
             let r = q[i] / p[i];
-            if p[i] < 0.0 { u1 = u1.max(r); } else { u2 = u2.min(r); }
-            if u1 > u2 { return None; }
+            if p[i] < 0.0 {
+                u1 = u1.max(r);
+            } else {
+                u2 = u2.min(r);
+            }
+            if u1 > u2 {
+                return None;
+            }
         }
     }
     Some((x0 + u1 * dx, y0 + u1 * dy, x0 + u2 * dx, y0 + u2 * dy))
@@ -722,8 +878,12 @@ fn clip_prim(p: &Prim, clip: Option<[f32; 4]>) -> Option<Prim> {
     let y0 = py.max(c[1]);
     let x1 = (px + pw).min(c[2]);
     let y1 = (py + ph).min(c[3]);
-    if x1 <= x0 || y1 <= y0 { return None; }
-    if x0 == px && y0 == py && x1 == px + pw && y1 == py + ph { return Some(*p); }
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    if x0 == px && y0 == py && x1 == px + pw && y1 == py + ph {
+        return Some(*p);
+    }
     let mut out = *p;
     if kind == KIND_GLYPH || kind == KIND_SUBPIXEL_GLYPH || kind == KIND_COLOR_GLYPH {
         // Re-map UVs to the surviving sub-rectangle of the glyph quad.
@@ -741,18 +901,34 @@ fn clip_prim(p: &Prim, clip: Option<[f32; 4]>) -> Option<Prim> {
 }
 
 fn emit(out: &mut Vec<Prim>, p: Prim, clip: Option<[f32; 4]>) {
-    if let Some(c) = clip_prim(&p, clip) { out.push(c); }
+    if let Some(c) = clip_prim(&p, clip) {
+        out.push(c);
+    }
 }
 
-fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]>, out: &mut Vec<Prim>) {
+fn push_decoration(
+    node: &Node,
+    scale: f32,
+    focused: bool,
+    clip: Option<[f32; 4]>,
+    out: &mut Vec<Prim>,
+) {
     let [x, y, w, h] = node.bounds;
-    let border = if focused { [0.13, 0.43, 0.92, 1.0] } else { [0.78, 0.82, 0.89, 1.0] };
+    let border = if focused {
+        [0.13, 0.43, 0.92, 1.0]
+    } else {
+        [0.78, 0.82, 0.89, 1.0]
+    };
     let white = [1.0, 1.0, 1.0, 1.0];
     match node.role.as_str() {
         "input" => {
             let r = node.radius.max(6.0) * scale;
             emit(out, Prim::quad(x, y, w, h, r, border), clip);
-            emit(out, Prim::quad(x + 1.0, y + 1.0, w - 2.0, h - 2.0, r, white), clip);
+            emit(
+                out,
+                Prim::quad(x + 1.0, y + 1.0, w - 2.0, h - 2.0, r, white),
+                clip,
+            );
         }
         "scroll" => {}
         "checkbox" => {
@@ -760,13 +936,43 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
             let bx = x + 1.0;
             let by = y + (h - s) * 0.5;
             let checked = node.value == "1";
-            let col = if checked { [0.13, 0.43, 0.92, 1.0] } else { border };
+            let col = if checked {
+                [0.13, 0.43, 0.92, 1.0]
+            } else {
+                border
+            };
             emit(out, Prim::quad(bx, by, s, s, 4.0 * scale, col), clip);
             if !checked {
-                emit(out, Prim::quad(bx + 2.0, by + 2.0, s - 4.0, s - 4.0, 3.0 * scale, white), clip);
+                emit(
+                    out,
+                    Prim::quad(bx + 2.0, by + 2.0, s - 4.0, s - 4.0, 3.0 * scale, white),
+                    clip,
+                );
             } else {
-                emit(out, Prim::line(bx + 4.5 * scale, by + 9.5 * scale, bx + 8.0 * scale, by + 13.0 * scale, 2.0 * scale, white), clip);
-                emit(out, Prim::line(bx + 8.0 * scale, by + 13.0 * scale, bx + 14.0 * scale, by + 5.5 * scale, 2.0 * scale, white), clip);
+                emit(
+                    out,
+                    Prim::line(
+                        bx + 4.5 * scale,
+                        by + 9.5 * scale,
+                        bx + 8.0 * scale,
+                        by + 13.0 * scale,
+                        2.0 * scale,
+                        white,
+                    ),
+                    clip,
+                );
+                emit(
+                    out,
+                    Prim::line(
+                        bx + 8.0 * scale,
+                        by + 13.0 * scale,
+                        bx + 14.0 * scale,
+                        by + 5.5 * scale,
+                        2.0 * scale,
+                        white,
+                    ),
+                    clip,
+                );
             }
         }
         "radio" => {
@@ -774,12 +980,24 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
             let bx = x + 1.0;
             let by = y + (h - s) * 0.5;
             let checked = node.value == "1";
-            let col = if checked { [0.13, 0.43, 0.92, 1.0] } else { border };
+            let col = if checked {
+                [0.13, 0.43, 0.92, 1.0]
+            } else {
+                border
+            };
             emit(out, Prim::quad(bx, by, s, s, s * 0.5, col), clip);
-            emit(out, Prim::quad(bx + 2.0, by + 2.0, s - 4.0, s - 4.0, (s - 4.0) * 0.5, white), clip);
+            emit(
+                out,
+                Prim::quad(bx + 2.0, by + 2.0, s - 4.0, s - 4.0, (s - 4.0) * 0.5, white),
+                clip,
+            );
             if checked {
                 let d = s - 10.0;
-                emit(out, Prim::quad(bx + 5.0, by + 5.0, d, d, d * 0.5, [0.13, 0.43, 0.92, 1.0]), clip);
+                emit(
+                    out,
+                    Prim::quad(bx + 5.0, by + 5.0, d, d, d * 0.5, [0.13, 0.43, 0.92, 1.0]),
+                    clip,
+                );
             }
         }
         "progress" => {
@@ -787,11 +1005,23 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
             let ty = y + h * 0.5 - 4.0 * scale;
             let track = node.bg.unwrap_or([0.87, 0.90, 0.95, 1.0]);
             let fill = node.fg.unwrap_or([0.13, 0.43, 0.92, 1.0]);
-            emit(out, Prim::quad(x, ty, w, 8.0 * scale, 4.0 * scale, track), clip);
-            emit(out, Prim::quad(x, ty, w * pct, 8.0 * scale, 4.0 * scale, fill), clip);
+            emit(
+                out,
+                Prim::quad(x, ty, w, 8.0 * scale, 4.0 * scale, track),
+                clip,
+            );
+            emit(
+                out,
+                Prim::quad(x, ty, w * pct, 8.0 * scale, 4.0 * scale, fill),
+                clip,
+            );
         }
         "spark" => {
-            let vals: Vec<f32> = node.value.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+            let vals: Vec<f32> = node
+                .value
+                .split(',')
+                .filter_map(|s| s.trim().parse().ok())
+                .collect();
             if vals.len() >= 2 {
                 let mn = vals.iter().copied().fold(f32::MAX, f32::min);
                 let mx = vals.iter().copied().fold(f32::MIN, f32::max);
@@ -813,7 +1043,11 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
             let bx = x + 1.0;
             let by = y + (h - th) * 0.5;
             let on = node.value == "1";
-            let track = if on { [0.13, 0.43, 0.92, 1.0] } else { [0.78, 0.82, 0.89, 1.0] };
+            let track = if on {
+                [0.13, 0.43, 0.92, 1.0]
+            } else {
+                [0.78, 0.82, 0.89, 1.0]
+            };
             emit(out, Prim::quad(bx, by, tw, th, th * 0.5, track), clip);
             let d = th - 4.0;
             let kx = if on { bx + tw - d - 2.0 } else { bx + 2.0 };
@@ -823,12 +1057,48 @@ fn push_decoration(node: &Node, scale: f32, focused: bool, clip: Option<[f32; 4]
             let pct = node.value.parse::<f32>().unwrap_or(0.0).clamp(0.0, 100.0) / 100.0;
             let ty = y + h * 0.5 - 2.0 * scale;
             let tw = w - 16.0 * scale;
-            emit(out, Prim::quad(x + 8.0 * scale, ty, tw, 4.0 * scale, 2.0 * scale, [0.87, 0.90, 0.95, 1.0]), clip);
-            emit(out, Prim::quad(x + 8.0 * scale, ty, tw * pct, 4.0 * scale, 2.0 * scale, [0.13, 0.43, 0.92, 1.0]), clip);
+            emit(
+                out,
+                Prim::quad(
+                    x + 8.0 * scale,
+                    ty,
+                    tw,
+                    4.0 * scale,
+                    2.0 * scale,
+                    [0.87, 0.90, 0.95, 1.0],
+                ),
+                clip,
+            );
+            emit(
+                out,
+                Prim::quad(
+                    x + 8.0 * scale,
+                    ty,
+                    tw * pct,
+                    4.0 * scale,
+                    2.0 * scale,
+                    [0.13, 0.43, 0.92, 1.0],
+                ),
+                clip,
+            );
             let cx = x + 8.0 * scale + tw * pct;
             let d = 14.0 * scale;
-            emit(out, Prim::quad(cx - d * 0.5, y + (h - d) * 0.5, d, d, d * 0.5,
-                if focused { [0.08, 0.30, 0.72, 1.0] } else { [0.13, 0.43, 0.92, 1.0] }), clip);
+            emit(
+                out,
+                Prim::quad(
+                    cx - d * 0.5,
+                    y + (h - d) * 0.5,
+                    d,
+                    d,
+                    d * 0.5,
+                    if focused {
+                        [0.08, 0.30, 0.72, 1.0]
+                    } else {
+                        [0.13, 0.43, 0.92, 1.0]
+                    },
+                ),
+                clip,
+            );
         }
         _ => {}
     }
@@ -857,7 +1127,10 @@ pub struct CaretStop {
 }
 
 fn line_base(text: &str, line: usize) -> usize {
-    crate::model::line_starts(text).get(line).copied().unwrap_or(text.len())
+    crate::model::line_starts(text)
+        .get(line)
+        .copied()
+        .unwrap_or(text.len())
 }
 
 /// Caret stops in visual reading order: visual lines top-to-bottom, glyphs left
@@ -868,7 +1141,10 @@ pub fn caret_stops(buffer: &Buffer, text: &str) -> Vec<CaretStop> {
     let mut out: Vec<CaretStop> = Vec::new();
     let push = |s: CaretStop, out: &mut Vec<CaretStop>| {
         if let Some(last) = out.last() {
-            if last.byte == s.byte && (last.x - s.x).abs() < 0.01 && (last.line_top - s.line_top).abs() < 0.01 {
+            if last.byte == s.byte
+                && (last.x - s.x).abs() < 0.01
+                && (last.line_top - s.line_top).abs() < 0.01
+            {
                 return;
             }
         }
@@ -877,7 +1153,15 @@ pub fn caret_stops(buffer: &Buffer, text: &str) -> Vec<CaretStop> {
     for run in buffer.layout_runs() {
         let base = line_base(text, run.line_i);
         if run.glyphs.is_empty() {
-            push(CaretStop { x: 0.0, line_top: run.line_top, line: run.line_i, byte: base }, &mut out);
+            push(
+                CaretStop {
+                    x: 0.0,
+                    line_top: run.line_top,
+                    line: run.line_i,
+                    byte: base,
+                },
+                &mut out,
+            );
             continue;
         }
         // cosmic-text emits an RTL paragraph's glyphs in descending x order, so
@@ -887,15 +1171,37 @@ pub fn caret_stops(buffer: &Buffer, text: &str) -> Vec<CaretStop> {
             let start = (base + g.start).min(text.len());
             let end = (base + g.end).min(text.len());
             if g.level.is_rtl() {
-                line_stops.push(CaretStop { x: g.x, line_top: run.line_top, line: run.line_i, byte: end });
-                line_stops.push(CaretStop { x: g.x + g.w, line_top: run.line_top, line: run.line_i, byte: start });
+                line_stops.push(CaretStop {
+                    x: g.x,
+                    line_top: run.line_top,
+                    line: run.line_i,
+                    byte: end,
+                });
+                line_stops.push(CaretStop {
+                    x: g.x + g.w,
+                    line_top: run.line_top,
+                    line: run.line_i,
+                    byte: start,
+                });
             } else {
-                line_stops.push(CaretStop { x: g.x, line_top: run.line_top, line: run.line_i, byte: start });
-                line_stops.push(CaretStop { x: g.x + g.w, line_top: run.line_top, line: run.line_i, byte: end });
+                line_stops.push(CaretStop {
+                    x: g.x,
+                    line_top: run.line_top,
+                    line: run.line_i,
+                    byte: start,
+                });
+                line_stops.push(CaretStop {
+                    x: g.x + g.w,
+                    line_top: run.line_top,
+                    line: run.line_i,
+                    byte: end,
+                });
             }
         }
         line_stops.sort_by(|a, b| a.x.total_cmp(&b.x));
-        for s in line_stops { push(s, &mut out); }
+        for s in line_stops {
+            push(s, &mut out);
+        }
     }
     out
 }
@@ -915,10 +1221,18 @@ pub fn caret_xy(buffer: &Buffer, text: &str, byte_off: usize) -> (f32, f32) {
 
 /// Per-run pixel highlight rectangles for a global byte range [start, end).
 fn highlight_rects(
-    buffer: &Buffer, text: &str, start: usize, end: usize, ox: f32, oy: f32, line_h: f32,
+    buffer: &Buffer,
+    text: &str,
+    start: usize,
+    end: usize,
+    ox: f32,
+    oy: f32,
+    line_h: f32,
 ) -> Vec<[f32; 4]> {
     let mut rects = Vec::new();
-    if start >= end { return rects; }
+    if start >= end {
+        return rects;
+    }
     for run in buffer.layout_runs() {
         let base = line_base(text, run.line_i);
         let mut span: Option<(f32, f32)> = None;
@@ -928,12 +1242,20 @@ fn highlight_rects(
             if ge > start && gs < end {
                 let gx0 = ox + g.x;
                 let gx1 = ox + g.x + g.w.max(1.0);
-                span = Some(match span { Some((a, b)) => (a.min(gx0), b.max(gx1)), None => (gx0, gx1) });
+                span = Some(match span {
+                    Some((a, b)) => (a.min(gx0), b.max(gx1)),
+                    None => (gx0, gx1),
+                });
             }
         }
         if let Some((sx, ex)) = span {
             if ex > sx {
-                rects.push([sx, oy + run.line_top + 1.0, ex - sx, (line_h - 2.0).max(2.0)]);
+                rects.push([
+                    sx,
+                    oy + run.line_top + 1.0,
+                    ex - sx,
+                    (line_h - 2.0).max(2.0),
+                ]);
             }
         }
     }
@@ -954,7 +1276,12 @@ thread_local! {
 /// visual lines (soft-wrapped lines included); home/end go to the visual line
 /// ends. Returns the new char index, or None when the caret cannot be located.
 pub fn visual_caret_move(
-    value: &str, caret: usize, dir: &str, multiline: bool, width: f32, font_size: f32,
+    value: &str,
+    caret: usize,
+    dir: &str,
+    multiline: bool,
+    width: f32,
+    font_size: f32,
 ) -> Option<usize> {
     let byte = char_to_byte(value, caret);
     let size = font_size.max(1.0);
@@ -966,48 +1293,98 @@ pub fn visual_caret_move(
         {
             let mut b = buf.borrow_with(fs);
             b.set_size(Some(if multiline { width.max(1.0) } else { 1.0e6 }), None);
-            if !multiline { b.set_wrap(Wrap::None); }
-            b.set_text(value, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
+            if !multiline {
+                b.set_wrap(Wrap::None);
+            }
+            b.set_text(
+                value,
+                Attrs::new().family(Family::SansSerif),
+                Shaping::Advanced,
+            );
         }
         buf.shape_until_scroll(fs, true);
         caret_stops(&buf, value)
     });
-    if stops.is_empty() { return None; }
-    let idx = stops.iter().position(|s| s.byte == byte).unwrap_or_else(|| {
-        stops.iter().enumerate()
-            .min_by_key(|(_, s)| s.byte.abs_diff(byte))
-            .map(|(i, _)| i)
-            .unwrap_or(0)
-    });
+    if stops.is_empty() {
+        return None;
+    }
+    let idx = stops
+        .iter()
+        .position(|s| s.byte == byte)
+        .unwrap_or_else(|| {
+            stops
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, s)| s.byte.abs_diff(byte))
+                .map(|(i, _)| i)
+                .unwrap_or(0)
+        });
     let cur = stops[idx];
     let on_line = |t: f32| (t - cur.line_top).abs() < 0.5;
     let target = match dir {
-        "left" => if idx > 0 { stops[idx - 1] } else { stops[0] },
-        "right" => if idx + 1 < stops.len() { stops[idx + 1] } else { stops[stops.len() - 1] },
-        "home" => stops.iter().find(|s| on_line(s.line_top)).copied().unwrap_or(cur),
-        "end" => stops.iter().rev().find(|s| on_line(s.line_top)).copied().unwrap_or(cur),
+        "left" => {
+            if idx > 0 {
+                stops[idx - 1]
+            } else {
+                stops[0]
+            }
+        }
+        "right" => {
+            if idx + 1 < stops.len() {
+                stops[idx + 1]
+            } else {
+                stops[stops.len() - 1]
+            }
+        }
+        "home" => stops
+            .iter()
+            .find(|s| on_line(s.line_top))
+            .copied()
+            .unwrap_or(cur),
+        "end" => stops
+            .iter()
+            .rev()
+            .find(|s| on_line(s.line_top))
+            .copied()
+            .unwrap_or(cur),
         "up" | "down" => {
             let want_above = dir == "up";
             let line_tops = stops.iter().map(|s| s.line_top);
             let target_top = if want_above {
-                line_tops.filter(|&t| t < cur.line_top - 0.5).fold(f32::NEG_INFINITY, f32::max)
+                line_tops
+                    .filter(|&t| t < cur.line_top - 0.5)
+                    .fold(f32::NEG_INFINITY, f32::max)
             } else {
-                line_tops.filter(|&t| t > cur.line_top + 0.5).fold(f32::INFINITY, f32::min)
+                line_tops
+                    .filter(|&t| t > cur.line_top + 0.5)
+                    .fold(f32::INFINITY, f32::min)
             };
             if !target_top.is_finite() {
                 // Clamp to the first / last visual line, nearest to the current column.
                 let edge_top = if want_above {
-                    stops.iter().map(|s| s.line_top).fold(f32::INFINITY, f32::min)
+                    stops
+                        .iter()
+                        .map(|s| s.line_top)
+                        .fold(f32::INFINITY, f32::min)
                 } else {
-                    stops.iter().map(|s| s.line_top).fold(f32::NEG_INFINITY, f32::max)
+                    stops
+                        .iter()
+                        .map(|s| s.line_top)
+                        .fold(f32::NEG_INFINITY, f32::max)
                 };
-                stops.iter().filter(|s| (s.line_top - edge_top).abs() < 0.5)
+                stops
+                    .iter()
+                    .filter(|s| (s.line_top - edge_top).abs() < 0.5)
                     .min_by(|a, b| (a.x - cur.x).abs().total_cmp(&(b.x - cur.x).abs()))
-                    .copied().unwrap_or(cur)
+                    .copied()
+                    .unwrap_or(cur)
             } else {
-                stops.iter().filter(|s| (s.line_top - target_top).abs() < 0.5)
+                stops
+                    .iter()
+                    .filter(|s| (s.line_top - target_top).abs() < 0.5)
                     .min_by(|a, b| (a.x - cur.x).abs().total_cmp(&(b.x - cur.x).abs()))
-                    .copied().unwrap_or(cur)
+                    .copied()
+                    .unwrap_or(cur)
             }
         }
         _ => cur,
@@ -1029,7 +1406,11 @@ pub struct InputTextPlan {
 }
 
 pub fn plan_input_text(
-    node: &Node, focused: bool, ime: Option<&ImeState>, scale: f32, fs: &mut FontSystem,
+    node: &Node,
+    focused: bool,
+    ime: Option<&ImeState>,
+    scale: f32,
+    fs: &mut FontSystem,
     cache: &mut ShapeCache,
 ) -> InputTextPlan {
     let [x, y, rw, rh] = node.bounds;
@@ -1044,13 +1425,23 @@ pub fn plan_input_text(
     let b0 = char_to_byte(&shown, sel[0].min(sel[1]));
     let b1 = char_to_byte(&shown, sel[0].max(sel[1]));
     let caret_vbyte = char_to_byte(&shown, sel[1]);
-    let preedit = if focused { ime.map(|i| i.preedit.as_str()).unwrap_or("") } else { "" };
-    let ime_sel = if preedit.is_empty() { None } else { ime.and_then(|i| i.selection) };
+    let preedit = if focused {
+        ime.map(|i| i.preedit.as_str()).unwrap_or("")
+    } else {
+        ""
+    };
+    let ime_sel = if preedit.is_empty() {
+        None
+    } else {
+        ime.and_then(|i| i.selection)
+    };
 
     let (display, caret_byte, hl_range, preedit_span) = if !preedit.is_empty() {
         let d = format!("{}{}{}", &shown[..b0], preedit, &shown[b1..]);
         let cb = b0 + preedit.len();
-        let hl = ime_sel.filter(|(s, e)| s != e).map(|(s, e)| (b0 + s, b0 + e));
+        let hl = ime_sel
+            .filter(|(s, e)| s != e)
+            .map(|(s, e)| (b0 + s, b0 + e));
         (d, cb, hl, Some((b0, b0 + preedit.len())))
     } else {
         let hl = if b0 < b1 { Some((b0, b1)) } else { None };
@@ -1058,15 +1449,27 @@ pub fn plan_input_text(
     };
 
     let buffer = cache.shape(
-        fs, &display, size, line_h,
-        Some((rw - x_off - 6.0 * scale).max(1.0)), Some(rh.max(1.0)),
+        fs,
+        &display,
+        size,
+        line_h,
+        Some((rw - x_off - 6.0 * scale).max(1.0)),
+        Some(rh.max(1.0)),
         !node.multiline,
     );
     let lines = buffer.layout_runs().count() as f32;
-    let y_off = if !node.multiline { (rh - lines.max(1.0) * line_h).max(0.0) * 0.5 } else { 6.0 * scale };
+    let y_off = if !node.multiline {
+        (rh - lines.max(1.0) * line_h).max(0.0) * 0.5
+    } else {
+        6.0 * scale
+    };
     let (caret_rel_x, caret_rel_y) = caret_xy(&buffer, &display, caret_byte);
     let visible_w = (rw - x_off - 8.0 * scale).max(1.0);
-    let scroll_dx = if !node.multiline { (caret_rel_x - visible_w).max(0.0) } else { 0.0 };
+    let scroll_dx = if !node.multiline {
+        (caret_rel_x - visible_w).max(0.0)
+    } else {
+        0.0
+    };
     let x_origin = (x + x_off - scroll_dx).round();
     let y_origin = (y + y_off).round();
 
@@ -1076,24 +1479,40 @@ pub fn plan_input_text(
     } else if !focused {
         highlights.clear();
     }
-    let underline = preedit_span.map(|(s, e)| {
-        let r = highlight_rects(&buffer, &display, s, e, x_origin, y_origin, line_h);
-        r.iter().fold(None, |acc: Option<(f32, f32)>, q| {
-            Some(match acc { Some((a, b)) => (a.min(q[0]), b.max(q[0] + q[2])), None => (q[0], q[0] + q[2]) })
-        }).map(|(a, b)| (a, y_origin + line_h - 2.0 * scale, b))
-    }).flatten();
+    let underline = preedit_span
+        .map(|(s, e)| {
+            let r = highlight_rects(&buffer, &display, s, e, x_origin, y_origin, line_h);
+            r.iter()
+                .fold(None, |acc: Option<(f32, f32)>, q| {
+                    Some(match acc {
+                        Some((a, b)) => (a.min(q[0]), b.max(q[0] + q[2])),
+                        None => (q[0], q[0] + q[2]),
+                    })
+                })
+                .map(|(a, b)| (a, y_origin + line_h - 2.0 * scale, b))
+        })
+        .flatten();
 
     InputTextPlan {
-        buffer, x_origin, y_origin, line_h,
+        buffer,
+        x_origin,
+        y_origin,
+        line_h,
         caret_x: x_origin + caret_rel_x,
         caret_y: y_origin + caret_rel_y,
-        highlights, underline,
+        highlights,
+        underline,
     }
 }
 
 /// Hit-test a screen point on an `input` to a char index in `node.value`.
 pub fn hit_input_char_index(
-    node: &Node, px: f32, py: f32, scale: f32, fs: &mut FontSystem, cache: &mut ShapeCache,
+    node: &Node,
+    px: f32,
+    py: f32,
+    scale: f32,
+    fs: &mut FontSystem,
+    cache: &mut ShapeCache,
 ) -> usize {
     let plan = plan_input_text(node, true, None, scale, fs, cache);
     let lx = px - plan.x_origin;
@@ -1106,7 +1525,9 @@ pub fn hit_input_char_index(
     let line = cur.line.min(starts.len().saturating_sub(1));
     let start = starts[line];
     let mut end = starts.get(line + 1).copied().unwrap_or(shown.len());
-    if end > start && shown.as_bytes()[end - 1] == b'\n' { end -= 1; }
+    if end > start && shown.as_bytes()[end - 1] == b'\n' {
+        end -= 1;
+    }
     let global = (start + cur.index.min(end - start)).clamp(start, end);
     byte_to_char(&shown, global)
 }
@@ -1127,10 +1548,18 @@ fn push_node(
     out: &mut Vec<Prim>,
 ) {
     if let Some(bg) = node.bg {
-        emit(out, Prim::quad(
-            node.bounds[0], node.bounds[1], node.bounds[2], node.bounds[3],
-            node.radius * scale, bg,
-        ), clip);
+        emit(
+            out,
+            Prim::quad(
+                node.bounds[0],
+                node.bounds[1],
+                node.bounds[2],
+                node.bounds[3],
+                node.radius * scale,
+                bg,
+            ),
+            clip,
+        );
     }
     let focused = focus == Some(node.id.as_str()) && node.enabled;
     push_decoration(node, scale, focused, clip, out);
@@ -1139,23 +1568,34 @@ fn push_node(
         if let Some(img) = Atlas::load_image(path) {
             if let Some((ax, ay, aw, ah)) = color_atlas.alloc_image(path, img.1, img.2, &img.0) {
                 let [ix, iy, iw, ih] = node.bounds;
-                emit(out, Prim {
-                    rect: [ix, iy, iw, ih],
-                    color: [1.0; 4],
-                    params: [0.0, KIND_IMAGE, 0.0, 0.0],
-                    seg: [ax as f32, ay as f32, 0.0, 0.0],
-                    uv: color_atlas.uv(ax, ay, aw, ah),
-                }, clip);
+                emit(
+                    out,
+                    Prim {
+                        rect: [ix, iy, iw, ih],
+                        color: [1.0; 4],
+                        params: [0.0, KIND_IMAGE, 0.0, 0.0],
+                        seg: [ax as f32, ay as f32, 0.0, 0.0],
+                        uv: color_atlas.uv(ax, ay, aw, ah),
+                    },
+                    clip,
+                );
             }
         }
     }
     // Hover feedback for interactive widgets.
     if node.enabled
         && hover == Some(node.id.as_str())
-        && matches!(node.role.as_str(), "button" | "checkbox" | "slider" | "radio" | "link" | "switch")
+        && matches!(
+            node.role.as_str(),
+            "button" | "checkbox" | "slider" | "radio" | "link" | "switch"
+        )
     {
         let [hx, hy, hw, hh] = node.bounds;
-        emit(out, Prim::quad(hx, hy, hw, hh, node.radius * scale, [1.0, 1.0, 1.0, 0.07]), clip);
+        emit(
+            out,
+            Prim::quad(hx, hy, hw, hh, node.radius * scale, [1.0, 1.0, 1.0, 0.07]),
+            clip,
+        );
     }
 
     if node.role == "input" {
@@ -1163,24 +1603,59 @@ fn push_node(
         if !node.value.is_empty() || focused {
             let plan = plan_input_text(node, focused, ime, scale, fs, cache);
             let [bx, by, bw, bh] = node.bounds;
-            let text_clip = intersect_clip(clip, [bx + 1.0, by + 1.0, bx + bw - 1.0, by + bh - 1.0]);
+            let text_clip =
+                intersect_clip(clip, [bx + 1.0, by + 1.0, bx + bw - 1.0, by + bh - 1.0]);
             let fg = node.fg.unwrap_or([0.08, 0.11, 0.16, 1.0]);
             for r in &plan.highlights {
-                emit(out, Prim::quad(r[0], r[1], r[2], r[3], 2.0, [0.58, 0.76, 1.0, 0.65]), text_clip);
+                emit(
+                    out,
+                    Prim::quad(r[0], r[1], r[2], r[3], 2.0, [0.58, 0.76, 1.0, 0.65]),
+                    text_clip,
+                );
             }
             let glyphs = plan.buffer.glyphs(atlas, color_atlas, sc, fs);
-            emit_glyphs(out, &glyphs, plan.x_origin, plan.y_origin, Some(fg), text_clip);
+            emit_glyphs(
+                out,
+                &glyphs,
+                plan.x_origin,
+                plan.y_origin,
+                Some(fg),
+                text_clip,
+            );
             if let Some((px0, py0, px1)) = plan.underline {
-                emit(out, Prim::line(px0, py0, px1, py0, 1.5 * scale, [0.13, 0.43, 0.92, 1.0]), text_clip);
+                emit(
+                    out,
+                    Prim::line(px0, py0, px1, py0, 1.5 * scale, [0.13, 0.43, 0.92, 1.0]),
+                    text_clip,
+                );
             }
             if focused {
-                emit(out, Prim::quad(plan.caret_x, plan.caret_y + 2.0 * scale, 1.6 * scale,
-                    (plan.line_h - 4.0 * scale).max(6.0), 0.0, [0.13, 0.43, 0.92, 1.0]), text_clip);
+                emit(
+                    out,
+                    Prim::quad(
+                        plan.caret_x,
+                        plan.caret_y + 2.0 * scale,
+                        1.6 * scale,
+                        (plan.line_h - 4.0 * scale).max(6.0),
+                        0.0,
+                        [0.13, 0.43, 0.92, 1.0],
+                    ),
+                    text_clip,
+                );
             }
         }
     } else {
-        let text = if !node.label.is_empty() { &node.label } else if !node.value.is_empty() { &node.value } else { "" };
-        let show_text = matches!(node.role.as_str(), "text" | "button" | "checkbox" | "link" | "switch" | "tag" | "avatar" | "tab");
+        let text = if !node.label.is_empty() {
+            &node.label
+        } else if !node.value.is_empty() {
+            &node.value
+        } else {
+            ""
+        };
+        let show_text = matches!(
+            node.role.as_str(),
+            "text" | "button" | "checkbox" | "link" | "switch" | "tag" | "avatar" | "tab"
+        );
         if !text.is_empty() && show_text {
             let [x, y, rw, rh] = node.bounds;
             let size = node.font_size * scale;
@@ -1198,10 +1673,20 @@ fn push_node(
                 cache.shape_rich(fs, text, &node.spans, fg, size, line_h, Some(tw), Some(th))
             };
             let lines = buffer.layout_runs().count() as f32;
-            let centered = matches!(node.role.as_str(), "button" | "checkbox" | "tag" | "avatar" | "tab");
-            let y_off = if centered { (rh - lines * line_h).max(0.0) * 0.5 } else { 1.0 * scale };
+            let centered = matches!(
+                node.role.as_str(),
+                "button" | "checkbox" | "tag" | "avatar" | "tab"
+            );
+            let y_off = if centered {
+                (rh - lines * line_h).max(0.0) * 0.5
+            } else {
+                1.0 * scale
+            };
             let glyphs = buffer.glyphs(atlas, color_atlas, sc, fs);
-            let glyph_w = glyphs.iter().map(|p| p.rect[0] + p.rect[2]).fold(0.0, f32::max);
+            let glyph_w = glyphs
+                .iter()
+                .map(|p| p.rect[0] + p.rect[2])
+                .fold(0.0, f32::max);
             let base_x = match node.role.as_str() {
                 "checkbox" | "radio" => x + 26.0 * scale,
                 "switch" => x + 46.0 * scale,
@@ -1209,10 +1694,18 @@ fn push_node(
                 _ => x + 10.0 * scale,
             };
             let y_origin = y + y_off;
-            let override_fg = if node.spans.is_empty() { Some(fg) } else { None };
+            let override_fg = if node.spans.is_empty() {
+                Some(fg)
+            } else {
+                None
+            };
             emit_glyphs(out, &glyphs, base_x, y_origin, override_fg, clip);
             if node.role == "link" {
-                let right = glyphs.iter().map(|p| p.rect[0] + p.rect[2]).fold(0.0, f32::max) + base_x;
+                let right = glyphs
+                    .iter()
+                    .map(|p| p.rect[0] + p.rect[2])
+                    .fold(0.0, f32::max)
+                    + base_x;
                 if right > base_x {
                     let uy = y_origin + line_h - 1.0;
                     emit(out, Prim::line(base_x, uy, right, uy, 1.0, fg), clip);
@@ -1222,7 +1715,9 @@ fn push_node(
     }
 
     // Culled subtree: descendants were not laid out, nothing below is drawable.
-    if node.culled { return; }
+    if node.culled {
+        return;
+    }
     // Children: scroll containers clip and cull to their inner viewport.
     let child_clip = if node.role == "scroll" {
         let ib = inner_bounds(node);
@@ -1230,24 +1725,55 @@ fn push_node(
     } else {
         clip
     };
-    if node.role == "scroll" && child_clip.is_none() { return; }
+    if node.role == "scroll" && child_clip.is_none() {
+        return;
+    }
     for c in &node.children {
-        if c.overlay { continue; } // drawn by push_overlays after all normal content
+        if c.overlay {
+            continue;
+        } // drawn by push_overlays after all normal content
         if node.role == "scroll" {
             if let Some([x0, y0, x1, y1]) = child_clip {
                 let [cx, cy, cw, ch] = c.bounds;
-                if cx + cw <= x0 || cx >= x1 || cy + ch <= y0 || cy >= y1 { continue; }
+                if cx + cw <= x0 || cx >= x1 || cy + ch <= y0 || cy >= y1 {
+                    continue;
+                }
             }
         }
-        push_node(c, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, child_clip, out);
+        push_node(
+            c,
+            scale,
+            fs,
+            sc,
+            atlas,
+            color_atlas,
+            cache,
+            focus,
+            ime,
+            hover,
+            child_clip,
+            out,
+        );
     }
 
     // Scrollbar overlays scrolled content, clipped only by ancestor viewports.
     if node.role == "scroll" {
         if let Some([tx, ty, tw, th, thy, thh]) = scrollbar_geometry(node) {
-            emit(out, Prim::quad(tx, ty, tw, th, 4.0, [0.90, 0.92, 0.96, 0.92]), clip);
-            let thumb = if node.scroll_y > 0.0 { [0.42, 0.55, 0.80, 1.0] } else { [0.64, 0.71, 0.84, 1.0] };
-            emit(out, Prim::quad(tx + 1.0, thy, tw - 2.0, thh, 4.0, thumb), clip);
+            emit(
+                out,
+                Prim::quad(tx, ty, tw, th, 4.0, [0.90, 0.92, 0.96, 0.92]),
+                clip,
+            );
+            let thumb = if node.scroll_y > 0.0 {
+                [0.42, 0.55, 0.80, 1.0]
+            } else {
+                [0.64, 0.71, 0.84, 1.0]
+            };
+            emit(
+                out,
+                Prim::quad(tx + 1.0, thy, tw - 2.0, thh, 4.0, thumb),
+                clip,
+            );
         }
     }
 }
@@ -1271,7 +1797,20 @@ pub fn build_display_list(
 ) -> DisplayList {
     let mut prims = Vec::with_capacity(128);
     let bg = build_display_list_into(
-        root, w, h, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, pointer, &mut prims,
+        root,
+        w,
+        h,
+        scale,
+        fs,
+        sc,
+        atlas,
+        color_atlas,
+        cache,
+        focus,
+        ime,
+        hover,
+        pointer,
+        &mut prims,
     );
     DisplayList { prims, bg }
 }
@@ -1297,7 +1836,22 @@ pub fn build_display_list_into(
     let w = w.max(1);
     let h = h.max(1);
     layout(root, 0.0, 0.0, w as f32, h as f32, scale);
-    build_prims(root, w, h, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, pointer, out)
+    build_prims(
+        root,
+        w,
+        h,
+        scale,
+        fs,
+        sc,
+        atlas,
+        color_atlas,
+        cache,
+        focus,
+        ime,
+        hover,
+        pointer,
+        out,
+    )
 }
 
 /// Emit prims for an already-laid-out tree into `out` (cleared first, capacity kept).
@@ -1325,13 +1879,51 @@ pub fn build_prims(
     color_atlas.begin_frame();
     out.clear();
     let bg = root.bg.unwrap_or([0.96, 0.97, 0.99, 1.0]);
-    push_node(root, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, None, out);
+    push_node(
+        root,
+        scale,
+        fs,
+        sc,
+        atlas,
+        color_atlas,
+        cache,
+        focus,
+        ime,
+        hover,
+        None,
+        out,
+    );
     // Overlay layer: no clip, after all normal content, before the tooltip.
-    push_overlays(root, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, out);
+    push_overlays(
+        root,
+        scale,
+        fs,
+        sc,
+        atlas,
+        color_atlas,
+        cache,
+        focus,
+        ime,
+        hover,
+        out,
+    );
     // Tooltip overlay: drawn above everything, unclipped.
     if let (Some(hid), Some((px, py))) = (hover, pointer) {
         if let Some(tip) = find(root, hid).and_then(|n| n.tooltip.clone()) {
-            draw_tooltip(&tip, px, py, w as f32, h as f32, scale, fs, sc, atlas, color_atlas, cache, out);
+            draw_tooltip(
+                &tip,
+                px,
+                py,
+                w as f32,
+                h as f32,
+                scale,
+                fs,
+                sc,
+                atlas,
+                color_atlas,
+                cache,
+                out,
+            );
         }
     }
     bg
@@ -1354,10 +1946,47 @@ fn push_overlays(
 ) {
     for c in &node.children {
         if c.overlay {
-            push_node(c, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, None, out);
-            push_overlays(c, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, out);
+            push_node(
+                c,
+                scale,
+                fs,
+                sc,
+                atlas,
+                color_atlas,
+                cache,
+                focus,
+                ime,
+                hover,
+                None,
+                out,
+            );
+            push_overlays(
+                c,
+                scale,
+                fs,
+                sc,
+                atlas,
+                color_atlas,
+                cache,
+                focus,
+                ime,
+                hover,
+                out,
+            );
         } else {
-            push_overlays(c, scale, fs, sc, atlas, color_atlas, cache, focus, ime, hover, out);
+            push_overlays(
+                c,
+                scale,
+                fs,
+                sc,
+                atlas,
+                color_atlas,
+                cache,
+                focus,
+                ime,
+                hover,
+                out,
+            );
         }
     }
 }
@@ -1365,23 +1994,46 @@ fn push_overlays(
 /// Floating tooltip box for the hovered node (opt-in via `tooltip`).
 #[allow(clippy::too_many_arguments)]
 fn draw_tooltip(
-    text: &str, px: f32, py: f32, vw: f32, vh: f32, scale: f32,
-    fs: &mut FontSystem, sc: &mut GlyphRasterizer, atlas: &mut Atlas, color_atlas: &mut Atlas,
-    cache: &mut ShapeCache, out: &mut Vec<Prim>,
+    text: &str,
+    px: f32,
+    py: f32,
+    vw: f32,
+    vh: f32,
+    scale: f32,
+    fs: &mut FontSystem,
+    sc: &mut GlyphRasterizer,
+    atlas: &mut Atlas,
+    color_atlas: &mut Atlas,
+    cache: &mut ShapeCache,
+    out: &mut Vec<Prim>,
 ) {
     let size = 12.0 * scale;
     let line_h = (16.0 * scale).round();
     let buffer = cache.shape(fs, text, size, line_h, None, None, true);
-    let tw = buffer.layout_runs().map(|r| r.line_w).fold(0.0f32, f32::max);
+    let tw = buffer
+        .layout_runs()
+        .map(|r| r.line_w)
+        .fold(0.0f32, f32::max);
     let lines = buffer.layout_runs().count().max(1) as f32;
     let pad = 6.0 * scale;
     let bw = tw + pad * 2.0;
     let bh = lines * line_h + pad * 2.0;
     let x = (px + 14.0).min((vw - bw - 4.0).max(0.0)).max(0.0);
     let y = (py + 20.0).min((vh - bh - 4.0).max(0.0)).max(0.0);
-    emit(out, Prim::quad(x, y, bw, bh, 6.0 * scale, [0.10, 0.13, 0.18, 0.95]), None);
+    emit(
+        out,
+        Prim::quad(x, y, bw, bh, 6.0 * scale, [0.10, 0.13, 0.18, 0.95]),
+        None,
+    );
     let glyphs = buffer.glyphs(atlas, color_atlas, sc, fs);
-    emit_glyphs(out, &glyphs, x + pad, y + pad, Some([1.0, 1.0, 1.0, 1.0]), None);
+    emit_glyphs(
+        out,
+        &glyphs,
+        x + pad,
+        y + pad,
+        Some([1.0, 1.0, 1.0, 1.0]),
+        None,
+    );
 }
 
 fn coverage(p: &Prim, px: f32, py: f32, atlas: &Atlas) -> f32 {
@@ -1391,7 +2043,9 @@ fn coverage(p: &Prim, px: f32, py: f32, atlas: &Atlas) -> f32 {
         let ah = p.rect[3] as usize;
         let lx = (px - p.rect[0]).floor() as isize;
         let ly = (py - p.rect[1]).floor() as isize;
-        if lx < 0 || ly < 0 || lx >= aw as isize || ly >= ah as isize { return 0.0; }
+        if lx < 0 || ly < 0 || lx >= aw as isize || ly >= ah as isize {
+            return 0.0;
+        }
         let ax = p.seg[0] as usize + lx as usize;
         let ay = p.seg[1] as usize + ly as usize;
         return atlas.data[ay * ATLAS_SIZE as usize + ax] as f32 / 255.0;
@@ -1442,14 +2096,20 @@ fn color_glyph_texel(p: &Prim, px: f32, py: f32, color_atlas: &Atlas) -> [f32; 4
 
 /// Headless CPU rasterizer consuming the exact same display list as the GPU pass.
 pub fn rasterize_display_list(
-    dl: &DisplayList, w: u32, h: u32, atlas: &Atlas, color_atlas: &Atlas,
+    dl: &DisplayList,
+    w: u32,
+    h: u32,
+    atlas: &Atlas,
+    color_atlas: &Atlas,
 ) -> Vec<u8> {
     let w = w.max(1) as usize;
     let h = h.max(1) as usize;
     let mut pixels = vec![0u8; w * h * 4];
     for p in &dl.prims {
         let [x, y, rw, rh] = p.rect;
-        if rw <= 0.0 || rh <= 0.0 || p.color[3] <= 0.0 { continue; }
+        if rw <= 0.0 || rh <= 0.0 || p.color[3] <= 0.0 {
+            continue;
+        }
         let x0 = x.max(0.0).floor() as usize;
         let y0 = y.max(0.0).floor() as usize;
         let x1 = (x + rw).min(w as f32).ceil() as usize;
@@ -1462,7 +2122,9 @@ pub fn rasterize_display_list(
                     let t = color_glyph_texel(p, px as f32 + 0.5, py as f32 + 0.5, color_atlas);
                     let fa = p.color[3];
                     let a = t[0].max(t[1]).max(t[2]) * fa;
-                    if a <= 0.0 { continue; }
+                    if a <= 0.0 {
+                        continue;
+                    }
                     let idx = (py * w + px) * 4;
                     let da = pixels[idx + 3] as f32 / 255.0;
                     let oa = a + da * (1.0 - a);
@@ -1470,25 +2132,31 @@ pub fn rasterize_display_list(
                         let cov = t[c] * fa;
                         let src = p.color[c] * 255.0;
                         let dst = pixels[idx + c] as f32;
-                        pixels[idx + c] = ((src * cov + dst * da * (1.0 - cov)) / oa.max(1e-6)) as u8;
+                        pixels[idx + c] =
+                            ((src * cov + dst * da * (1.0 - cov)) / oa.max(1e-6)) as u8;
                     }
                     pixels[idx + 3] = (oa * 255.0) as u8;
                     continue;
                 }
                 // Source color + alpha per pixel: solid prims use SDF coverage,
                 // color glyphs sample the RGBA atlas.
-                let (src_rgb, sa) = if p.params[1] == KIND_COLOR_GLYPH || p.params[1] == KIND_IMAGE {
+                let (src_rgb, sa) = if p.params[1] == KIND_COLOR_GLYPH || p.params[1] == KIND_IMAGE
+                {
                     let t = color_glyph_texel(p, px as f32 + 0.5, py as f32 + 0.5, color_atlas);
                     ([t[0], t[1], t[2]], t[3] * p.color[3])
                 } else {
                     let cov = coverage(p, px as f32 + 0.5, py as f32 + 0.5, atlas);
                     ([p.color[0], p.color[1], p.color[2]], p.color[3] * cov)
                 };
-                if sa <= 0.0 { continue; }
+                if sa <= 0.0 {
+                    continue;
+                }
                 let idx = (py * w + px) * 4;
                 let da = pixels[idx + 3] as f32 / 255.0;
                 let oa = sa + da * (1.0 - sa);
-                if oa <= 0.0 { continue; }
+                if oa <= 0.0 {
+                    continue;
+                }
                 for c in 0..3 {
                     let src = src_rgb[c] * 255.0;
                     let dst = pixels[idx + c] as f32;
@@ -1507,12 +2175,18 @@ mod tests {
 
     #[test]
     fn intersect_clip_works() {
-        assert_eq!(intersect_clip(None, [0.0, 0.0, 10.0, 10.0]), Some([0.0, 0.0, 10.0, 10.0]));
+        assert_eq!(
+            intersect_clip(None, [0.0, 0.0, 10.0, 10.0]),
+            Some([0.0, 0.0, 10.0, 10.0])
+        );
         assert_eq!(
             intersect_clip(Some([5.0, 5.0, 20.0, 20.0]), [0.0, 0.0, 10.0, 10.0]),
             Some([5.0, 5.0, 10.0, 10.0])
         );
-        assert_eq!(intersect_clip(Some([50.0, 50.0, 60.0, 60.0]), [0.0, 0.0, 10.0, 10.0]), None);
+        assert_eq!(
+            intersect_clip(Some([50.0, 50.0, 60.0, 60.0]), [0.0, 0.0, 10.0, 10.0]),
+            None
+        );
     }
 
     #[test]
@@ -1535,13 +2209,19 @@ mod tests {
         };
         let out = clip_prim(&p, Some([12.0, 10.0, 18.0, 18.0])).unwrap();
         assert_eq!(out.rect, [12.0, 10.0, 6.0, 8.0]);
-        assert!((out.uv[0] - 0.25).abs() < 1e-6, "u0 remapped to the surviving half");
+        assert!(
+            (out.uv[0] - 0.25).abs() < 1e-6,
+            "u0 remapped to the surviving half"
+        );
         assert!((out.uv[2] - 1.0).abs() < 1e-6);
         assert!(clip_prim(&p, Some([50.0, 50.0, 60.0, 60.0])).is_none());
     }
 
     fn sample_query<'a>(
-        text: &'a str, spans: &'a [crate::model::TextSpan], rich: bool, base_fg: [u32; 4],
+        text: &'a str,
+        spans: &'a [crate::model::TextSpan],
+        rich: bool,
+        base_fg: [u32; 4],
     ) -> ShapeQuery<'a> {
         ShapeQuery {
             text,
@@ -1561,19 +2241,22 @@ mod tests {
         // Subpixel masks are rasterized for the fractional glyph position; the
         // block origin must snap to an integer pixel while glyph cells keep their
         // integer offsets (rounding per glyph would shift the mask phase).
-        let g = [Prim {
-            rect: [3.0, 5.0, 8.0, 10.0],
-            color: [1.0; 4],
-            params: [0.0, KIND_SUBPIXEL_GLYPH, 0.0, 0.0],
-            seg: [0.0; 4],
-            uv: [0.0, 0.0, 0.1, 0.1],
-        }, Prim {
-            rect: [13.0, 5.0, 8.0, 10.0],
-            color: [1.0; 4],
-            params: [0.0, KIND_SUBPIXEL_GLYPH, 0.0, 0.0],
-            seg: [0.0; 4],
-            uv: [0.0, 0.0, 0.1, 0.1],
-        }];
+        let g = [
+            Prim {
+                rect: [3.0, 5.0, 8.0, 10.0],
+                color: [1.0; 4],
+                params: [0.0, KIND_SUBPIXEL_GLYPH, 0.0, 0.0],
+                seg: [0.0; 4],
+                uv: [0.0, 0.0, 0.1, 0.1],
+            },
+            Prim {
+                rect: [13.0, 5.0, 8.0, 10.0],
+                color: [1.0; 4],
+                params: [0.0, KIND_SUBPIXEL_GLYPH, 0.0, 0.0],
+                seg: [0.0; 4],
+                uv: [0.0, 0.0, 0.1, 0.1],
+            },
+        ];
         let mut out = Vec::new();
         emit_glyphs(&mut out, &g, 10.4, 20.6, Some([0.5; 4]), None);
         assert_eq!(out[0].rect, [13.0, 26.0, 8.0, 10.0]);
@@ -1596,7 +2279,10 @@ mod tests {
             uv: color.uv(ax, ay, w, h),
         };
         let bg = Prim::quad(0.0, 0.0, 1.0, 1.0, 0.0, [0.2, 0.2, 0.2, 1.0]);
-        let dl = DisplayList { prims: vec![bg, p], bg: [0.2, 0.2, 0.2, 1.0] };
+        let dl = DisplayList {
+            prims: vec![bg, p],
+            bg: [0.2, 0.2, 0.2, 1.0],
+        };
         let px = rasterize_display_list(&dl, 1, 1, &Atlas::new(), &color);
         // bg 0.2 = 51; out = 255*c + 51*(1-c) -> r=255, g=153, b=51
         assert_eq!(&px[0..3], &[255, 153, 51]);
@@ -1613,43 +2299,92 @@ mod tests {
             {
                 let mut b = buf.borrow_with(fs);
                 b.set_size(Some(300.0), None);
-                b.set_text("אבג", Attrs::new().family(Family::SansSerif), Shaping::Advanced);
+                b.set_text(
+                    "אבג",
+                    Attrs::new().family(Family::SansSerif),
+                    Shaping::Advanced,
+                );
             }
             buf.shape_until_scroll(fs, true);
             caret_stops(&buf, "אבג")
         });
         let chars: Vec<usize> = stops.iter().map(|s| byte_to_char("אבג", s.byte)).collect();
         assert_eq!(chars, vec![3, 2, 1, 0], "visual stops for RTL run");
-        assert!(stops.windows(2).all(|w| w[0].x <= w[1].x + 0.01), "stops are left-to-right");
+        assert!(
+            stops.windows(2).all(|w| w[0].x <= w[1].x + 0.01),
+            "stops are left-to-right"
+        );
 
         // Left from the logical start moves visually left = logically forward.
-        assert_eq!(visual_caret_move("אבג", 0, "left", false, 300.0, 14.0), Some(1));
-        assert_eq!(visual_caret_move("אבג", 3, "right", false, 300.0, 14.0), Some(2));
+        assert_eq!(
+            visual_caret_move("אבג", 0, "left", false, 300.0, 14.0),
+            Some(1)
+        );
+        assert_eq!(
+            visual_caret_move("אבג", 3, "right", false, 300.0, 14.0),
+            Some(2)
+        );
         // Visual-left clamp at the logical end, visual-right clamp at logical start.
-        assert_eq!(visual_caret_move("אבג", 3, "left", false, 300.0, 14.0), Some(3));
-        assert_eq!(visual_caret_move("אבג", 0, "right", false, 300.0, 14.0), Some(0));
+        assert_eq!(
+            visual_caret_move("אבג", 3, "left", false, 300.0, 14.0),
+            Some(3)
+        );
+        assert_eq!(
+            visual_caret_move("אבג", 0, "right", false, 300.0, 14.0),
+            Some(0)
+        );
 
         // LTR text keeps ordinary left/right stepping and home/end.
-        assert_eq!(visual_caret_move("hello", 2, "left", false, 300.0, 14.0), Some(1));
-        assert_eq!(visual_caret_move("hello", 2, "right", false, 300.0, 14.0), Some(3));
-        assert_eq!(visual_caret_move("hello", 2, "home", false, 300.0, 14.0), Some(0));
-        assert_eq!(visual_caret_move("hello", 2, "end", false, 300.0, 14.0), Some(5));
+        assert_eq!(
+            visual_caret_move("hello", 2, "left", false, 300.0, 14.0),
+            Some(1)
+        );
+        assert_eq!(
+            visual_caret_move("hello", 2, "right", false, 300.0, 14.0),
+            Some(3)
+        );
+        assert_eq!(
+            visual_caret_move("hello", 2, "home", false, 300.0, 14.0),
+            Some(0)
+        );
+        assert_eq!(
+            visual_caret_move("hello", 2, "end", false, 300.0, 14.0),
+            Some(5)
+        );
     }
 
     #[test]
     fn visual_up_down_tracks_visual_column_across_wrapped_lines() {
         // Two hard lines; up/down keeps the visual column, not the logical column.
         let value = "abcdefgh\n12345678";
-        assert_eq!(visual_caret_move(value, 12, "up", true, 400.0, 14.0), Some(3));
-        assert_eq!(visual_caret_move(value, 3, "down", true, 400.0, 14.0), Some(12));
+        assert_eq!(
+            visual_caret_move(value, 12, "up", true, 400.0, 14.0),
+            Some(3)
+        );
+        assert_eq!(
+            visual_caret_move(value, 3, "down", true, 400.0, 14.0),
+            Some(12)
+        );
         // Home/end are visual line ends.
-        assert_eq!(visual_caret_move(value, 12, "home", true, 400.0, 14.0), Some(9));
-        assert_eq!(visual_caret_move(value, 3, "end", true, 400.0, 14.0), Some(8));
+        assert_eq!(
+            visual_caret_move(value, 12, "home", true, 400.0, 14.0),
+            Some(9)
+        );
+        assert_eq!(
+            visual_caret_move(value, 3, "end", true, 400.0, 14.0),
+            Some(8)
+        );
         // Soft wrap: a long single line wraps into visual lines at the text width.
         let long = "word ".repeat(30);
         let down = visual_caret_move(&long, 0, "down", true, 120.0, 14.0).unwrap();
-        assert!(down > 0 && down < 30, "down lands on next wrapped visual line: {down}");
-        assert_eq!(visual_caret_move(&long, down, "up", true, 120.0, 14.0), Some(0));
+        assert!(
+            down > 0 && down < 30,
+            "down lands on next wrapped visual line: {down}"
+        );
+        assert_eq!(
+            visual_caret_move(&long, down, "up", true, 120.0, 14.0),
+            Some(0)
+        );
     }
 
     #[test]
@@ -1663,14 +2398,22 @@ mod tests {
             {
                 let mut b = buf.borrow_with(fs);
                 b.set_size(Some(400.0), None);
-                b.set_text(text, Attrs::new().family(Family::SansSerif), Shaping::Advanced);
+                b.set_text(
+                    text,
+                    Attrs::new().family(Family::SansSerif),
+                    Shaping::Advanced,
+                );
             }
             buf.shape_until_scroll(fs, true);
             let r = highlight_rects(&buf, text, 11, 17, 0.0, 0.0, 19.0);
             (buf, r)
         });
         assert_eq!(rects.len(), 1, "second line only: {rects:?}");
-        assert!((rects[0][1] - 1.0).abs() < 0.01 || rects[0][1] > 19.0, "on line 2: {:?}", rects[0]);
+        assert!(
+            (rects[0][1] - 1.0).abs() < 0.01 || rects[0][1] > 19.0,
+            "on line 2: {:?}",
+            rects[0]
+        );
         assert!(rects[0][1] >= 19.0, "highlight on the second visual line");
         drop(buf);
     }
@@ -1686,17 +2429,27 @@ mod tests {
         let mut gens = vec![a.generation, b.generation, c.generation, d.generation];
         gens.sort_unstable();
         gens.dedup();
-        assert_eq!(gens.len(), 4, "each atlas instance needs a unique generation");
+        assert_eq!(
+            gens.len(),
+            4,
+            "each atlas instance needs a unique generation"
+        );
     }
 
     #[test]
     fn shape_query_matches_its_stored_key_fieldwise() {
         let spans = [crate::model::TextSpan {
-            start: 0, end: 2, fg: Some([1.0, 0.0, 0.0, 1.0]), bold: true,
+            start: 0,
+            end: 2,
+            fg: Some([1.0, 0.0, 0.0, 1.0]),
+            bold: true,
         }];
         let q = sample_query("Hello", &spans, true, [9, 8, 7, 6]);
         let k = q.to_key();
-        assert!(q.matches(&k), "the stored key must match the query that made it");
+        assert!(
+            q.matches(&k),
+            "the stored key must match the query that made it"
+        );
 
         let mut changed = k.clone();
         changed.text = "Hellp".into();
@@ -1715,10 +2468,16 @@ mod tests {
         assert!(!q.matches(&changed), "span color is part of the identity");
         let mut changed = k.clone();
         changed.base_fg[0] = 0;
-        assert!(!q.matches(&changed), "rich base color is part of the identity");
+        assert!(
+            !q.matches(&changed),
+            "rich base color is part of the identity"
+        );
         let mut changed = k.clone();
         changed.rich = false;
-        assert!(!q.matches(&changed), "plain vs rich shaping must never alias");
+        assert!(
+            !q.matches(&changed),
+            "plain vs rich shaping must never alias"
+        );
 
         // Same fields -> same bucket hash; plain text with no spans is distinct.
         let q2 = sample_query("Hello", &spans, true, [9, 8, 7, 6]);

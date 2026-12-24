@@ -2,73 +2,58 @@
 
 > 原名 **Vela**；因与已有项目重名，2026-12-24 起更名为 **Hinoki**（crate / Python 模块名 `hinoki`，环境变量前缀 `HINOKI_`，仓库 `Kissshot-2003/hinoki`）。
 
-Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架原型。
-设计吸收 Rune 的核心思想：**UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
+Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的 GUI 框架。设计吸收 Rune 的核心思想：**UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
 
-## 核心特性（当前进度 v3.5）
+## 为什么是 Hinoki
 
-- **GPU 渲染**：单 pass WGSL SDF uber-quad instanced draw（`draw(0..6, 0..N)`），矩形/线段/字形统一 Prim（80B），cosmic-text + swash 光栅化到 R8 遮罩图集 + RGBA 图集（1024² shelf 分配）。
-- **清晰文字（ClearType 式亚像素抗锯齿）**：自研 `GlyphRasterizer` 直接驱动 swash 输出 `Format::Subpixel`（每像素 R/G/B 三通道覆盖率）→ RGBA 图集 + `KIND_SUBPIXEL_GLYPH` 图元；GPU 端用 **dual-source blending**（`@blend_src(0/1)` + `One / OneMinusSrc1`）逐通道混合，适配器不支持时自动降级为单源着色器；headless CPU 光栅化同公式逐通道混合。字形图元使用整数像素单元（仅整块原点取整、固定整数行高），彻底消除此前「小数行高 + 逐字取整 → 采样器重采样 → 文字发虚」。**GPU 顶点裙边只给 SDF 形状（圆角矩形/线段，`kind < 1.5`）留 2px 外扩；字形/图片等纹理图元 `margin = 0`**——此前对所有图元统一外扩 2px，会把图集单元最外圈 AA 纹素行/列向外重复 2px（字形上下端出现 2~4 行半透明重影，即「上下端发虚」）。随包字体：`App.load_font(path)` 注册 TTF/OTF、`App.set_sans_font(family)` 覆盖默认无衬线族、`App.set_system_fonts(False)` 跳过系统字体库扫描（仅用注册字体，省内存/启动时间；须在 `start()` / 首次 `render_png()` 前调用），窗口与 headless 同一 `FontSystem` 配置路径（`new_font_system`），注册字体以 `Arc<Vec<u8>>` 共享、多个 FontSystem 不重复拷贝字体字节。
-- **AI 原生接口**：`dump_tree` / `inspect(max_tokens, max_depth)`（token 预算，interactive 优先）/ `diff_tree` 差量 patch / 事务原子提交与回滚 / `start_trace`·`stop_trace`·`replay`（JSONL 确定性回放）/ `render_png`（headless 软件光栅化，与 GPU 同源 DisplayList）/ `bench_build`（CPU 帧构建基准，供框架对比）。
-- **统一输入路径**：AI patch、鼠标、键盘、IME、AccessKit 动作全部汇入 `commit_patch` / `dispatch_action` / `set_focus_inner`。
-- **中文输入（IME）**：Windows IMM/TSF 组合串（preedit）与提交串（commit）分离渲染，preedit 下划线、候选窗跟随光标（`set_ime_cursor_area`），IME 激活时屏蔽重复键盘文本。
-- **无障碍（AccessKit → Windows UIA）**：`TextInput/Label/CheckBox/Slider/Button/Group/ScrollView` 角色映射，`TextRun` 子节点与 `character_lengths`，支持 `SetValue/ReplaceSelectedText/SetTextSelection/Click/Focus/Scroll*` 等动作回灌输入路径。
-- **文本编辑与选区**：多行 `textarea` / 单行 `input`（Enter 提交）、Shift 扩选、Ctrl 词跳转、Ctrl+A/C/X/V（arboard 剪贴板 + 内存 fallback；浏览器用 `navigator.clipboard` 异步镜像）、Ctrl+Z/Y 撤销重做、字形簇（grapheme）感知的删除（emoji/组合字符整体处理）、双击选词 / 三击选行、**完整 RTL 视觉顺序交互**：左右方向键按视觉（bidi）顺序移动、上下方向键跨软换行/硬换行保持视觉列、Home/End 到视觉行两端、光标/选区高亮按 bidi 视觉边界与多行行基址映射。
-- **自适应高度**：`text(..., wrap=True)` 按真实整形（换行/中英混排/CJK 断行）计算视觉行数自动增高；多行 `input`/`textarea` 高度按软换行行数计算（不再只数 `\n`）。
-- **帧内复用**：整树版本号 + `(version, w, h, scale)` 布局戳——hover / tooltip / 重绘帧跳过 measure+layout 仅重发图元（`layout_count` 可验证），图元缓冲跨帧复用容量。
-- **键盘与悬停**：Tab / Shift+Tab 焦点遍历（含焦点环）；焦点在非文本控件上时 **Enter / Space 激活**（按钮/链接 `click`、勾选/开关/单选切换、滑块 ←/↓ 与 →/↑ ±5、Home/End 到 0/100、Esc 放弃焦点），全部汇入与鼠标/AX 相同的 `dispatch_action`；鼠标悬停高亮与 `tooltip` 悬浮提示（覆盖层，不裁剪，跟随指针重绘）；悬停光标按角色切换（输入框 I-Beam、可点击控件手型）。
-- **控件**：`text/link/button/input/textarea/checkbox/switch/radio/slider/progress/image/spark/scroll/divider`，均有 AccessKit 角色与动作映射（`Link/Switch/RadioButton/ProgressIndicator/Image` 等）；`grid(columns=N)` 网格、`table()` 表格、`Dropdown`/`Tabs` 组合控件与 `sync_children` 原子子树同步。
-- **控件库纵深（v3.5）**：`alert()` 通知条（`Alert` 角色，info/success/warning/error）、`tag()` 状态标签、`avatar()` 圆形头像（`Image`）、`toolbar()`（`Toolbar`）、`breadcrumb()`（`Navigation`）、`TabList` ARIA 标签页（`TabList`/`Tab` + `selected` 状态，鼠标与键盘 Space/Enter 均可切换）、`Stepper` 步进器（`lo/hi` 钳制，`−/值/+` 原子同步）。`tablist/toolbar/breadcrumb` 与 `row` 一样参与横向 flex 布局。
-- **图片与图表**：PNG 图片解码一次后进入共享 RGBA 图集（`img()`）；`sparkline()` 折线图；右键 `context` 事件 + `menu()` 弹层构成完整右键菜单工作流。
-- **富文本**：`text(..., spans=[span(0, 4, "#F00", bold=True)])` 单节点多段样式（分段 attrs 整形、每字形颜色由 `color_opt` 烘焙），语义树可见 spans。
-- **更多组合件**：`password()` 掩码输入（AccessKit `PasswordInput`，AI 语义树只见圆点）、`Collapsing` 折叠区、`Toast` 浮层通知（定时自动消失）、`viewport()` 查询。
-- **纯 Rust API**：`python` 是可选 feature（`cargo build --release --no-default-features` 即纯 Rust 构建），`examples/native.rs` 直接驱动 `AppState` + `run_loop`，不需要 Python 解释器。
-- **多窗口**：多个 `App` 实例共享同一个进程级 winit 事件循环（winit 每进程仅允许一个 EventLoop），每个窗口独立的树、GPU 表面、IME 与无障碍适配器；关闭一个窗口不影响其他窗口。注意：事件循环退出后进程内不能再开新窗口（winit 限制）。
-- **浏览器 wasm 运行时**：`wasm32-unknown-unknown` 目标包含异步 `Gpu::new`（`wasm-bindgen-futures::spawn_local` + 事件循环唤醒挂载）、`navigator.clipboard` 读写、winit web canvas/事件循环，并导出 JS 入口 `hinoki_start/set_tree/apply_patch/dispatch/edit_key/events/dump_tree/ax_tree`；`web/` 提供示例页、`build.ps1`（cargo + wasm-bindgen CLI）与 `serve.py`。
-- **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**；`cull=True` 时启用**节点级虚拟化**（视口外子树跳过布局，语义/AX/绘制/命中统一剪枝并标记 `culled`）。
-- **布局**：行/列 flex、`wrap=True` 自动换行、`grid(columns=N)` 等宽网格、`min_width/max_width` 约束、内边距/间距/滚动。
-- **弹层**：`overlay` 节点不占布局、最后绘制、命中优先（backdrop 天然拦截底层点击）；组件 `modal()`/`menu()`；`hit_test(x, y)` 可观测任意点的命中节点。
-- **框架窗口层（v3.5，覆盖替代系统窗口）**：应用不再用 ctypes/Win32 改造窗口或弹系统对话框。声明式 `WindowConfig` + `App` API：`set_window_title(title)`、`set_window_size(w, h)`、`set_min_size(w, h)`（0 清除）、`set_window_decorations(bool)`（`false` 无边框）、`set_window_topmost(bool)`、`set_window_resizable(bool)`、`center_window()`、`set_window_icon(path)`（解码 PNG 为 RGBA 图标）、`window_action("minimize" | "maximize" | "restore" | "toggle_maximize" | "close")`（队列化，窗口线程应用）、`window_state() -> "normal" | "maximized" | "minimized"`、`window_config()`（JSON：标题/尺寸/最小尺寸/resizable/decorations/topmost/centered/has_icon）。`start()` 前设置即用于首窗创建（`window_attributes`），运行期设置由 `Gpu::apply_window_config` 差量应用。节点新增 `drag` 属性：`drag="window"` 让该区域拖动窗口、双击切换最大化/还原；`drag="resize:e|w|n|s|ne|nw|se|sw"` 拖拽缩放；非交互后代继承、交互控件（button/input/checkbox/slider/radio/link/switch）自动截断继承；无边框可缩放窗口自带 6px 边缘缩放带，悬停光标按方向切换（`ResizeCursor`）；`semantic_tree` 输出 `drag` 字段，AI 可读。Escape 键统一派发 `{"type":"key","key":"escape"}` 事件供画布内对话框取消；系统拖放统一派发 `{"type":"drop","paths":[...]}`（同一次多文件拖放在 `about_to_wait` 合并为一个批次）与 `{"type":"drop_hover","active":bool}`（拖入发 `true`、离开或放下发 `false`；悬停期间保持，不会因空事件循环周期误清）。`hinoki_api.py` 提供可复用组件：`WindowControls`（最小化/最大化-还原/关闭按钮，`buttons=("min","max","close")` 可裁剪子集，如小窗仅 `("close",)`，直接调用 `window_action`）、`FileDialog`（`files`/`folders` 模式画布内文件选择器：位置侧栏、路径输入 + Enter 导航、按扩展名过滤、多选、Esc 取消/确定返回值）、`MessageDialog`（`info/success/warn/error` 图标色、任意按钮与返回值、Esc=`cancel`、模态 backdrop）。
-- **彩色 emoji**：R8 遮罩图集 + RGBA 彩色图集双纹理，同一 SDF uber-quad 着色器按图元类型采样，headless 光栅化同源支持。
-- **弹簧动画**：`animate(id, prop, to, stiffness, damping)`，可动画 `width/height/padding/gap/radius/font_size/scroll_y`；窗口循环按帧钟推进并在动画期间持续请求帧，`tick_animations(dt)` 可无窗口确定性步进。动画是时间驱动的树变更，**不进入 trace/replay**（需要确定性时用 patch 设值）。
-- **样式与主题**：`Theme` 设计 token（内置 `LIGHT_THEME`/`DARK_THEME`），在构造时解析为具体节点字段——样式保持为数据，AI/AX 看到的就是实际渲染的值；新增 `divider/spacer/badge` 等控件。
-- **MCP 服务器**：`mcp_server.py` 以 stdio JSON-RPC 暴露 `set_tree/patch/inspect/dump_tree/events/ax_tree/screenshot/focus/edit_key/scroll/animate`，agent 可直接构建、检查、操作并截图 UI。
-- **低占用**：`AppState.dirty` 脏帧门控，空闲零 CPU/GPU 提交（`draw_count` 可验证）；AX 树仅在 `ax_active` 且有唤醒时推送，且**增量推送**（只发送变化的节点，`ax_update_stats` 可验证）。首帧实例缓冲按 4096 图元起配、不足时按需翻倍（原先固定 80×1024×80B≈6.4MB）；`App.adapter_info()` 报告当前实时窗口实际使用的适配器/后端/是否支持 dual-source blending。
-- **性能细节**：跨帧文本 shaping 缓存改为**分桶 + 借用查询**（命中零分配）且满时按 LRU 淘汰 1/8（不再整表清空；200 行文本密集树从 15.5 ms/帧降到 0.42 ms/帧，约 37×；同树重复渲染约 6× 提速；拖选/IME 不再每次重新排版）、字形→Prim 缓存（按图集代际失效，重复帧零字形查找）、布局测量后序一遍缓存（O(n·depth)→O(n)）、R8 图集脏区域增量上传（打字不再整张 1MB 上传）、atlas 耗尽延迟到帧边界重置（不破坏同帧已生成图元）、patch 原地应用 + 撤销日志（失败原子回滚，不再整树克隆）、事件队列 1024 上限、整树提交互斥锁防并发丢更新、headless PNG 复用 FontSystem。
+- **唯一事实来源**：`Node` 树同时投影为三种消费视图，自测逐项断言语义树与 AX 树节点集合、bounds 相等——不需要维护两套模型。
+- **统一输入路径**：鼠标、键盘、IME、UIA 动作、AI patch、MCP 工具调用全部汇入 `commit_patch` / `dispatch_action` / `set_focus_inner`，并统一进 JSONL trace，可确定性回放。
+- **AI 原生**：`inspect` token 预算视图、`diff_tree` 差量、事务化 patch + 回滚、trace/replay、MCP server——agent 可以直接读、写、操作、截图 UI。
+- **自研渲染与文本内核**：单 pass WGSL SDF uber-quad、R8/RGBA 双图集、亚像素 AA（dual-source blending + 单源降级）、IME preedit/commit、grapheme 编辑、完整 RTL 视觉顺序导航、AccessKit 增量推送。
 
-## 目录结构
+## 架构
 
-| 文件 | 说明 |
-|---|---|
-| `src/model.rs` | `Node` 树、`PatchOp`、UTF-8 char 索引选区、布局与滚动、语义树/diff |
-| `src/display.rs` | DisplayList 构建（含 preedit/选区/光标/滚动条/clip 裁剪）、R8 Atlas、headless 光栅化 |
-| `src/renderer.rs` | wgpu + winit 事件循环、IME、键盘/鼠标编辑、滚动、AccessKit Adapter 与动作分发 |
-| `src/access.rs` | AccessKit `TreeUpdate` 构建与无障碍树 JSON 投影 |
-| `src/lib.rs` | crate 入口：模块导出 + `python` feature 开关 + wasm 浏览器导出（`hinoki_start` 等） |
-| `src/python.rs` | PyO3 `App` 绑定（全部 Python API，仅 `python` feature） |
-| `examples/native.rs` | 纯 Rust 示例：无需 Python 直接运行窗口（`--no-default-features`） |
-| `hinoki_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme/alert/tag/avatar/toolbar/breadcrumb/TabList/Stepper/Toast/WindowControls/FileDialog/MessageDialog` 等） |
-| `web/` | 浏览器 wasm 运行时示例页 `index.html`/`app.js`、`build.ps1`（cargo + wasm-bindgen）、`serve.py` 静态服务 |
-| `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
-| `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |
-| `selftest.py` | 44 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji、多窗口、密码掩码、RTL 视觉导航、亚像素/自动高度/布局戳、控件库、shaping 缓存淘汰） |
-| `.github/workflows/ci.yml` | CI：纯 Rust 单测（27 个）+ 示例构建 + headless 自测 + 跨平台 check + wasm32 check |
-| `practicality_test.py` | 实用性评价：headless 驱动 `demo_app` 全交互链路并截图 |
-| `mcp_server.py` | MCP stdio 服务器：把 App 的 AI 接口暴露为 agent 可调用的工具 |
-| `REVIEW.md` | 项目评审、同类框架对比与实用性评价 |
-| `run.bat` | 一键编译 + 拷贝 `hinoki.pyd` + 运行 demo；`run.bat selftest` 跑自测 |
+```
+                        ┌───────────────────────────────┐
+   Python / Rust 调用   │           Node 树              │  唯一事实来源
+  ┌─────────────────┐   │  id / role / label / value /   │
+  │ hinoki_api.py   │──▶│  bounds / children / ...       │
+  │ App.apply_patch │   └───────┬───────────┬───────────┘
+  │ Rust AppState   │           │           │
+  └─────────────────┘     ┌─────▼─────┐ ┌───▼───────────┐ ┌────────────────┐
+  AI / MCP / UIA / IME ──▶│DisplayList│ │semantic_tree  │ │AccessKit (UIA) │
+                          │  → wgpu   │ │ → AI / MCP    │ │  → 屏幕阅读器   │
+                          └───────────┘ └───────────────┘ └────────────────┘
+```
 
-## 构建与运行（Windows）
+## 快速开始（Windows）
 
-前置：Rust stable（cargo）、Python 3.9+（开发机上 Python 3.13 验证过）。
+前置：Rust stable（cargo）、Python 3.9+。
 
 ```bat
-run.bat            :: 编译并启动 demo
-run.bat selftest   :: 编译并运行 44 组自测
+:: 方式一：maturin 安装为 Python 扩展模块
+pip install maturin
+maturin develop --release
+python demo.py            :: 演示窗口（选区、IME、滚动、动画）
+python demo_app.py        :: 任务清单示例（事件驱动 patch、虚拟化）
+python selftest.py        :: 集成自测（HINOKI_HEADLESS_ONLY=1 跳过窗口/IME/UIA）
 
-:: 纯 Rust（不需要 Python）：
+:: 方式二：脚本一键构建（等价于 cargo build --release + 复制 dll 为 pyd）
+run.bat                   :: 编译并启动 demo
+run.bat selftest          :: 编译并运行自测
+
+:: 纯 Rust（不需要 Python）
 cargo run --release --example native --no-default-features
 ```
+
+Rust 单测与扩展构建：
+
+```bash
+cargo test --release --no-default-features   # 纯 Rust 单测
+cargo build --release                        # 带 Python 扩展（hinoki.dll）
+```
+
+> GNU 工具链下 debug 构建 cdylib 可能触发链接器 `export ordinal too large`；请用 `--release` 构建（CI 即如此）。
 
 接入 MCP（agent 可通过工具直接读写 UI）：
 
@@ -80,32 +65,53 @@ cargo run --release --example native --no-default-features
 }
 ```
 
-默认启用 `abi3-py39` + PyO3 extension-module，编译产物 `target/release/hinoki.dll` 复制为 `hinoki.pyd` 即可被 `import hinoki` 加载。
-若自定义了 `CARGO_TARGET_DIR` 环境变量，`run.bat` 会自动识别。
+## 能力概览
 
-环境变量（仅实时窗口，均须在 `App.start()` 前设置）：
-- `HINOKI_GPU=hardware`：默认 Windows 强制 `force_fallback_adapter`（即 WARP / “Microsoft Basic Render Driver” 软件光栅）。本机实测 DX12 与 Vulkan 的 `request_device` 在 Intel UHD 630 驱动上会崩溃，所以默认走 WARP；`HINOKI_GPU=hardware` 放开硬件适配器选择。
-- `HINOKI_BACKEND=vulkan` / `dx12` / `gl` / 逗号组合（`Backends::from_comma_list` 语法）：限定 `wgpu::Instance` 后端。本机硬件路径只有 `HINOKI_BACKEND=gl HINOKI_GPU=hardware` 可用（OpenGL 4.6，支持 dual-source blending）；该组合下内存/提交量显著低于 WARP。
-- `HINOKI_NO_DUAL=1`：调试用，强制单源降级着色器。
-- `HINOKI_DEBUG=1`：stderr 打印适配器与设备创建阶段（`[hinoki] ...`），用于排查驱动卡死/崩溃发生在 `request_device` 还是渲染阶段。
+| 领域 | 已实现（摘要） | 详情 |
+|---|---|---|
+| 渲染 / 文本 | SDF uber-quad 单 draw call、亚像素 AA、R8/RGBA 双图集、彩色 emoji、PNG 图片、sparkline | [docs/FEATURES.md §1](docs/FEATURES.md) |
+| 布局 / 控件 | 行/列 flex、wrap、grid、min/max 宽度、overlay 弹层、modal/menu；button/input/textarea/checkbox/switch/radio/slider/progress/tabs/dropdown/toast/stepper/file dialog 等 | [§2](docs/FEATURES.md) |
+| 输入 / IME | 中文 IME preedit/commit 分离、grapheme 编辑、撤销重做、RTL 视觉顺序导航、双击/三击选词选行、系统拖放 | [§3](docs/FEATURES.md) |
+| 窗口层 | 声明式 `WindowConfig`、无边框拖动/缩放、置顶/居中/图标、`WindowControls`/`FileDialog`/`MessageDialog` | [§4](docs/FEATURES.md) |
+| 无障碍 | AccessKit → UIA 角色/动作/TextRun、增量推送、`ax_tree()` 与语义树同构 | [§5](docs/FEATURES.md) |
+| AI / 自动化 | `inspect`/`diff_tree`/事务 patch/trace·replay/`bench_build`、MCP stdio 服务、多窗口、wasm 运行时 | [§6](docs/FEATURES.md) |
+| 安全 / 契约 | 密码字段全链路脱敏（含 trace/事件/diff）、`secret_value(id)` 显式取原值；树 id 唯一性校验、patch op 上限、失败原子回滚 | [§7](docs/FEATURES.md) |
+| 性能 | 脏帧门控、分桶 shaping 缓存 + LRU、布局戳复用、增量图集上传、节点级虚拟化 | [§8](docs/FEATURES.md) |
 
-**内存构成参考（Windows）**：默认 WARP 软件光栅会在进程提交里占数百 MB；换硬件后端（如上面的 GL 组合）后提交降到与普通 GPU 应用相当。系统字体库扫描（`FontSystem::new`）拿到的只是元数据，真正的大头是随包字体原始字节（MiSans Regular+Bold 约 16MB）与扩展模块本身；自绘字形图集恒定 1024²（R8 1MB + RGBA 4MB）。
+## 密码字段与隐私
 
-平台：Windows 实测；ubuntu/macOS 在 CI 中 `cargo check` + 单测；**wasm32-unknown-unknown 浏览器运行时已接入**（`cargo check --target wasm32-unknown-unknown --no-default-features` 通过；实际打包需 `rustup target add wasm32-unknown-unknown` 与 `cargo install wasm-bindgen-cli --version 0.2.130`，再运行 `web/build.ps1`，`python web/serve.py` 打开 `http://127.0.0.1:8000/`）。浏览器剪贴板为异步镜像语义（外部复制的内容需一次粘贴后进入镜像）。
+`password=True` 的输入在渲染、`dump_tree`、`inspect`、`diff_tree`、AX 树、事件（`change`/`submit`/`select`/IME）、`ime_state`、`selection_state`、trace 文件与 replay 中都只出现等长掩码 `•`；`diff_tree` 额外返回 `"redacted": [ids]`。受信任的宿主代码如需原始值，调用 `App.secret_value(id)`（不在 MCP 工具中暴露）。详见 [docs/FEATURES.md §7](docs/FEATURES.md)。
 
-## 关键排障备忘
+## 状态与限制
 
-1. **Windows 非主线程建窗口**：需 `EventLoopBuilderExtWindows::with_any_thread(true)`。
-2. **颜色发白**：surface 用非 sRGB 的 `Bgra8Unorm`（不要用 `Bgra8UnormSrgb`）。
-3. **字形位置/发虚**：cosmic-text `placement.top` 需取负（`gy - p.top`）；atlas UV 必须精确映射且 shelf 留 2px padding，否则相邻字形 bleeding 出横线。**GPU 字形/图片图元顶点不得外扩 skirt**（只有 SDF 形状需要 2px 外扩）：图元外扩会让线性采样夹紧在图集单元边缘，把最外圈抗锯齿纹素向外重复成 2px 重影（字形上下端发虚）。
-4. **preedit 高亮**：`glyph.start/end` 已是整段字节索引，不要再加 `preedit_start`；selection 字节索引需对齐 UTF-8 边界。
-5. **AccessKit 0.25**：角色名是 `Role::Label`（无 `StaticText`），方法 `set_label`；focus 通过 `TreeUpdate.focus` 字段；winit 0.30 用 `EventLoop::<AppEvent>::with_user_event()` + `create_proxy()`，Adapter 需 `accesskit_winit` feature `rwh_06`。
-6. **非滚动容器裁剪**：`clip=None` 代表不裁剪（不可当不可见剔除）；滚动条要在子项之后绘制避免被遮挡。
-7. **截图验证置顶**：后台窗口用 `SetWindowPos(hwnd, HWND_TOPMOST, ...)` 而非仅 `SetForegroundWindow`（后者受 Windows 焦点锁拦截）。
+- **平台**：Windows 实测；ubuntu/macOS 为 CI `cargo check` + Rust 单测；wasm32 为编译级检查 + 示例页（尚无浏览器端到端测试）。
+- **GPU 后端**：Windows 默认 WARP 软件光栅（规避部分 Intel 驱动 `request_device` 崩溃）；`HINOKI_GPU=hardware` 开启硬件，已验证 `HINOKI_BACKEND=gl HINOKI_GPU=hardware`。
+- **未完成**：虚拟化列表/表格数据绑定层、富文本编辑（当前 spans 只读）、真实微软拼音人工实测、完整控件库。
+- 部分历史性能数字是单机测量，请用 `App.bench_build()` 复测。
+- 版本号：`Cargo.toml` / `pyproject.toml` 为 `0.2.0`（里程碑 M3.5）。
 
-## 后续候选方向
+## 目录结构
 
-- 真实浏览器端到端验证（需 wasm-bindgen CLI 与 WebGPU/WebGL 适配器；当前为编译级验证 + 示例页）
-- 虚拟化列表/表格控件与数据绑定层
-- 富文本编辑（当前富文本为只读展示）
-- 接入真实微软拼音人工实测（自动化注入受 IMM 上下文限制，已用合成 preedit/commit 覆盖逻辑）
+| 路径 | 说明 |
+|---|---|
+| `src/model.rs` | `Node` 树、`PatchOp`、UTF-8 char 索引选区、布局与滚动、语义树/diff、校验与脱敏 |
+| `src/display.rs` | DisplayList 构建（含 preedit/选区/光标/滚动条/clip 裁剪）、图集、shaping 缓存、headless 光栅化 |
+| `src/renderer.rs` | wgpu + winit 事件循环、IME、键盘/鼠标编辑、滚动、AccessKit Adapter 与动作分发、窗口层 |
+| `src/access.rs` | AccessKit `TreeUpdate` 构建与无障碍树 JSON 投影 |
+| `src/lib.rs` | crate 入口：模块导出 + `python` feature 开关 + wasm 浏览器导出 |
+| `src/python.rs` | PyO3 `App` 绑定（Python API） |
+| `hinoki_api.py` | Python 声明式构造函数与组合组件 |
+| `demo.py` / `demo_app.py` | 演示窗口 / 任务清单示例 |
+| `selftest.py` | 集成自测（真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、像素断言等） |
+| `practicality_test.py` | headless 驱动 `demo_app` 全交互链路并截图 |
+| `mcp_server.py` | MCP stdio 服务器 |
+| `examples/` | `native.rs`（纯 Rust 窗口）、`device_probe.rs`（adapter 探测） |
+| `web/` | wasm 浏览器运行时示例页与构建脚本 |
+| `docs/FEATURES.md` | 完整特性、环境变量、排障备忘与已知限制 |
+| `docs/REVIEW.md` | 2026-12-23 的项目自评快照（历史文档，部分结论已过时） |
+| `.github/workflows/ci.yml` | CI：纯 Rust 单测 + 示例构建 + Python 扩展 + headless 自测 + 跨平台 check/wasm check |
+| `LICENSE` | MIT |
+
+## 许可
+
+[MIT](LICENSE) © 2026 LuoChen

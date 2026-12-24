@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.5,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "hinoki"
+version = "0.2.0"
+description = "Hinoki: Rust-native wgpu GUI core with Python declarative API and AI semantic tree"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "LuoChen", email = "Karl20070509@live.cn" }]
+keywords = ["gui", "wgpu", "accessibility", "ai"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+]
+
+[project.urls]
+Repository = "https://github.com/Kissshot-2003/hinoki"
+
+[tool.maturin]
+features = ["python"]
+module-name = "hinoki"

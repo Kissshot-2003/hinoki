@@ -12,12 +12,22 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Rustfmt check
+        run: cargo fmt --all -- --check
+
+      # Report clippy findings without failing the build until the existing
+      # backlog (31 warnings at v0.2.0) is paid down, then add `-- -D warnings`.
+      - name: Clippy (pure Rust lib)
+        run: cargo clippy --release --no-default-features --lib
 
       - name: Rust unit tests (pure Rust, no Python)
         run: cargo test --release --no-default-features
@@ -47,6 +57,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2
 

@@ -9,3 +9,12 @@ demo_app.png
 bench.png
 
 web/pkg/
+
+# Python packaging / test artifacts
+dist/
+build/
+*.egg-info/
+.venv/
+mcp_shots/
+pw_trace.jsonl
+pw_check.png
