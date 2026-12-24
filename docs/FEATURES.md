@@ -64,7 +64,9 @@
 - **密码字段全链路脱敏**：`password=True` 的输入在渲染、`dump_tree`、`inspect`、`diff_tree`、AX 树、UIA 值、事件（`change`/`submit`/`select`/IME）、IME 状态、`selection_state`、trace 文件与 replay 中都只出现等长掩码 `•`；`diff_tree` 额外输出 `"redacted": [ids]` 告知消费方某密码字段发生了变化。受信任的宿主代码如需原始值，显式调用 `App.secret_value(id)`。
 - **trace 可回放且不落明文**：trace 中 `tree` / `patch` / `ime_commit` / `event` 记录均为脱敏副本；掩码保持字符长度，因此回放后的可见语义视图与原会话一致。
 - **树校验**：`set_tree` 拒绝空 id 与重复 id（Python/wasm/Rust 入口一致）；`replay` 同样校验。
-- **Patch 校验**：`insert` 拒绝与现有树或自身子树重复的 id，失败时整批回滚（前置 op 一并撤销）；单次 patch 操作数上限 `MAX_PATCH_OPS = 4096`。
+- **Patch 校验**：`insert` 拒绝与现有树或自身子树重复的 id，失败时整批回滚（前置 op 一并撤销）；单次 patch 操作数上限 `MAX_PATCH_OPS = 4096`；`PatchOp::Insert.node` 与撤销日志节点装箱（`Box<Node>`），避免每个 op 都按最大变体分配。
+- **协议版本**：patch 载荷接受可选 `"version"`（当前 `PATCH_VERSION = 1`，缺省视为 1）；`0` 或高于支持的版本在任何 op 执行前即被拒绝（`unsupported patch version: N`）。
+- **幂等键**：patch 载荷接受可选 `"idempotency_key"`；已成功应用过的 key 再次提交时直接返回 `applied: false, duplicate: true`，不重复执行、不产生事件、不通知重绘、不写 trace。失败的回滚不会消耗 key（修正后可用同一 key 重试）；记忆窗口为最近 `IDEM_CAP = 256` 个 key 的 FIFO（`AppState.idem_seen`）。`apply_patch` 返回 `{ok, tx, ops, applied, duplicate, events}`。
 - **原子性**：所有校验失败都经由 `apply_ops` 的撤销日志回滚，不会留下半更新状态。
 
 ## 8. 性能工程

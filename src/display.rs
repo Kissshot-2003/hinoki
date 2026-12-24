@@ -1,6 +1,9 @@
 //! Unified display list: SDF uber-quad + R8 glyph atlas instances.
 //! Both the GPU pass and the headless CPU rasterizer consume the same `DisplayList`.
 
+// clippy 1.100 false positive: the thread_local initializer below already uses a const block.
+#![allow(clippy::missing_const_for_thread_local)]
+
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -221,7 +224,9 @@ impl Atlas {
     /// Decode a PNG once per process and cache the RGBA pixels (Arc: cache is global).
     fn load_image(path: &str) -> Option<std::sync::Arc<(Vec<u8>, u32, u32)>> {
         use std::sync::{Arc, Mutex, OnceLock};
-        static IMAGES: OnceLock<Mutex<HashMap<String, Arc<(Vec<u8>, u32, u32)>>>> = OnceLock::new();
+        type Pixels = (Vec<u8>, u32, u32);
+        type ImageCache = Mutex<HashMap<String, Arc<Pixels>>>;
+        static IMAGES: OnceLock<ImageCache> = OnceLock::new();
         let cache = IMAGES.get_or_init(|| Mutex::new(HashMap::new()));
         if let Some(hit) = cache.lock().unwrap().get(path) {
             return Some(hit.clone());
@@ -244,6 +249,12 @@ impl Atlas {
     }
 }
 
+impl Default for Atlas {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Decode an 8-bit PNG into RGBA8 pixels.
 fn decode_png_rgba(path: &str) -> Option<(Vec<u8>, u32, u32)> {
     let file = std::io::BufReader::new(std::fs::File::open(path).ok()?);
@@ -257,12 +268,16 @@ fn decode_png_rgba(path: &str) -> Option<(Vec<u8>, u32, u32)> {
     let rgba = match info.color_type {
         png::ColorType::Rgba => buf,
         png::ColorType::Rgb => buf
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .flat_map(|c| [c[0], c[1], c[2], 255])
             .collect(),
         png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
         png::ColorType::GrayscaleAlpha => buf
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .flat_map(|c| [c[0], c[0], c[0], c[1]])
             .collect(),
         png::ColorType::Indexed => {
@@ -467,11 +482,13 @@ impl Default for GlyphRasterizer {
     }
 }
 
+/// ((mask atlas generation, color atlas generation), glyph prims relative to the text origin)
+type GlyphPrimCache = Option<((u64, u64), Rc<Vec<Prim>>)>;
+
 /// A shaped text block plus its cached rasterized glyph quads.
 pub struct ShapedText {
     buffer: Buffer,
-    /// ((mask atlas generation, color atlas generation), glyph prims relative to the text origin)
-    glyphs: std::cell::RefCell<Option<((u64, u64), Rc<Vec<Prim>>)>>,
+    glyphs: std::cell::RefCell<GlyphPrimCache>,
 }
 
 impl std::ops::Deref for ShapedText {
@@ -720,7 +737,7 @@ impl ShapeCache {
             b.set_size(width, height);
             let segs = rich_segments(text, spans, base_fg);
             b.set_rich_text(
-                segs.iter().map(|(t, a)| (t.as_str(), a.clone())),
+                segs.iter().map(|(t, a)| (t.as_str(), *a)),
                 Attrs::new().family(Family::SansSerif),
                 Shaping::Advanced,
             );
@@ -732,6 +749,12 @@ impl ShapeCache {
         });
         self.insert(&q, rc.clone());
         rc
+    }
+}
+
+impl Default for ShapeCache {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -1479,19 +1502,17 @@ pub fn plan_input_text(
     } else if !focused {
         highlights.clear();
     }
-    let underline = preedit_span
-        .map(|(s, e)| {
-            let r = highlight_rects(&buffer, &display, s, e, x_origin, y_origin, line_h);
-            r.iter()
-                .fold(None, |acc: Option<(f32, f32)>, q| {
-                    Some(match acc {
-                        Some((a, b)) => (a.min(q[0]), b.max(q[0] + q[2])),
-                        None => (q[0], q[0] + q[2]),
-                    })
+    let underline = preedit_span.and_then(|(s, e)| {
+        let r = highlight_rects(&buffer, &display, s, e, x_origin, y_origin, line_h);
+        r.iter()
+            .fold(None, |acc: Option<(f32, f32)>, q| {
+                Some(match acc {
+                    Some((a, b)) => (a.min(q[0]), b.max(q[0] + q[2])),
+                    None => (q[0], q[0] + q[2]),
                 })
-                .map(|(a, b)| (a, y_origin + line_h - 2.0 * scale, b))
-        })
-        .flatten();
+            })
+            .map(|(a, b)| (a, y_origin + line_h - 2.0 * scale, b))
+    });
 
     InputTextPlan {
         buffer,

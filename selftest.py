@@ -86,6 +86,39 @@ def main():
     assert json.loads(app.dump_tree(True))["children"][0]["label"] == "AI 已接管"
     print("[PASS] atomic transaction rollback")
 
+    # 4b. patch protocol: schema version + idempotency key
+    res = json.loads(app.apply_patch(json.dumps({
+        "tx": "idem", "version": 1, "idempotency_key": "selftest-1",
+        "ops": [{"op": "set_label", "id": "title", "label": "幂等第一次"}]})))
+    assert res["applied"] is True and res["duplicate"] is False, res
+    res = json.loads(app.apply_patch(json.dumps({
+        "tx": "idem", "version": 1, "idempotency_key": "selftest-1",
+        "ops": [{"op": "set_label", "id": "title", "label": "不应生效"}]})))
+    assert res["applied"] is False and res["duplicate"] is True, res
+    assert json.loads(app.dump_tree(True))["children"][0]["label"] == "幂等第一次"
+    # a failed patch does not burn its key: the same key retried with valid ops applies
+    try:
+        app.apply_patch(json.dumps({"idempotency_key": "selftest-2", "ops": [
+            {"op": "set_label", "id": "ghost", "label": "x"}]}))
+        raise AssertionError("should have failed")
+    except ValueError:
+        pass
+    res = json.loads(app.apply_patch(json.dumps({
+        "idempotency_key": "selftest-2",
+        "ops": [{"op": "set_label", "id": "title", "label": "重试成功"}]})))
+    assert res["applied"] is True, res
+    # unknown schema versions are rejected before any op runs
+    for bad_version in (0, 2, 99):
+        try:
+            app.apply_patch(json.dumps({"version": bad_version, "ops": [
+                {"op": "set_label", "id": "title", "label": "不应生效"}]}))
+            raise AssertionError(f"version {bad_version} accepted")
+        except ValueError as e:
+            assert "unsupported patch version" in str(e)
+    assert json.loads(app.dump_tree(True))["children"][0]["label"] == "重试成功"
+    app.events()
+    print("[PASS] patch protocol: schema version guard + idempotency key")
+
     # 5. controls + programmatically patched state + scripted click
     app.apply_patch(patch("t2",
         {"op": "set_value", "id": "username", "value": "WorkBuddy"},

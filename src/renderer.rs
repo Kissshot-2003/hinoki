@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet, VecDeque},
     fs::File,
     io::Write,
     sync::{
@@ -30,7 +30,8 @@ use crate::display::{
 use crate::model::{
     apply_ops, byte_to_char, char_len, char_to_byte, default_tree, effective_sel, find, find_mut,
     get_prop, hit_test, layout, line_starts, max_input_chars, scroll_ancestor_of,
-    scrollbar_geometry, semantic_tree, set_prop, ImeState, Node, PatchOp, PatchRequest,
+    scrollbar_geometry, semantic_tree, set_prop, ImeState, Node, PatchEnvelope, PatchOp,
+    PatchRequest,
 };
 
 static CLIP_FALLBACK: OnceLock<Mutex<String>> = OnceLock::new();
@@ -370,6 +371,9 @@ impl From<AxEvent> for AppEvent {
 /// Cap on queued UI events so an unconsumed stream cannot grow without bound.
 const EVENT_CAP: usize = 1024;
 
+/// How many successful patch idempotency keys are remembered (FIFO window).
+pub const IDEM_CAP: usize = 256;
+
 pub struct AppState {
     pub tree: RwLock<Node>,
     pub events: Mutex<Vec<Value>>,
@@ -425,6 +429,10 @@ pub struct AppState {
     pub win_cmds: Mutex<Vec<String>>,
     /// Last observed window state: "normal" | "maximized" | "minimized".
     pub win_state: Mutex<String>,
+    /// Recently applied patch idempotency keys: (set, FIFO insertion order).
+    /// Bounded to `IDEM_CAP`; updated under `patch_lock` so concurrent commits
+    /// cannot interleave check-and-record.
+    pub idem_seen: Mutex<(HashSet<String>, VecDeque<String>)>,
 }
 
 /// Load `App`-registered fonts into a fresh FontSystem and apply the family
@@ -597,6 +605,7 @@ impl AppState {
             win_cfg: Mutex::new(WindowConfig::default()),
             win_cmds: Mutex::new(Vec::new()),
             win_state: Mutex::new("normal".into()),
+            idem_seen: Mutex::new((HashSet::new(), VecDeque::new())),
         }
     }
 
@@ -677,19 +686,49 @@ impl AppState {
     }
 }
 
-/// Single transactional commit path for AI patches, mouse/keyboard and AccessKit actions.
-pub fn commit_patch(state: &AppState, req: &PatchRequest) -> Result<Vec<Value>, String> {
-    commit_patch_inner(state, req, true)
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
-fn commit_patch_inner(
+/// Single transactional commit path for AI patches, mouse/keyboard and AccessKit actions.
+pub fn commit_patch(state: &AppState, req: &PatchRequest) -> Result<Vec<Value>, String> {
+    commit_patch_keyed(state, req, None, true).map(|(events, _)| events)
+}
+
+/// Entry point for externally supplied patches (Python / MCP / wasm agents):
+/// checks the schema version, deduplicates by `idempotency_key`, then commits
+/// through the shared atomic path. Returns `(events, applied)`; `applied == false`
+/// means the key had already succeeded and the ops were skipped (nothing was
+/// changed, notified or traced).
+pub fn commit_envelope(
+    state: &AppState,
+    env: &PatchEnvelope,
+) -> Result<(Vec<Value>, bool), String> {
+    env.validate_version()?;
+    commit_patch_keyed(state, &env.request, env.idempotency_key.as_deref(), true)
+}
+
+/// Core commit. When `key` is given and was already applied successfully, the
+/// request is acknowledged as a no-op. Keys are recorded only after a
+/// successful apply (a rejected patch does not burn its key) and kept in a
+/// bounded FIFO window.
+fn commit_patch_keyed(
     state: &AppState,
     req: &PatchRequest,
+    key: Option<&str>,
     record: bool,
-) -> Result<Vec<Value>, String> {
+) -> Result<(Vec<Value>, bool), String> {
     // Serialize commits: concurrent producers (AI thread, window thread)
     // must not interleave partial tree mutations.
     let _commit = state.patch_lock.lock().unwrap();
+    if let Some(key) = key {
+        let seen = state.idem_seen.lock().unwrap();
+        if seen.0.contains(key) {
+            return Ok((Vec::new(), false));
+        }
+    }
     let (w, h) = *state.viewport.read().unwrap();
     let mut events = Vec::new();
     let trace_data = {
@@ -705,6 +744,17 @@ fn commit_patch_inner(
         // Secrets (password fields) must never reach the trace on disk.
         record.then(|| crate::model::redacted_patch(&tree, req))
     };
+    if let Some(key) = key {
+        let mut seen = state.idem_seen.lock().unwrap();
+        if seen.0.insert(key.to_owned()) {
+            seen.1.push_back(key.to_owned());
+            while seen.0.len() > IDEM_CAP {
+                if let Some(old) = seen.1.pop_front() {
+                    seen.0.remove(&old);
+                }
+            }
+        }
+    }
     for e in &events {
         state.push_event(e.clone());
     }
@@ -712,7 +762,7 @@ fn commit_patch_inner(
         state.record_trace("patch", &data);
     }
     state.notify();
-    Ok(events)
+    Ok((events, true))
 }
 
 /// Single focus path; clears any pending IME composition on focus change.
@@ -1064,7 +1114,7 @@ pub fn commit_ime_text(state: &AppState, s: &str) -> (String, bool) {
         }],
     };
     // record=false: handle_ime records an explicit "ime_commit" trace entry instead.
-    let _ = commit_patch_inner(state, &req, false);
+    let _ = commit_patch_keyed(state, &req, None, false);
     let value = find(&state.tree.read().unwrap(), &id)
         .map(|n| n.value.clone())
         .unwrap_or_default();
@@ -1082,11 +1132,10 @@ fn focused_is_secret(state: &AppState) -> bool {
 
 /// Single IME event path shared by the real winit window and headless scripted input.
 pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
-    let ev;
-    match ime {
+    let ev = match ime {
         Ime::Enabled => {
             state.ime.lock().unwrap().active = true;
-            ev = Some(json!({"type": "ime_enabled"}));
+            Some(json!({"type": "ime_enabled"}))
         }
         Ime::Preedit(s, sel) => {
             {
@@ -1100,7 +1149,7 @@ pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
             } else {
                 s
             };
-            ev = Some(json!({"type": "ime_preedit", "text": shown}));
+            Some(json!({"type": "ime_preedit", "text": shown}))
         }
         Ime::Commit(s) => {
             let (value, changed) = commit_ime_text(state, &s);
@@ -1119,8 +1168,8 @@ pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
             // Traces carry the masked text; replaying it keeps the same visible
             // (bullet) length without ever storing the secret.
             state.record_trace("ime_commit", &json!({"text": shown_text}));
-            ev = Some(json!({"type": "ime_commit", "text": shown_text,
-                             "value": shown_value, "changed": changed}));
+            Some(json!({"type": "ime_commit", "text": shown_text,
+                             "value": shown_value, "changed": changed}))
         }
         Ime::Disabled => {
             {
@@ -1128,9 +1177,9 @@ pub fn handle_ime(state: &AppState, ime: Ime, window: Option<&Window>) {
                 im.active = false;
                 im.clear_preedit();
             }
-            ev = Some(json!({"type": "ime_disabled"}));
+            Some(json!({"type": "ime_disabled"}))
         }
-    }
+    };
     if let Some(e) = ev {
         state.record_trace("event", &e);
         state.push_event(e);
@@ -1460,7 +1509,7 @@ pub fn handle_edit_key(
         "escape" => {
             set_focus_inner(state, None);
             sync_ime(state, window);
-            return true;
+            true
         }
         "z" if ctrl => {
             if shift {
@@ -1468,11 +1517,11 @@ pub fn handle_edit_key(
             } else {
                 do_undo(state, window)
             }
-            return true;
+            true
         }
         "y" if ctrl => {
             do_redo(state, window);
-            return true;
+            true
         }
         "a" if ctrl => {
             let req = PatchRequest {
@@ -1485,14 +1534,14 @@ pub fn handle_edit_key(
             };
             let _ = commit_patch(state, &req);
             sync_ime(state, window);
-            return true;
+            true
         }
         "c" if ctrl => {
             if lo != hi {
                 let s: String = value.chars().skip(lo).take(hi - lo).collect();
                 clipboard_write(&s);
             }
-            return true;
+            true
         }
         "x" if ctrl => {
             if lo != hi {
@@ -1511,7 +1560,7 @@ pub fn handle_edit_key(
                 let _ = commit_patch(state, &req);
                 sync_ime(state, window);
             }
-            return true;
+            true
         }
         "v" if ctrl => {
             let clip = clipboard_read();
@@ -1529,7 +1578,7 @@ pub fn handle_edit_key(
                 let _ = commit_patch(state, &req);
                 sync_ime(state, window);
             }
-            return true;
+            true
         }
         "insert" | "space" => {
             if ctrl {
@@ -1556,7 +1605,7 @@ pub fn handle_edit_key(
                     sync_ime(state, window);
                 }
             }
-            return true;
+            true
         }
         "backspace" | "delete" => {
             let is_bs = k == "backspace";
@@ -1582,7 +1631,7 @@ pub fn handle_edit_key(
             };
             let _ = commit_patch(state, &req);
             sync_ime(state, window);
-            return true;
+            true
         }
         "enter" => {
             if multiline {
@@ -1609,7 +1658,7 @@ pub fn handle_edit_key(
                 state.notify();
             }
             sync_ime(state, window);
-            return true;
+            true
         }
         "left" | "right" | "home" | "end" | "up" | "down" => {
             // Visual (bidi-aware) movement: left/right follow visual order, up/down
@@ -1666,7 +1715,7 @@ pub fn handle_edit_key(
             };
             let _ = commit_patch(state, &req);
             sync_ime(state, window);
-            return true;
+            true
         }
         _ => false,
     }
@@ -3730,5 +3779,87 @@ mod tests {
             let _ = resize_cursor(dir);
         }
         assert!(resize_direction("center").is_none());
+    }
+
+    #[test]
+    fn patch_envelope_version_and_idempotency_key() {
+        let st = AppState::new();
+        let env: PatchEnvelope = serde_json::from_value(json!({
+            "tx": "ins",
+            "version": 1,
+            "idempotency_key": "k1",
+            "ops": [{"op": "insert", "parent": "root", "index": 0,
+                     "node": {"id": "new_node", "role": "text", "label": "one"}}]
+        }))
+        .unwrap();
+        let (evs, applied) = commit_envelope(&st, &env).unwrap();
+        assert!(applied && evs.is_empty());
+        assert_eq!(
+            find(&st.tree.read().unwrap(), "new_node").unwrap().label,
+            "one"
+        );
+
+        // Same key again: acknowledged as a no-op even though re-inserting would fail.
+        let (evs, applied) = commit_envelope(&st, &env).unwrap();
+        assert!(!applied && evs.is_empty());
+
+        // Same ops with a fresh key hit the duplicate-id check (atomic, tree intact).
+        let mut dup = env.clone();
+        dup.idempotency_key = Some("k2".into());
+        assert!(commit_envelope(&st, &dup)
+            .unwrap_err()
+            .contains("duplicate"));
+
+        // A rejected request must not burn its key: retry with valid ops succeeds.
+        let bad: PatchEnvelope = serde_json::from_value(json!({
+            "idempotency_key": "k3",
+            "ops": [{"op": "set_label", "id": "ghost", "label": "x"}]
+        }))
+        .unwrap();
+        assert!(commit_envelope(&st, &bad).is_err());
+        let good: PatchEnvelope = serde_json::from_value(json!({
+            "idempotency_key": "k3",
+            "ops": [{"op": "set_label", "id": "new_node", "label": "three"}]
+        }))
+        .unwrap();
+        assert!(commit_envelope(&st, &good).unwrap().1);
+        assert_eq!(
+            find(&st.tree.read().unwrap(), "new_node").unwrap().label,
+            "three"
+        );
+
+        // Unsupported schema versions are rejected before any op runs.
+        for bad_version in [0, 2, 99] {
+            let v: PatchEnvelope = serde_json::from_value(json!({
+                "version": bad_version,
+                "ops": [{"op": "set_label", "id": "new_node", "label": "nope"}]
+            }))
+            .unwrap();
+            let err = commit_envelope(&st, &v).unwrap_err();
+            assert!(err.contains("unsupported patch version"), "{err}");
+        }
+        assert_eq!(
+            find(&st.tree.read().unwrap(), "new_node").unwrap().label,
+            "three"
+        );
+
+        // Absent version means 1; keys past IDEM_CAP fall out of the FIFO window.
+        for i in 0..IDEM_CAP + 2 {
+            let e: PatchEnvelope = serde_json::from_value(json!({
+                "idempotency_key": format!("bulk-{i}"),
+                "ops": [{"op": "set_label", "id": "new_node", "label": format!("n{i}")}]
+            }))
+            .unwrap();
+            assert!(commit_envelope(&st, &e).unwrap().1);
+        }
+        let oldest: PatchEnvelope = serde_json::from_value(json!({
+            "idempotency_key": "bulk-0",
+            "ops": [{"op": "set_label", "id": "new_node", "label": "replayed"}]
+        }))
+        .unwrap();
+        assert!(
+            commit_envelope(&st, &oldest).unwrap().1,
+            "oldest key should be evicted"
+        );
     }
 }

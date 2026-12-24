@@ -8,7 +8,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的 GUI 框架。设计�
 
 - **唯一事实来源**：`Node` 树同时投影为三种消费视图，自测逐项断言语义树与 AX 树节点集合、bounds 相等——不需要维护两套模型。
 - **统一输入路径**：鼠标、键盘、IME、UIA 动作、AI patch、MCP 工具调用全部汇入 `commit_patch` / `dispatch_action` / `set_focus_inner`，并统一进 JSONL trace，可确定性回放。
-- **AI 原生**：`inspect` token 预算视图、`diff_tree` 差量、事务化 patch + 回滚、trace/replay、MCP server——agent 可以直接读、写、操作、截图 UI。
+- **AI 原生**：`inspect` token 预算视图、`diff_tree` 差量、事务化 patch + 回滚、带 `version` 与 `idempotency_key` 的 patch 协议、trace/replay、MCP server——agent 可以直接读、写、操作、截图 UI。
 - **自研渲染与文本内核**：单 pass WGSL SDF uber-quad、R8/RGBA 双图集、亚像素 AA（dual-source blending + 单源降级）、IME preedit/commit、grapheme 编辑、完整 RTL 视觉顺序导航、AccessKit 增量推送。
 
 ## 架构
@@ -75,7 +75,7 @@ cargo build --release                        # 带 Python 扩展（hinoki.dll）
 | 窗口层 | 声明式 `WindowConfig`、无边框拖动/缩放、置顶/居中/图标、`WindowControls`/`FileDialog`/`MessageDialog` | [§4](docs/FEATURES.md) |
 | 无障碍 | AccessKit → UIA 角色/动作/TextRun、增量推送、`ax_tree()` 与语义树同构 | [§5](docs/FEATURES.md) |
 | AI / 自动化 | `inspect`/`diff_tree`/事务 patch/trace·replay/`bench_build`、MCP stdio 服务、多窗口、wasm 运行时 | [§6](docs/FEATURES.md) |
-| 安全 / 契约 | 密码字段全链路脱敏（含 trace/事件/diff）、`secret_value(id)` 显式取原值；树 id 唯一性校验、patch op 上限、失败原子回滚 | [§7](docs/FEATURES.md) |
+| 安全 / 契约 | 密码字段全链路脱敏（含 trace/事件/diff）、`secret_value(id)` 显式取原值；树 id 唯一性校验、patch op 上限、schema `version` 守卫、`idempotency_key` 去重、失败原子回滚 | [§7](docs/FEATURES.md) |
 | 性能 | 脏帧门控、分桶 shaping 缓存 + LRU、布局戳复用、增量图集上传、节点级虚拟化 | [§8](docs/FEATURES.md) |
 
 ## 密码字段与隐私

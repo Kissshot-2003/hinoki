@@ -66,7 +66,6 @@ pub fn text_run_key(input_id: &str) -> String {
     format!("{input_id}\u{1f}text")
 }
 
-#[allow(clippy::too_many_arguments)]
 fn visit(
     node: &Node,
     is_root: bool,
@@ -74,7 +73,6 @@ fn visit(
     ids: &mut HashMap<String, u64>,
     rev: &mut HashMap<u64, String>,
     out: &mut Vec<(NodeId, AxNode)>,
-    focus: Option<&str>,
     scale: f64,
 ) -> u64 {
     let raw = match ids.get(&node.id) {
@@ -117,7 +115,6 @@ fn visit(
                 ids,
                 rev,
                 out,
-                focus,
                 scale,
             )));
         }
@@ -270,16 +267,7 @@ pub fn build_tree_update(state: &AppState) -> TreeUpdate {
 
     let mut nodes = Vec::with_capacity(tree.children.len() * 2 + 6);
     let mut rev = HashMap::new();
-    let root_raw = visit(
-        &tree,
-        true,
-        false,
-        &mut ids,
-        &mut rev,
-        &mut nodes,
-        focus.as_deref(),
-        scale,
-    );
+    let root_raw = visit(&tree, true, false, &mut ids, &mut rev, &mut nodes, scale);
     let focus_raw = focus
         .as_deref()
         .and_then(|k| ids.get(k).copied())

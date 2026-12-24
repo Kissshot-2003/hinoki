@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Nightly live-window run (real wgpu window, IME, UIA are checked here).
+    - cron: "0 18 * * *"
 
 jobs:
   windows:
@@ -24,10 +27,11 @@ jobs:
       - name: Rustfmt check
         run: cargo fmt --all -- --check
 
-      # Report clippy findings without failing the build until the existing
-      # backlog (31 warnings at v0.2.0) is paid down, then add `-- -D warnings`.
-      - name: Clippy (pure Rust lib)
-        run: cargo clippy --release --no-default-features --lib
+      - name: Clippy (pure Rust lib + tests, warnings denied)
+        run: cargo clippy --release --no-default-features --lib --tests -- -D warnings
+
+      - name: Clippy (default features: Python bindings, warnings denied)
+        run: cargo clippy --release --lib --tests -- -D warnings
 
       - name: Rust unit tests (pure Rust, no Python)
         run: cargo test --release --no-default-features
@@ -45,6 +49,42 @@ jobs:
           Copy-Item target/release/hinoki.dll hinoki.pyd
           python -m pip install --disable-pip-version-check pillow
           python -u selftest.py
+
+  windows-live:
+    # Real window / Win32 IME / UIA provider smoke test. The headless job above
+    # cannot exercise the GPU window path, so this runs the full selftest on a
+    # hosted Windows runner (WARP software raster by default). Informational on
+    # push (runner desktop/UIA availability varies); enforcing on the nightly
+    # schedule. Promote to always-enforcing once it has been stable.
+    if: github.event_name != 'pull_request'
+    continue-on-error: ${{ github.event_name != 'schedule' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build Python extension
+        run: cargo build --release
+
+      - name: Full selftest (window + IME + UIA groups)
+        run: |
+          Copy-Item target/release/hinoki.dll hinoki.pyd
+          python -m pip install --disable-pip-version-check pillow
+          python -u selftest.py
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-selftest-screenshots
+          path: "*.png"
+          if-no-files-found: ignore
 
   cross-platform-check:
     # Compile-level validation on the other desktop platforms (no window tests).

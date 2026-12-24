@@ -24,8 +24,8 @@ mod web {
 
     use wasm_bindgen::prelude::*;
 
-    use crate::model::{Node, PatchRequest};
-    use crate::renderer::{commit_patch, dispatch_action, handle_edit_key, AppState};
+    use crate::model::{Node, PatchEnvelope};
+    use crate::renderer::{commit_envelope, dispatch_action, handle_edit_key, AppState};
 
     static APP: OnceLock<Mutex<Arc<AppState>>> = OnceLock::new();
 
@@ -77,11 +77,14 @@ mod web {
     #[wasm_bindgen]
     pub fn hinoki_apply_patch(patch_json: &str) -> Result<String, JsValue> {
         let st = state();
-        let req: PatchRequest = serde_json::from_str(patch_json)
+        let env: PatchEnvelope = serde_json::from_str(patch_json)
             .map_err(|e| JsValue::from_str(&format!("invalid patch JSON: {e}")))?;
-        let ops = req.ops.len();
-        commit_patch(&st, &req).map_err(|e| JsValue::from_str(&format!("patch rejected: {e}")))?;
-        Ok(format!("{{\"ok\":true,\"ops\":{ops}}}"))
+        let ops = env.request.ops.len();
+        let (_, applied) = commit_envelope(&st, &env)
+            .map_err(|e| JsValue::from_str(&format!("patch rejected: {e}")))?;
+        Ok(format!(
+            "{{\"ok\":true,\"ops\":{ops},\"applied\":{applied}}}"
+        ))
     }
 
     /// Dispatch a semantic action (click / focus / set_value / ...).

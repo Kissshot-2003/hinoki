@@ -9,11 +9,11 @@ use serde_json::{json, Value};
 
 use crate::model::{
     apply_ops, budget_tree, diff_nodes_checked, effective_sel, find, is_secret, layout, mask_text,
-    redacted_tree, semantic_tree, validate_tree, PatchOp, PatchRequest,
+    redacted_tree, semantic_tree, validate_tree, PatchEnvelope, PatchOp, PatchRequest,
 };
 use crate::renderer::{
-    commit_ime_text, commit_patch, handle_edit_key, handle_ime, render_png, set_focus_inner,
-    AppState,
+    commit_envelope, commit_ime_text, commit_patch, handle_edit_key, handle_ime, render_png,
+    set_focus_inner, AppState,
 };
 
 #[pyclass]
@@ -91,15 +91,29 @@ impl App {
     }
 
     /// Transactional patch: all ops succeed or the tree stays unchanged.
+    /// Accepts the optional wire metadata `version` (schema version, default 1;
+    /// unknown versions are rejected) and `idempotency_key` (a request whose key
+    /// already succeeded returns `applied: false` without re-running its ops).
     fn apply_patch(&self, patch_json: &str) -> PyResult<String> {
-        let req: PatchRequest = serde_json::from_str(patch_json)
+        let env: PatchEnvelope = serde_json::from_str(patch_json)
             .map_err(|e| PyValueError::new_err(format!("invalid patch JSON: {e}")))?;
-        if let Err(e) = commit_patch(&self.state, &req) {
-            return Err(PyValueError::new_err(format!(
-                "patch rejected (rolled back): {e}"
-            )));
-        }
-        Ok(json!({"ok": true, "tx": req.tx, "ops": req.ops.len()}).to_string())
+        let (events, applied) = match commit_envelope(&self.state, &env) {
+            Ok(v) => v,
+            Err(e) => {
+                return Err(PyValueError::new_err(format!(
+                    "patch rejected (rolled back): {e}"
+                )))
+            }
+        };
+        Ok(json!({
+            "ok": true,
+            "tx": env.request.tx,
+            "ops": env.request.ops.len(),
+            "applied": applied,
+            "duplicate": !applied,
+            "events": events.len(),
+        })
+        .to_string())
     }
 
     /// Headless render: same frame source as the live window.

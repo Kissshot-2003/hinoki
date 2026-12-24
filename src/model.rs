@@ -1,3 +1,6 @@
+// clippy 1.100 false positive: the thread_local initializers below already use const blocks.
+#![allow(clippy::missing_const_for_thread_local)]
+
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
@@ -188,7 +191,8 @@ pub enum PatchOp {
     Insert {
         parent: String,
         index: Option<usize>,
-        node: Node,
+        /// Boxed: `Node` is far larger than the other op payloads.
+        node: Box<Node>,
     },
     Remove {
         id: String,
@@ -204,6 +208,39 @@ pub struct PatchRequest {
     pub tx: Option<String>,
     #[serde(default)]
     pub ops: Vec<PatchOp>,
+}
+
+/// Latest patch schema version understood by this build.
+pub const PATCH_VERSION: u32 = 1;
+
+/// Wire-level patch accepted from AI / MCP / wasm / Python callers: the core
+/// [`PatchRequest`] plus protocol metadata. Serializes flat, so a payload is
+/// still `{"tx": ..., "ops": [...]}` with two optional extra keys:
+/// - `version`: schema version, absent means 1; unknown versions are rejected
+///   before any op runs.
+/// - `idempotency_key`: caller-chosen token; re-sending a request whose key
+///   already succeeded is acknowledged as a no-op (see `commit_envelope`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PatchEnvelope {
+    #[serde(flatten)]
+    pub request: PatchRequest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idempotency_key: Option<String>,
+}
+
+impl PatchEnvelope {
+    /// Reject schema versions this build does not understand.
+    pub fn validate_version(&self) -> Result<(), String> {
+        let v = self.version.unwrap_or(PATCH_VERSION);
+        if v == 0 || v > PATCH_VERSION {
+            return Err(format!(
+                "unsupported patch version: {v} (supported: 1..={PATCH_VERSION})"
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Upper bound on ops per patch so a malformed or agent-authored patch cannot
@@ -318,10 +355,8 @@ pub fn redacted_patch(root: &Node, req: &PatchRequest) -> Value {
                         obj.insert("text".into(), json!(mask_text(text)));
                     }
                 }
-                PatchOp::Insert { node, .. } => {
-                    if contains_secret(node) {
-                        obj.insert("node".into(), redacted_tree_value(node));
-                    }
+                PatchOp::Insert { node, .. } if contains_secret(node) => {
+                    obj.insert("node".into(), redacted_tree_value(node));
                 }
                 _ => {}
             }
@@ -500,13 +535,16 @@ pub fn drag_of<'a>(root: &'a Node, target_id: &str) -> Option<&'a str> {
     walk(root, target_id, None)
 }
 
+/// (text, width bits, font size bits) -> wrapped visual line count.
+/// `None` until the first call: `HashMap::new()` is not const, so the map is
+/// created lazily inside the const-initialized `RefCell`.
+type WrapCache = std::cell::RefCell<Option<(HashMap<(String, u32, u32), usize>, usize)>>;
+
 thread_local! {
     /// Lazy per-thread shaper used only for wrapped text/input height measurement.
     static WRAP_FONT: std::cell::RefCell<Option<cosmic_text::FontSystem>> =
         const { std::cell::RefCell::new(None) };
-    /// (text, width bits, font size bits) -> wrapped visual line count.
-    static WRAP_CACHE: std::cell::RefCell<(HashMap<(String, u32, u32), usize>, usize)> =
-        std::cell::RefCell::new((HashMap::new(), 0));
+    static WRAP_CACHE: WrapCache = const { std::cell::RefCell::new(None) };
 }
 
 /// Number of visual lines `text` occupies at `width` pixels, measured with the
@@ -519,7 +557,8 @@ fn wrapped_line_count(text: &str, width: f32, size: f32) -> usize {
     let width = width.max(1.0);
     let key = (text.to_owned(), width.to_bits(), size.to_bits());
     WRAP_CACHE.with(|c| {
-        let mut c = c.borrow_mut();
+        let mut slot = c.borrow_mut();
+        let c = slot.get_or_insert_with(|| (HashMap::new(), 0));
         if let Some(&n) = c.0.get(&key) {
             return n;
         }
@@ -528,14 +567,15 @@ fn wrapped_line_count(text: &str, width: f32, size: f32) -> usize {
             let mut f = f.borrow_mut();
             let fs = f.get_or_insert_with(cosmic_text::FontSystem::new);
             let mut buf = cosmic_text::Buffer::new_empty(cosmic_text::Metrics::new(size, line_h));
-            let mut b = buf.borrow_with(fs);
-            b.set_size(Some(width), None);
-            b.set_text(
-                text,
-                cosmic_text::Attrs::new().family(cosmic_text::Family::SansSerif),
-                cosmic_text::Shaping::Advanced,
-            );
-            drop(b);
+            {
+                let mut b = buf.borrow_with(fs);
+                b.set_size(Some(width), None);
+                b.set_text(
+                    text,
+                    cosmic_text::Attrs::new().family(cosmic_text::Family::SansSerif),
+                    cosmic_text::Shaping::Advanced,
+                );
+            }
             buf.shape_until_scroll(fs, true);
             buf.layout_runs().count().max(1)
         });
@@ -1038,7 +1078,8 @@ enum Undo {
     Removed {
         parent: String,
         index: usize,
-        node: Node,
+        /// Boxed to keep `Undo` small (one journal entry per patch op).
+        node: Box<Node>,
     },
 }
 
@@ -1109,7 +1150,7 @@ fn rollback(root: &mut Node, undo: Vec<Undo>) {
             } => {
                 if let Some(p) = find_mut(root, &parent) {
                     let idx = index.min(p.children.len());
-                    p.children.insert(idx, node);
+                    p.children.insert(idx, *node);
                 }
             }
         }
@@ -1363,7 +1404,7 @@ fn apply_ops_inner(
                 let p =
                     find_mut(root, parent).ok_or_else(|| format!("missing parent: {parent}"))?;
                 let idx = index.unwrap_or(p.children.len()).min(p.children.len());
-                p.children.insert(idx, node.clone());
+                p.children.insert(idx, node.as_ref().clone());
                 undo.push(Undo::Inserted {
                     id: node.id.clone(),
                 });
@@ -1379,7 +1420,7 @@ fn apply_ops_inner(
                 undo.push(Undo::Removed {
                     parent,
                     index,
-                    node,
+                    node: Box::new(node),
                 });
             }
             PatchOp::Click { id } => {
@@ -1580,7 +1621,7 @@ pub fn diff_nodes(old: &Node, new: &Node) -> Vec<Value> {
 
 fn estimate_tokens(v: &Value) -> usize {
     serde_json::to_string(v)
-        .map(|s| (s.len() + 2) / 3)
+        .map(|s| s.len().div_ceil(3))
         .unwrap_or(0)
 }
 
@@ -1623,7 +1664,7 @@ fn build_budget(
     }
     let mut used = estimate_tokens(&out);
     let mut ordered: Vec<&Node> = node.children.iter().collect();
-    ordered.sort_by(|a, b| priority(a).cmp(&priority(b)));
+    ordered.sort_by_key(|a| priority(a));
     let mut kids = Vec::new();
     for c in ordered {
         let remaining = max_tokens.saturating_sub(used);
@@ -1776,11 +1817,11 @@ mod tests {
             PatchOp::Insert {
                 parent: "root".into(),
                 index: Some(0),
-                node: Node {
+                node: Box::new(Node {
                     id: "new".into(),
                     role: "text".into(),
                     ..Default::default()
-                },
+                }),
             },
             PatchOp::SetLabel {
                 id: "ghost".into(),
@@ -2023,11 +2064,11 @@ mod tests {
             PatchOp::Insert {
                 parent: "root".into(),
                 index: Some(0),
-                node: Node {
+                node: Box::new(Node {
                     id: "s".into(),
                     role: "text".into(),
                     ..Default::default()
-                },
+                }),
             },
         ];
         let mut evs = Vec::new();
@@ -2043,7 +2084,7 @@ mod tests {
         let ops = vec![PatchOp::Insert {
             parent: "root".into(),
             index: None,
-            node: Node {
+            node: Box::new(Node {
                 id: "x".into(),
                 role: "column".into(),
                 children: vec![
@@ -2059,7 +2100,7 @@ mod tests {
                     },
                 ],
                 ..Default::default()
-            },
+            }),
         }];
         let mut evs = Vec::new();
         assert!(apply_ops(&mut t, &ops, &mut evs)
