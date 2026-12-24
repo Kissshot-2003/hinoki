@@ -1,8 +1,6 @@
 # Hinoki
 
-[![crates.io](https://img.shields.io/crates/v/hinoki.svg)](https://crates.io/crates/hinoki)
-[![docs.rs](https://img.shields.io/docsrs/hinoki)](https://docs.rs/hinoki)
-[![license](https://img.shields.io/crates/l/hinoki.svg)](LICENSE)
+> 发布状态：完善中，暂未在 crates.io 发布（此前的 0.1.0–0.1.2 已全部撤回）。下一版本为 **0.2.0**。
 
 Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架原型。
 设计核心思想是 **UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
@@ -96,7 +94,7 @@ crate 默认 feature 为空，可作为纯 Rust 库直接依赖（MIT 许可，�
 
 ```toml
 [dependencies]
-hinoki = { path = "../hinoki" }          # 或发布后：hinoki = "0.1"
+hinoki = { path = "../hinoki" }          # 或发布后：hinoki = "0.2"
 ```
 
 ```rust

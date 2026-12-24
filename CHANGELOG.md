@@ -1,20 +1,28 @@
 # Changelog
 
-## 0.1.2 — 2026-12-24
+> **发布状态**：0.1.0 / 0.1.1 / 0.1.2 曾发布到 crates.io，因整体尚不完善已于 2026-12-24 全部撤回（yank），
+> GitHub Release 与标签同步删除。下一次发布将从 **0.2.0** 开始。
+
+## 0.2.0 — 未发布（完善中）
+
+在 0.1.2 基础上继续打磨，待整体完善后重新发布。已具备的基础：纯 Rust 默认构建、`App` / `Node` 高层 API、
+零 clippy 告警、`cargo fmt`、33 单测 + 5 doctest、CI 质量门禁。
+
+## 0.1.2 — 2026-12-24（已撤回）
 
 - 代码质量：`cargo clippy --all-targets -- -D warnings` 零告警（纯 Rust 与 `python` feature 均通过）；全仓 `cargo fmt` 统一格式。
 - 清理实现细节：移除 AX 遍历中未使用的 `focus` 参数；为 `Atlas` / `ShapeCache` / `AppState` 补 `Default`；
   使用 `as_chunks` / `div_ceil` / `sort_by_key` / `and_then` 等惯用写法；私有撤销日志 `Undo::Removed` 的 `Node` 装箱以缩小枚举。
 - CI：新增 `cargo fmt --check` 与 `cargo clippy -D warnings`（纯 Rust + `python` feature）步骤。
-- README 增加 crates.io / docs.rs / license 徽章。
+- README 增加 crates.io / docs.rs / license 徽章（后续已随撤回移除）。
 - 无 API 变更（`PatchOp::Insert.node` 保持 `Node` 类型，未做破坏性装箱）。
 
-## 0.1.1 — 2026-12-24
+## 0.1.1 — 2026-12-24（已撤回）
 
 - 文档清理：README 删除历史项目名与第三方框架引用；同步更新 `hinoki_api.py` 模块说明。
 - 纯文档修订，无 API 变更，0.1.0 可无感升级。
 
-## 0.1.0 — 2026-12-24
+## 0.1.0 — 2026-12-24（已撤回）
 
 首个发布到 crates.io 的版本。核心是「单 `Node` 树 → 三投影」的 `wgpu` GUI 内核
 （GPU 显示列表 / AI 语义树 / AccessKit 无障碍树），本版本重点是把内核作为 **Rust 库** 交付。

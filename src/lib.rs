@@ -8,8 +8,8 @@
 //! (PyO3) are opt-in through the `python` feature:
 //!
 //! ```toml
-//! hinoki = "0.1"                                    # Rust library (no Python)
-//! hinoki = { version = "0.1", features = ["python"] } # Python extension module
+//! hinoki = "0.2"                                    # Rust library (no Python)
+//! hinoki = { version = "0.2", features = ["python"] } # Python extension module
 //! ```
 //!
 //! ## Quick start (headless)
