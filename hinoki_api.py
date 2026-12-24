@@ -635,7 +635,8 @@ class WindowControls:
     events to `handle(app, ev)`.
     """
     def __init__(self, key="win", width=42, height=30, font_size=13, bg=None, fg=None,
-                 close_fg=None, radius=0.0, restore_glyph="□"):
+                 close_fg=None, radius=0.0, restore_glyph="□",
+                 buttons=("min", "max", "close")):
         self.key = key
         self.width = width
         self.height = height
@@ -645,26 +646,30 @@ class WindowControls:
         self.close_fg = close_fg or fg
         self.radius = radius
         self.restore_glyph = restore_glyph
+        # Subset/order of ("min", "max", "close"): compact dialogs often want
+        # only a close button while the main window keeps all three.
+        self.buttons = tuple(b for b in ("min", "max", "close") if b in tuple(buttons))
 
     def labels(self, maximized=False):
         return {"min": "─", "max": self.restore_glyph if maximized else "□", "close": "×"}
 
     def el(self, maximized=False):
         labels = self.labels(maximized)
-        # Fixed width: as a flex row child an explicit width keeps the three
-        # buttons flush right instead of stretching the bar across the leftover space.
-        bar = row(f"{self.key}_bar", width=self.width * 3, height=self.height, gap=0)
-        for name, label, tip in (
-            ("min", labels["min"], "最小化"),
-            ("max", labels["max"], "还原" if maximized else "最大化"),
-            ("close", labels["close"], "关闭"),
-        ):
+        # Fixed width: as a flex row child an explicit width keeps the buttons
+        # flush right instead of stretching the bar across the leftover space.
+        bar = row(f"{self.key}_bar", width=self.width * max(1, len(self.buttons)),
+                  height=self.height, gap=0)
+        for name, tip in (("min", "最小化"),
+                          ("max", "还原" if maximized else "最大化"),
+                          ("close", "关闭")):
+            if name not in self.buttons:
+                continue
             kw = dict(width=self.width, height=self.height, font_size=self.font_size,
                       radius=self.radius, tooltip=tip)
             if self.bg is not None:
                 kw["bg"] = self.bg
             kw["fg"] = self.close_fg if name == "close" else self.fg
-            bar.child(button(f"{self.key}_{name}", label, **kw))
+            bar.child(button(f"{self.key}_{name}", labels[name], **kw))
         return bar
 
     def handle(self, app, ev):

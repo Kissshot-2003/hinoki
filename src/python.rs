@@ -154,6 +154,11 @@ impl App {
         crate::renderer::set_window_decorations(&self.state, enabled);
     }
 
+    /// Allow or forbid user resizing (also disables the implicit frameless edge band).
+    fn set_window_resizable(&self, enabled: bool) {
+        crate::renderer::set_window_resizable(&self.state, enabled);
+    }
+
     /// Keep the window above normal windows (always-on-top).
     fn set_window_topmost(&self, enabled: bool) {
         crate::renderer::set_window_topmost(&self.state, enabled);
@@ -196,7 +201,9 @@ impl App {
         }).to_string()
     }
 
-    /// Drain user interaction events (click / hover / focus / change).
+    /// Drain user interaction events (click / hover / focus / change / key /
+    /// drag-and-drop: `{"type":"drop","paths":[...]}` per drop batch and
+    /// `{"type":"drop_hover","active":bool}` while files are dragged over).
     fn events(&self) -> String {
         serde_json::to_string(&self.state.take_events()).unwrap()
     }

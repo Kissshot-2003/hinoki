@@ -112,6 +112,11 @@ pub fn set_window_decorations(state: &AppState, enabled: bool) {
     state.notify();
 }
 
+pub fn set_window_resizable(state: &AppState, enabled: bool) {
+    state.win_cfg.lock().unwrap().resizable = enabled;
+    state.notify();
+}
+
 pub fn set_window_topmost(state: &AppState, enabled: bool) {
     state.win_cfg.lock().unwrap().topmost = enabled;
     state.notify();
@@ -2035,6 +2040,11 @@ struct WindowUnit {
     last_click: Option<(std::time::Instant, f32, f32, u8)>,
     /// wasm: `Gpu::new` is still awaiting the browser adapter/device.
     gpu_pending: bool,
+    /// Paths from a drop batch (winit emits one `DroppedFile` per path);
+    /// flushed as one `{"type":"drop","paths":[...]}` event in `about_to_wait`.
+    dropped: Vec<String>,
+    /// A drag is hovering over the window (`drop_hover` active event sent).
+    drop_hover: bool,
 }
 
 impl WindowUnit {
@@ -2044,7 +2054,29 @@ impl WindowUnit {
             last_cursor: (0.0, 0.0), last_cursor_icon: CursorIcon::Default, last_hover: None,
             modifiers: ModifiersState::empty(), drag_select: None, drag_scroll: None,
             last_tick: std::time::Instant::now(), last_click: None,
-            gpu_pending: false,
+            gpu_pending: false, dropped: Vec::new(), drop_hover: false,
+        }
+    }
+
+    /// Emit one `drop` event for the whole batch plus a `drop_hover` off
+    /// transition. Runs once per event-loop pass so multi-file drops arrive
+    /// as a single list instead of one event per file.
+    fn flush_dropped(&mut self) {
+        let paths = std::mem::take(&mut self.dropped);
+        let was_hover = self.drop_hover;
+        self.drop_hover = false;
+        if paths.is_empty() && !was_hover {
+            return;
+        }
+        if !paths.is_empty() {
+            self.state.push_event(json!({"type": "drop", "paths": paths}));
+        }
+        if was_hover {
+            self.state.push_event(json!({"type": "drop_hover", "active": false}));
+        }
+        self.state.dirty.store(true, Ordering::SeqCst);
+        if let Some(gpu) = self.gpu.as_ref() {
+            gpu.window.request_redraw();
         }
     }
 
@@ -2125,6 +2157,27 @@ impl WindowUnit {
             }
             WindowEvent::ModifiersChanged(m) => {
                 self.modifiers = m.state();
+            }
+            WindowEvent::HoveredFile(_) => {
+                // DragEnter lists every path at once: one hover-active event.
+                if !self.drop_hover {
+                    self.drop_hover = true;
+                    self.state.push_event(json!({"type": "drop_hover", "active": true}));
+                    self.state.dirty.store(true, Ordering::SeqCst);
+                    gpu.window.request_redraw();
+                }
+            }
+            WindowEvent::HoveredFileCancelled => {
+                if self.drop_hover {
+                    self.drop_hover = false;
+                    self.state.push_event(json!({"type": "drop_hover", "active": false}));
+                    self.state.dirty.store(true, Ordering::SeqCst);
+                    gpu.window.request_redraw();
+                }
+            }
+            WindowEvent::DroppedFile(path) => {
+                self.dropped.push(path.to_string_lossy().into_owned());
+                gpu.window.request_redraw();
             }
             WindowEvent::CursorMoved { position, .. } => {
                 let px = position.x as f32;
@@ -2573,6 +2626,14 @@ impl ApplicationHandler<AppEvent> for AppHandler {
         }
     }
 
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        // A whole batch of DroppedFile events has been delivered by now:
+        // publish it as one `drop` event (and clear any hover highlight).
+        for u in &mut self.windows {
+            u.flush_dropped();
+        }
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(pos) = self.windows.iter().position(|u| u.window_id == Some(id)) else {
             return;
@@ -2821,15 +2882,18 @@ mod tests {
         set_window_size(&st, 1150, 680);
         set_window_min_size(&st, Some(900), Some(560));
         set_window_decorations(&st, false);
+        set_window_resizable(&st, false);
         set_window_topmost(&st, true);
         center_window_now(&st);
         let c = st.win_cfg.lock().unwrap().clone();
         assert_eq!(c.title, "招标文件快速解压工具");
         assert_eq!((c.width, c.height), (1150, 680));
         assert_eq!((c.min_width, c.min_height), (Some(900), Some(560)));
-        assert!(!c.decorations && c.topmost && c.center_gen == 1);
+        assert!(!c.decorations && !c.resizable && c.topmost && c.center_gen == 1);
         set_window_min_size(&st, None, None);
+        set_window_resizable(&st, true);
         assert!(st.win_cfg.lock().unwrap().min_width.is_none());
+        assert!(st.win_cfg.lock().unwrap().resizable);
     }
 
     #[test]

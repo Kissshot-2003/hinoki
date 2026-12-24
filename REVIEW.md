@@ -459,3 +459,21 @@ GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blendin
 - **验证**：Rust 单测 **32 / 32**；fork 无窗口自测 **11 组全过**（原 7 组 + FileDialog files/folders、MessageDialog、窗口 API/标题栏 4 组；`test_after_extract.png`/`test_filedlg.png`/`test_final.png` 复核渲染）；实时 GL 窗口截图 `_out/diag_live.png`（无边框暗色）、`diag_live_filedlg.png`、`diag_live_msg.png`、`diag_live_max.png`、`diag_live_sized.png`。
 - **修正（按钮位置）**：`WindowControls.el()` 的按钮容器行原先未设宽度，作为标题栏 row 的弹性子项被分到 1/3 宽度，导致三按钮停在标题栏约 3/4 处而非右端；改为 `width=self.width * 3` 固定宽度后按钮贴齐右端。测试新增布局 bounds 断言（`win_close` 右缘贴 `titlebar` 右缘 ±1px，`win_max`/`win_min` 依次紧邻、垂直不越界）。
 - **已知限制**：无边框窗口的阴影/圆角依赖 winit 默认（未自绘 DWM 阴影）；`--auto` 紧凑小窗仍走原 Tk 入口；拖放（`DroppedFile`）未接；`FileDialog` 文件类型过滤为简单 fnmatch 扩展名，不支持复合过滤表达式；系统级剪贴板/文件管理器联动（如「在资源管理器中显示」）仍由应用调用 `os.startfile`。
+
+## 15. 第十四轮（2026-12-24）：系统拖放接入 + `--auto` 紧凑小窗迁移（无边框）
+
+- **核心增量（Rust）**：
+  - `WindowUnit` 新增 `dropped: Vec<String>`、`drop_hover: bool`；`handle_window_event` 处理 winit `HoveredFile` / `HoveredFileCancelled` / `DroppedFile`：拖入只在首次派发 `{"type":"drop_hover","active":true}`，离开/放下后派发 `false`；`DroppedFile` 逐路径累积，`AppHandler::about_to_wait` 调用 `flush_dropped()` 把整批合并成一个 `{"type":"drop","paths":[...]}` 事件（避免多文件拖放拆成 N 个事件），并清 hover、标脏、请求重绘。Windows 侧 winit 通过 `IDropTarget`（`Drop` 发 `DroppedFile`、`DragLeave` 发 `HoveredFileCancelled`）送入，与手写 Win32 `WM_DROPFILES` 无关。
+  - 新 API `App.set_window_resizable(bool)`（`renderer::set_window_resizable`）；原生对话框/小窗可固定尺寸（同时使无边框隐式边缘缩放带失效，因为缩放带条件是 `!decorations && resizable`）。
+  - 单测：`window_config_defaults_and_setters` 扩展断言 resizable false/true 差量；Rust 单测 **32 / 32**。
+- **`WindowControls`（`hinoki_api.py`）**：新增 `buttons=("min","max","close")` 子集参数（默认全部，向后兼容）；按钮条宽度按实际按钮数 `width * len(buttons)`，小窗仅 `("close",)` 也贴齐右缘。
+- **fork 主窗口拖放接入（`hinoki_gui.py`）**：`handle` 最前面处理 `drop_hover`（非运行且无模态时 toast「松开鼠标以添加文件」）与 `drop`（模态打开或解压中忽略/提示，否则 `add_paths(paths)` 批量加入、去重、按扩展名过滤并刷新计数/日志）。
+- **`--auto` 紧凑小窗迁移（替代 Tk `AutoRunner`）**：
+  - 新增 `HinokiAutoApp`：620×340、`set_window_decorations(False)`、`set_window_resizable(False)`、`set_window_topmost(True)`、`center_window()`、图标；自绘 30px 标题栏 `drag="window"` + `WindowControls(buttons=("close",))`；头部「自动解压」+ 版本副标题 + 取消按钮；主体「共 N 个文件，自动解压中…」/状态、进度条、圆角日志卡（cull 滚动 + 自动滚底 + 250 行上限）；后台线程与 `extract_tool.AutoRunner` 同语义（`run_batch(overwrite=True, ...)`、`--download` 附件下载、取消事件）。
+  - 完成后弹画布内 `MessageDialog("自动解压完成")`（成功/失败/取消 + 附件下载统计 + 失败附件预览；kind=success/warn/error 按退出码与成功数），关闭后按 `no_open` 决定是否 `os.startfile(last_dir)` 并退出；标题栏关闭或运行中取消按退出码 1 处理。
+  - `--quiet`：`_run_auto_quiet` 不建 `App`/窗口，同步执行并返回退出码；`run_auto_cli(argv)` 复用 `core._parse_args` / `_collect_cli_files`（无有效文件返回 2）。
+  - `run_hinoki.py`：`--auto` / `--download` 路由到 `run_auto_cli`（不再进 `runpy extract_tool.py`，也不依赖 tkinter）；`--install-menu` / `--uninstall-menu` / `--help` / `-h` 仍走原入口。
+- **验证**：
+  - fork headless 自测 **13 组全过**（新增第 11 组拖放事件：drop_hover toast、drop 批量加入/去重/非支持扩展名过滤、模态期间忽略；第 12 组 `--auto`：窗口配置 620×340/无边框/不可缩放/置顶/居中/图标、标题栏仅关闭且贴右缘、完成对话框文案/进度 100/日志、关闭取消退出码 1（门控批量入口）、`--quiet` CLI 退出码 0/1/2）；`_out/test_auto_done.png` 渲染复核。
+  - 实时 GL（`_diag_live.py` / `_diag_auto.py`）：主窗口 `drop_hover` 出现「松开鼠标以添加文件」toast、`drop` 事件加入 `drop_demo.zf`（计数 0→1、日志/状态更新，`diag_live_drop_hover.png`、`diag_live_drop.png`）；auto 小窗外部矩形 620×340（居中 650,370）、`WS_EX_TOPMOST` 为真、`resizable=false`、完成弹窗后点击「确定」窗口关闭、事件循环退出（`diag_auto.png`）。
+- **已知限制**：系统级 OLE 拖放由 winit `IDropTarget` 处理，自动化只能注入事件层验证（未做真实鼠标拖拽的 GUI 自动化）；`--auto` 小窗固定 620×340 不随 DPI 布局重排（逻辑像素经 winit 缩放）；标题栏无 DWM 系统阴影/圆角。
