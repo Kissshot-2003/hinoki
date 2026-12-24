@@ -487,3 +487,12 @@ GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blendin
 - **核心修复（真实拖放暴露）**：`WindowUnit::flush_dropped()` 原实现只看 `drop_hover` 就清悬停，导致 `HoveredFile` 后的下一个 `about_to_wait`（尚无 `DroppedFile`）误清悬停并误发 `drop_hover active=false`。改为仅在 `dropped` 非空时清悬停并合并发送 `drop` + `drop_hover(false)`；离开由 winit `HoveredFileCancelled` 负责 `drop_hover(false)`；悬停状态真实持续到放下或拖出。
 - **fork 界面修正**：`HinokiExtractApp` 跟踪 `_toast_text`，收到 `drop_hover(active=false)` 或 `drop` 时若当前是「松开鼠标以添加文件」toast 则立即关闭（`_clear_hover_toast`），避免落下后提示残留 2 秒。
 - **验证**：Rust 单测 **33 / 33**（新增 `flush_dropped_keeps_hover_and_batches_drop`：仅悬停空刷新不清 hover、批量 drop 只发 1 个事件并附带 hover off、无残留事件）；fork headless **13 组全过**；`_dragtest.py` 实时 GL PASS；`_diag_live.py`、`_diag_auto.py` 回归正常。
+
+## 17. 第十四轮补测 2（2026-12-24）：悬停提示改为墙钟到点自动收起
+
+- **fork `hinoki_gui.py`**：
+  - 原 toast 计时按 `pump()` 调用次数固定 `-0.03` 递减（速度随循环频率漂移，2.0s TTL 实测 ~1.5s 收起，且语义上像"等松手/离开才收起"）。现改为墙钟截止时间：`toast_msg()` 记 `_toast_until = time.monotonic() + ttl`，`pump()` 比较 `time.monotonic() >= _toast_until` 到点关闭并清空 `_toast_text`。
+  - 新增常量 `HOVER_HINT = "松开鼠标以添加文件"`、`HOVER_HINT_TTL = 1.8`；拖入首次 `drop_hover(active)` 时立即显示并开始计时，**不松开、不离开** 也会在 TTL 到点自动收起；`_clear_hover_toast()` 在离开/放下时仍提前收起（同步清 `_toast_until`）。
+- **验证**：
+  - headless 第 11 组：拖入后提示立即出现且 `_toast_until` 已武装 → 不注入任何 `drop`/`drop_hover(false)`，仅循环 `pump()` 真实等待，约 1.8s 自动收起（断言耗时区间、`_toast_until==0`、文件数不变）→ 再次拖入重新出现、离开立即收起；fork headless **13 组全过**。
+  - 真实 OLE 拖放 `_dragtest.py`：`on_hover` 保持左键按住、不松开，提示出现（`_out/drag_real_hover.png`）→ 1.92s 后自动收起（`_out/drag_real_hover_hidden.png`，此时事件仅 `['drop_hover']`，无 `drop`/`drop_hover false`）→ 随后松手仍正常 drop，2 个 `.zf` 加入、`.txt` 过滤（`_out/drag_real_drop.png`）。
