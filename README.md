@@ -1,9 +1,7 @@
 # Hinoki
 
-> 原名 **Vela**；因与已有项目重名，2026-12-24 起更名为 **Hinoki**（crate / Python 模块名 `hinoki`，环境变量前缀 `HINOKI_`，仓库 `Kissshot-2003/hinoki`）。
-
 Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架原型。
-设计吸收 Rune 的核心思想：**UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
+设计核心思想是 **UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
 
 ## 核心特性（当前进度 v3.5）
 

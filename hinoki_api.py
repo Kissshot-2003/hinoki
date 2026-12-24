@@ -1,4 +1,4 @@
-"""Rune-style declarative element builder for Hinoki (Python side)."""
+"""Declarative element builder for Hinoki (Python side)."""
 import json
 
 
