@@ -103,6 +103,11 @@ pub struct Node {
     /// Explicit [x, y, w, h] for overlay nodes (e.g. an anchored menu).
     #[serde(default)]
     pub anchor: Option<[f32; 4]>,
+    /// Frameless-window interaction on left press, inherited by non-interactive
+    /// descendants: `"window"` drags the window (double-click toggles maximize),
+    /// `"resize:e|w|n|s|ne|nw|se|sw"` drags that resize edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drag: Option<String>,
     /// Width constraints applied after flex/size resolution.
     #[serde(default)]
     pub min_width: Option<f32>,
@@ -265,6 +270,22 @@ pub fn scroll_ancestor_of(root: &Node, target_id: &str) -> Option<String> {
     fn walk(cur: &Node, target: &str, found_scroll: Option<&str>) -> Option<String> {
         let here = if cur.role == "scroll" { Some(cur.id.as_str()) } else { found_scroll };
         if cur.id == target { return here.filter(|id| *id != target).map(str::to_owned); }
+        cur.children.iter().find_map(|c| walk(c, target, here))
+    }
+    walk(root, target_id, None)
+}
+
+/// Window-drag property in effect over `target_id` (own `drag`, or inherited
+/// from the nearest non-interactive ancestor carrying one; interactive controls
+/// such as title-bar buttons stop the inheritance).
+pub fn drag_of<'a>(root: &'a Node, target_id: &str) -> Option<&'a str> {
+    fn walk<'a>(cur: &'a Node, target: &str, inherited: Option<&'a str>) -> Option<&'a str> {
+        let here = match &cur.drag {
+            Some(d) => Some(d.as_str()),
+            None if interactive(&cur.role) => None,
+            None => inherited,
+        };
+        if cur.id == target { return here; }
         cur.children.iter().find_map(|c| walk(c, target, here))
     }
     walk(root, target_id, None)
@@ -650,6 +671,9 @@ pub fn semantic_tree(node: &Node, compact: bool) -> Value {
     if let Some(p) = &node.image {
         out["image"] = json!(p);
     }
+    if let Some(d) = &node.drag {
+        out["drag"] = json!(d);
+    }
     if !node.spans.is_empty() {
         out["spans"] = json!(node.spans);
     }
@@ -931,6 +955,7 @@ pub fn default_tree() -> Node {
         wrap: false,
         overlay: false,
         anchor: None,
+        drag: None,
         min_width: None,
         max_width: None,
         columns: None,
@@ -985,7 +1010,7 @@ impl Default for Node {
             radius: 0.0, enabled: true,
             selection: None, multiline: false, password: false, scroll_y: 0.0, cull: false,
             tooltip: None, image: None, spans: Vec::new(),
-            wrap: false, overlay: false, anchor: None, min_width: None, max_width: None, columns: None,
+            wrap: false, overlay: false, anchor: None, drag: None, min_width: None, max_width: None, columns: None,
             children: Vec::new(), bounds: [0.0; 4],
             content_height: 0.0, scroll_max: 0.0, measured_h: 0.0, culled: false,
         }

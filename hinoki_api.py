@@ -42,6 +42,8 @@ class El:
             "columns": kw.get("columns"),
             "children": [],
         }
+        if kw.get("drag"):
+            self.data["drag"] = kw["drag"]
 
     def child(self, *children):
         for c in children:
@@ -592,3 +594,580 @@ class Tabs:
         self.active = i
         sync_children(app, f"{self.key}_bar", self._tabs())
         return True
+
+
+# ---------------------------------------------------------------------------
+# Frameless window chrome + in-canvas dialogs (replace OS-drawn frames and
+# native message boxes / file pickers with nodes from the same semantic tree)
+# ---------------------------------------------------------------------------
+import fnmatch
+import os
+
+
+def _overlay_ids_present(app, ids):
+    return [i for i in ids if find_node(app, i) is not None]
+
+
+def _insert_overlays(app, parent_id, ids, els, tx):
+    """Atomically (re)place overlay nodes at the end of `parent_id`'s children."""
+    ops = [{"op": "remove", "id": nid} for nid in _overlay_ids_present(app, ids)]
+    root = find_node(app, parent_id) or {}
+    n = len([c for c in root.get("children", []) if c.get("id") not in ids])
+    for e in els:
+        ops.append({"op": "insert", "parent": parent_id, "index": n, "node": e.data})
+        n += 1
+    if ops:
+        app.apply_patch(patch(tx, *ops))
+
+
+def _remove_overlays(app, ids, tx):
+    ops = [{"op": "remove", "id": nid} for nid in _overlay_ids_present(app, ids)]
+    if ops:
+        app.apply_patch(patch(tx, *ops))
+
+
+class WindowControls:
+    """Minimize / maximize-restore / close buttons for a frameless window.
+
+    Put `drag="window"` on the title-bar row: the framework drags the window
+    from there and double-click toggles maximize. Interactive roles stop the
+    drag inheritance, so these buttons stay clickable. Forward interaction
+    events to `handle(app, ev)`.
+    """
+    def __init__(self, key="win", width=42, height=30, font_size=13, bg=None, fg=None,
+                 close_fg=None, radius=0.0, restore_glyph="□"):
+        self.key = key
+        self.width = width
+        self.height = height
+        self.font_size = font_size
+        self.bg = bg
+        self.fg = fg
+        self.close_fg = close_fg or fg
+        self.radius = radius
+        self.restore_glyph = restore_glyph
+
+    def labels(self, maximized=False):
+        return {"min": "─", "max": self.restore_glyph if maximized else "□", "close": "×"}
+
+    def el(self, maximized=False):
+        labels = self.labels(maximized)
+        bar = row(f"{self.key}_bar", height=self.height, gap=0)
+        for name, label, tip in (
+            ("min", labels["min"], "最小化"),
+            ("max", labels["max"], "还原" if maximized else "最大化"),
+            ("close", labels["close"], "关闭"),
+        ):
+            kw = dict(width=self.width, height=self.height, font_size=self.font_size,
+                      radius=self.radius, tooltip=tip)
+            if self.bg is not None:
+                kw["bg"] = self.bg
+            kw["fg"] = self.close_fg if name == "close" else self.fg
+            bar.child(button(f"{self.key}_{name}", label, **kw))
+        return bar
+
+    def handle(self, app, ev):
+        if ev.get("type") != "click":
+            return False
+        action = {
+            f"{self.key}_min": "minimize",
+            f"{self.key}_max": "toggle_maximize",
+            f"{self.key}_close": "close",
+        }.get(ev.get("id", ""))
+        if action is None:
+            return False
+        app.window_action(action)
+        return True
+
+
+class FileDialog:
+    """In-canvas file / folder picker that replaces the OS file dialog window.
+
+    Rendered as overlay nodes inside the app's own window, so the picker is
+    drawn, accessibility-exposed and headless-testable from the same tree.
+    Usage: `dlg = FileDialog(mode="files", patterns=["*.zf"]); dlg.show(app)`;
+    feed every interaction event to `dlg.handle(app, ev)` while `dlg.open`;
+    once `open` turns False, `dlg.result` is the chosen path list ([] = cancel).
+
+    Theme keys (hex): bg, fg, muted, card, border, accent, accent_fg, danger,
+    selected, title_bg.
+    """
+    DEFAULT_THEME = dict(bg="#FFFFFF", fg="#141E33", muted="#5B6678", card="#F4F6FA",
+                         border="#D5DCE8", accent="#216EEA", accent_fg="#FFFFFF",
+                         danger="#C0392B", selected="#E3EEFF", title_bg="#F4F6FA")
+
+    def __init__(self, key="filedlg", mode="files", title=None, start_dir=None,
+                 patterns=None, width=760, height=480, theme=None, parent="root"):
+        self.key = key
+        self.mode = mode if mode in ("files", "folders") else "files"
+        self.title = title or ("选择文件" if self.mode == "files" else "选择文件夹")
+        self.patterns = [p.lower() for p in (patterns or ["*.*"])]
+        self.width = width
+        self.height = height
+        self.t = dict(self.DEFAULT_THEME, **(theme or {}))
+        self.parent = parent
+        self.open = False
+        self.result = None
+        self.selected = set()
+        self.view = []          # [(name, path, is_dir, size)] as shown
+        self.error = ""
+        cwd = start_dir or os.getcwd()
+        if os.path.isfile(cwd):
+            cwd = os.path.dirname(cwd)
+        self.cwd = os.path.abspath(cwd if os.path.isdir(cwd) else os.getcwd())
+        self.path_text = self.cwd
+        self.places = self._places()
+        self._scan()
+
+    # ---- filesystem ----
+    def _places(self):
+        out = []
+
+        def add(label, path):
+            if path and os.path.isdir(path):
+                ap = os.path.abspath(path)
+                if all(ap.lower() != q.lower() for _, q in out):
+                    out.append((label, ap))
+
+        home = os.path.expanduser("~")
+        add("主目录", home)
+        add("桌面", os.path.join(home, "Desktop"))
+        add("当前目录", os.getcwd())
+        if os.name == "nt":
+            try:
+                import ctypes
+                mask = ctypes.windll.kernel32.GetLogicalDrives()
+                for i, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
+                    if mask & (1 << i):
+                        add(f"{ch}: 盘", f"{ch}:\\")
+            except Exception:
+                for ch in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+                    add(f"{ch}: 盘", f"{ch}:\\")
+        elif os.path.isdir("/"):
+            add("根目录 /", "/")
+        return out
+
+    def _scan(self):
+        dirs, files, err = [], [], ""
+        try:
+            with os.scandir(self.cwd) as it:
+                for e in it:
+                    name = e.name
+                    if name.startswith("."):
+                        continue
+                    try:
+                        is_dir = e.is_dir()
+                    except OSError:
+                        continue
+                    if is_dir:
+                        dirs.append((name, e.path, True, 0))
+                    elif self.mode == "files":
+                        low = name.lower()
+                        if any(fnmatch.fnmatch(low, pat) for pat in self.patterns):
+                            try:
+                                size = e.stat().st_size
+                            except OSError:
+                                size = 0
+                            files.append((name, e.path, False, size))
+        except OSError as ex:
+            err = f"无法读取目录: {ex}"
+        dirs.sort(key=lambda x: x[0].lower())
+        files.sort(key=lambda x: x[0].lower())
+        self.view = dirs + files
+        self.error = err
+
+    def _navigate(self, path):
+        path = os.path.abspath(path)
+        if not os.path.isdir(path):
+            self.error = f"目录不存在: {path}"
+            return False
+        old = (self.cwd, self.path_text, self.view, self.error)
+        self.cwd = path
+        self.path_text = path
+        self.selected.clear()
+        self._scan()
+        if self.error:
+            self.cwd, self.path_text, self.view, self.error = old
+            return False
+        return True
+
+    # ---- rendering ----
+    def _els(self):
+        t, k = self.t, self.key
+        hx = hex_color
+        body_h = self.height - 38 - 1 - 1 - 48
+        list_h = max(60, body_h - 80)
+        card = col(k, gap=0, padding=0, bg=hx(t["bg"]), radius=10,
+                   width=self.width, height=self.height, overlay=True)
+        head = row(f"{k}_head", height=38, gap=8, padding=8, bg=hx(t["title_bg"]))
+        head.child(text(f"{k}_title", self.title, height=22, font_size=14, fg=hx(t["fg"]),
+                        spans=[span(0, 9999, bold=True)]))
+        head.child(button(f"{k}_close", "×", width=30, height=22, font_size=13,
+                          bg=hx(t["title_bg"]), fg=hx(t["muted"]), radius=6, tooltip="取消"))
+        card.child(head)
+        card.child(col(f"{k}_sep1", height=1, bg=hx(t["border"])))
+
+        body = row(f"{k}_body_row", height=body_h, gap=0)
+        places = col(f"{k}_places", width=142, height=body_h, gap=2, padding=8, bg=hx(t["card"]))
+        places.child(text(f"{k}_places_title", "位置", height=20, font_size=11, fg=hx(t["muted"])))
+        for i, (label, path) in enumerate(self.places):
+            short = label if len(label) <= 10 else label[:9] + "…"
+            places.child(button(f"{k}_place_{i}", short, width=126, height=24, font_size=12,
+                                bg=hx(t["card"]), fg=hx(t["fg"]), radius=5, tooltip=path))
+        body.child(places)
+        body.child(col(f"{k}_vsep", width=1, height=body_h, bg=hx(t["border"])))
+
+        main = col(f"{k}_main", gap=6, padding=10)
+        tb = row(f"{k}_toolbar", height=30, gap=6)
+        tb.child(button(f"{k}_up", "↑ 上级", width=76, height=30, font_size=12,
+                        bg=hx(t["card"]), fg=hx(t["fg"]), radius=6, tooltip="上一级目录"))
+        tb.child(input(f"{k}_path", self.path_text, height=30, font_size=12, fg=hx(t["fg"]),
+                       radius=6))
+        main.child(tb)
+
+        lst = scroll(f"{k}_list", height=list_h, bg=hx(t["card"]), radius=6,
+                     padding=4, gap=1, cull=True)
+        if not self.view:
+            lst.child(text(f"{k}_empty", "（此目录没有可选项）", font_size=12,
+                           fg=hx(t["muted"]), padding=6))
+        for i, (name, path, is_dir, size) in enumerate(self.view):
+            sel = path in self.selected
+            r = row(f"{k}_row_{i}", height=26, gap=6,
+                    bg=hx(t["selected"]) if sel else None)
+            if is_dir and self.mode == "folders":
+                r.child(button(f"{k}_open_{i}", "›", width=22, height=24, font_size=14,
+                               bg=hx(t["card"]), fg=hx(t["muted"]), radius=4, tooltip="打开此文件夹"))
+            label = ("› " + name) if is_dir else name
+            r.child(text(f"{k}_item_{i}", label, height=24, font_size=12,
+                         fg=hx(t["accent"]) if sel else hx(t["fg"]), tooltip=path))
+            if not is_dir:
+                r.child(text(f"{k}_size_{i}", _fmt_size(size), width=72, height=24,
+                             font_size=11, fg=hx(t["muted"])))
+            lst.child(r)
+        main.child(lst)
+
+        if self.error:
+            status, scolor = self.error, t["danger"]
+        else:
+            status = f"已选 {len(self.selected)} 项 · 共 {len(self.view)} 项"
+            scolor = t["muted"]
+        main.child(text(f"{k}_status", status, height=18, font_size=11, fg=hx(scolor)))
+        body.child(main)
+        card.child(body)
+
+        card.child(col(f"{k}_sep2", height=1, bg=hx(t["border"])))
+        foot = row(f"{k}_foot", height=48, gap=8, padding=9)
+        hint = ("单击选择文件（可多选）· Enter 确认 · Esc 取消" if self.mode == "files"
+                else "单击选择文件夹（可多选），› 进入 · Enter 确认 · Esc 取消")
+        foot.child(text(f"{k}_hint", hint, height=30, font_size=11, fg=hx(t["muted"])))
+        foot.child(col(f"{k}_spacer", height=1))
+        foot.child(button(f"{k}_cancel", "取消", width=84, height=30, font_size=12,
+                          bg=hx(t["card"]), fg=hx(t["fg"]), radius=6))
+        foot.child(button(f"{k}_ok", "确定", width=96, height=30, font_size=13,
+                          bg=hx(t["accent"]), fg=hx(t["accent_fg"]), radius=6,
+                          spans=[span(0, 9999, bold=True)]))
+        card.child(foot)
+
+        backdrop = El(f"{k}_backdrop", "column", bg=[0.0, 0.0, 0.0, 0.45], overlay=True)
+        return [backdrop, card]
+
+    def els(self):
+        return self._els()
+
+    # ---- open / close ----
+    def _ids(self):
+        return (f"{self.key}_backdrop", self.key)
+
+    def show(self, app):
+        self.open = True
+        self.result = None
+        self.selected.clear()
+        self.path_text = self.cwd
+        self.error = ""
+        self._scan()
+        if self.error and not self.view:
+            for p in (os.path.expanduser("~"), os.getcwd(), os.path.abspath(os.sep)):
+                if os.path.isdir(p):
+                    self.cwd = p
+                    self.path_text = p
+                    self.error = ""
+                    self._scan()
+                    break
+        self._sync(app, focus=f"{self.key}_path")
+
+    def _sync(self, app, focus=None):
+        _insert_overlays(app, self.parent, self._ids(), self._els(), f"{self.key}-sync")
+        if focus:
+            app.set_focus(focus)
+
+    def cancel(self, app):
+        self.result = []
+        self._close(app)
+
+    def _close(self, app):
+        self.open = False
+        _remove_overlays(app, self._ids(), f"{self.key}-close")
+        try:
+            app.set_focus(None)
+        except Exception:
+            pass
+
+    def _finish(self, app, paths):
+        self.result = list(paths)
+        self._close(app)
+
+    # ---- actions ----
+    def confirm(self, app):
+        if self.selected:
+            self._finish(app, sorted(self.selected))
+            return True
+        raw = self.path_text.strip().strip('"')
+        p = os.path.abspath(raw if os.path.isabs(raw) else os.path.join(self.cwd, raw)) if raw else ""
+        if self.mode == "files":
+            if p and os.path.isfile(p):
+                self._finish(app, [p])
+                return True
+            if p and os.path.isdir(p):
+                self._navigate(p)
+                self._sync(app, focus=f"{self.key}_path")
+                return False
+            self.error = "请选择文件" if not self.error else self.error
+            self._sync(app, focus=f"{self.key}_path")
+            return False
+        # folders: confirm the explicit path or, like the OS picker, the cwd
+        if p and os.path.isdir(p):
+            self._finish(app, [p])
+            return True
+        if os.path.isdir(self.cwd):
+            self._finish(app, [self.cwd])
+            return True
+        self.error = "请选择文件夹"
+        self._sync(app, focus=f"{self.key}_path")
+        return False
+
+    def _submit_path(self, app):
+        raw = self.path_text.strip().strip('"')
+        if not raw:
+            self.error = "请输入路径"
+            self._sync(app, focus=f"{self.key}_path")
+            return
+        p = os.path.abspath(raw if os.path.isabs(raw) else os.path.join(self.cwd, raw))
+        if os.path.isdir(p):
+            self._navigate(p)
+            self._sync(app, focus=f"{self.key}_path")
+        elif os.path.isfile(p) and self.mode == "files":
+            self._finish(app, [p])
+        else:
+            self.error = f"路径不存在: {raw}"
+            self._sync(app, focus=f"{self.key}_path")
+
+    def _toggle(self, app, path):
+        if path in self.selected:
+            self.selected.discard(path)
+        else:
+            self.selected.add(path)
+        self.error = ""
+        self._sync(app, focus=f"{self.key}_ok" if self.selected else None)
+
+    def handle(self, app, ev):
+        """Route one interaction event; returns True when the dialog consumed it."""
+        if not self.open:
+            return False
+        kind, eid = ev.get("type"), ev.get("id", "")
+        k = self.key
+        if kind == "key" and ev.get("key") == "escape":
+            self.cancel(app)
+            return True
+        if kind == "change" and eid == f"{k}_path":
+            self.path_text = ev.get("value", "")
+            return True
+        if kind == "submit" and eid == f"{k}_path":
+            self.path_text = ev.get("value", "")
+            self._submit_path(app)
+            return True
+        if kind != "click":
+            return isinstance(eid, str) and eid.startswith(k)
+        if eid in (f"{k}_cancel", f"{k}_close", f"{k}_backdrop"):
+            self.cancel(app)
+            return True
+        if eid == f"{k}_ok":
+            self.confirm(app)
+            return True
+        if eid == f"{k}_up":
+            cur = self.cwd.rstrip("\\/")
+            parent = os.path.dirname(cur) if cur else self.cwd
+            if parent and os.path.normcase(parent) != os.path.normcase(self.cwd):
+                self._navigate(parent)
+                self._sync(app, focus=f"{k}_path")
+            return True
+        if eid.startswith(f"{k}_place_"):
+            try:
+                i = int(eid[len(k) + len("_place_"):])
+            except ValueError:
+                return True
+            if 0 <= i < len(self.places):
+                if self._navigate(self.places[i][1]):
+                    self._sync(app, focus=f"{k}_path")
+                else:
+                    self._sync(app, focus=f"{k}_path")
+            return True
+        if eid.startswith(f"{k}_open_"):
+            try:
+                i = int(eid[len(k) + len("_open_"):])
+            except ValueError:
+                return True
+            if 0 <= i < len(self.view) and self.view[i][2]:
+                self._navigate(self.view[i][1])
+                self._sync(app, focus=f"{k}_path")
+            return True
+        if eid.startswith(f"{k}_item_"):
+            try:
+                i = int(eid[len(k) + len("_item_"):])
+            except ValueError:
+                return True
+            if 0 <= i < len(self.view):
+                name, path, is_dir, _size = self.view[i]
+                if is_dir and self.mode == "files":
+                    self._navigate(path)
+                    self._sync(app, focus=f"{k}_path")
+                elif is_dir and self.mode == "folders":
+                    self._toggle(app, path)
+                elif not is_dir:
+                    self._toggle(app, path)
+            return True
+        return True
+
+
+def _fmt_size(n):
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return ""
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024.0
+    return ""
+
+
+MESSAGE_KINDS = {
+    "info": ("●", "#216EEA"),
+    "success": ("✓", "#15803D"),
+    "warn": ("⚠", "#B45309"),
+    "error": ("✗", "#C0392B"),
+}
+
+
+class MessageDialog:
+    """In-canvas modal message box replacing OS MessageBox / Tk messagebox.
+
+    `buttons` is a list of `(id, label, style)` (style: "primary" | "default" |
+    "danger"). After a button click or Escape, `open` becomes False and
+    `result` holds the button id ("cancel" for Escape / backdrop). Include
+    `els()` in a rebuilt tree while `open` to keep it on screen across rebuilds.
+    Theme keys (hex): bg, fg, muted, card, border, accent, accent_fg, danger,
+    plus optional kind accents info / success / warn used for the head glyph.
+    """
+    DEFAULT_THEME = dict(bg="#FFFFFF", fg="#141E33", muted="#5B6678", card="#F4F6FA",
+                         border="#D5DCE8", accent="#216EEA", accent_fg="#FFFFFF", danger="#C0392B",
+                         info="#216EEA", success="#15803D", warn="#B45309")
+
+    def __init__(self, key="msg", width=440, theme=None, parent="root"):
+        self.key = key
+        self.width = width
+        self.t = dict(self.DEFAULT_THEME, **(theme or {}))
+        self.parent = parent
+        self.open = False
+        self.result = None
+        self.title = ""
+        self.message = ""
+        self.kind = "info"
+        self.buttons = []
+        self.dismissable = True
+
+    def _ids(self):
+        return (f"{self.key}_backdrop", self.key)
+
+    def els(self):
+        t, k = self.t, self.key
+        hx = hex_color
+        glyph, color = MESSAGE_KINDS.get(self.kind, MESSAGE_KINDS["info"])
+        color = t.get("danger" if self.kind == "error" else self.kind, color)
+        card = col(k, gap=0, padding=0, bg=hx(t["bg"]), radius=10,
+                   width=self.width, overlay=True)
+        head = row(f"{k}_head", height=46, gap=8, padding=11)
+        head.child(text(f"{k}_icon", glyph, width=22, height=24, font_size=16, fg=hx(color)))
+        head.child(text(f"{k}_title", self.title, height=24, font_size=15, fg=hx(t["fg"]),
+                        spans=[span(0, 9999, bold=True)]))
+        card.child(head)
+        card.child(col(f"{k}_sep", height=1, bg=hx(t["border"])))
+        body = col(f"{k}_body", gap=6, padding=14)
+        for i, line in enumerate(str(self.message).split("\n")):
+            body.child(text(f"{k}_line_{i}", line if line else " ", font_size=13,
+                            fg=hx(t["fg"] if i == 0 else t["muted"]), wrap=True))
+        card.child(body)
+        foot = row(f"{k}_foot", height=52, gap=8, padding=10)
+        foot.child(col(f"{k}_spacer", height=1))
+        for bid, label, style in self.buttons:
+            if style == "primary":
+                bg, fg = t["accent"], t["accent_fg"]
+            elif style == "danger":
+                bg, fg = t["danger"], "#FFFFFF"
+            else:
+                bg, fg = t["card"], t["fg"]
+            foot.child(button(f"{k}_btn_{bid}", label, width=92, height=32, font_size=13,
+                              radius=7, bg=hx(bg), fg=hx(fg),
+                              spans=[span(0, 9999, bold=True)] if style == "primary" else [],
+                              tooltip=None))
+        card.child(foot)
+        backdrop = El(f"{k}_backdrop", "column", bg=[0.0, 0.0, 0.0, 0.45], overlay=True)
+        return [backdrop, card]
+
+    def show(self, app, title="提示", message="", kind="info", buttons=None,
+             dismissable=True, insert=True):
+        self.open = True
+        self.result = None
+        self.title = title
+        self.message = message
+        self.kind = kind if kind in MESSAGE_KINDS else "info"
+        self.buttons = [((b[0], b[1], "default") if len(b) == 2 else tuple(b))
+                        for b in (buttons or [("ok", "确定", "primary")])]
+        self.dismissable = dismissable
+        if insert:
+            _insert_overlays(app, self.parent, self._ids(), self.els(), f"{self.key}-open")
+            primary = next((b[0] for b in self.buttons if b[2] == "primary"),
+                           self.buttons[-1][0] if self.buttons else None)
+            if primary:
+                app.set_focus(f"{self.key}_btn_{primary}")
+
+    def close(self, app):
+        self.open = False
+        _remove_overlays(app, self._ids(), f"{self.key}-close")
+        try:
+            app.set_focus(None)
+        except Exception:
+            pass
+
+    def _pick(self, app, bid):
+        self.result = bid
+        self.close(app)
+
+    def handle(self, app, ev):
+        """Route one interaction event; returns True when the dialog consumed it."""
+        if not self.open:
+            return False
+        kind, eid = ev.get("type"), ev.get("id", "")
+        k = self.key
+        if kind == "key" and ev.get("key") == "escape" and self.dismissable:
+            self._pick(app, "cancel")
+            return True
+        if kind == "click":
+            if eid.startswith(f"{k}_btn_"):
+                bid = eid[len(k) + len("_btn_"):]
+                if any(b[0] == bid for b in self.buttons):
+                    self._pick(app, bid)
+                return True
+            if eid in (k, f"{k}_backdrop"):
+                if self.dismissable:
+                    self._pick(app, "cancel")
+                return True
+        return isinstance(eid, str) and eid.startswith(k)

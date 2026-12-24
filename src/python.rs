@@ -119,6 +119,83 @@ impl App {
         self.state.gpu_info.lock().unwrap().clone()
     }
 
+    // ---- Framework-owned OS window (no native calls needed by apps) ----
+
+    /// Set the OS window title (before or after `start()`).
+    fn set_window_title(&self, title: &str) {
+        crate::renderer::set_window_title(&self.state, title.to_owned());
+    }
+
+    /// Set the client (logical) size. Applied at window creation or, once the
+    /// live window exists, immediately resizes it.
+    fn set_window_size(&self, width: u32, height: u32) -> PyResult<()> {
+        if width == 0 || height == 0 {
+            return Err(PyValueError::new_err("window size must be positive"));
+        }
+        crate::renderer::set_window_size(&self.state, width, height);
+        Ok(())
+    }
+
+    /// Minimum client size honoured while resizing (0 clears the constraint).
+    fn set_min_size(&self, width: u32, height: u32) {
+        crate::renderer::set_window_min_size(
+            &self.state,
+            (width > 0).then_some(width),
+            (height > 0).then_some(height),
+        );
+    }
+
+    /// Show or hide the OS title bar / frame. Pass false for frameless windows:
+    /// draw your own title bar with node `drag="window"` (and optional
+    /// `drag="resize:e|w|n|s|ne|nw|se|sw"` handles); the framework adds an
+    /// implicit resize band around undecorated resizable windows and handles
+    /// dragging, edge resizing and title-bar double-click maximize itself.
+    fn set_window_decorations(&self, enabled: bool) {
+        crate::renderer::set_window_decorations(&self.state, enabled);
+    }
+
+    /// Keep the window above normal windows (always-on-top).
+    fn set_window_topmost(&self, enabled: bool) {
+        crate::renderer::set_window_topmost(&self.state, enabled);
+    }
+
+    /// Center the window on its current monitor (before or after `start()`).
+    fn center_window(&self) {
+        crate::renderer::center_window_now(&self.state);
+    }
+
+    /// Set the window/taskbar icon from a PNG file (decoded once into RGBA).
+    fn set_window_icon(&self, path: &str) -> PyResult<()> {
+        crate::renderer::set_window_icon(&self.state, path).map_err(PyValueError::new_err)
+    }
+
+    /// Queue a window command: minimize / maximize / restore / toggle_maximize / close.
+    fn window_action(&self, action: &str) -> PyResult<()> {
+        crate::renderer::queue_window_action(&self.state, action).map_err(PyValueError::new_err)
+    }
+
+    /// Last observed window state: "normal" | "maximized" | "minimized".
+    fn window_state(&self) -> String {
+        self.state.win_state.lock().unwrap().clone()
+    }
+
+    /// The declarative window configuration (what the next/current window uses).
+    fn window_config(&self) -> String {
+        let cfg = self.state.win_cfg.lock().unwrap();
+        json!({
+            "title": cfg.title,
+            "width": cfg.width,
+            "height": cfg.height,
+            "min_width": cfg.min_width,
+            "min_height": cfg.min_height,
+            "resizable": cfg.resizable,
+            "decorations": cfg.decorations,
+            "topmost": cfg.topmost,
+            "centered": cfg.center_gen > 0,
+            "has_icon": cfg.icon.is_some(),
+        }).to_string()
+    }
+
     /// Drain user interaction events (click / hover / focus / change).
     fn events(&self) -> String {
         serde_json::to_string(&self.state.take_events()).unwrap()

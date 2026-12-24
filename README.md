@@ -28,6 +28,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**；`cull=True` 时启用**节点级虚拟化**（视口外子树跳过布局，语义/AX/绘制/命中统一剪枝并标记 `culled`）。
 - **布局**：行/列 flex、`wrap=True` 自动换行、`grid(columns=N)` 等宽网格、`min_width/max_width` 约束、内边距/间距/滚动。
 - **弹层**：`overlay` 节点不占布局、最后绘制、命中优先（backdrop 天然拦截底层点击）；组件 `modal()`/`menu()`；`hit_test(x, y)` 可观测任意点的命中节点。
+- **框架窗口层（v3.5，覆盖替代系统窗口）**：应用不再用 ctypes/Win32 改造窗口或弹系统对话框。声明式 `WindowConfig` + `App` API：`set_window_title(title)`、`set_window_size(w, h)`、`set_min_size(w, h)`（0 清除）、`set_window_decorations(bool)`（`false` 无边框）、`set_window_topmost(bool)`、`center_window()`、`set_window_icon(path)`（解码 PNG 为 RGBA 图标）、`window_action("minimize" | "maximize" | "restore" | "toggle_maximize" | "close")`（队列化，窗口线程应用）、`window_state() -> "normal" | "maximized" | "minimized"`、`window_config()`（JSON：标题/尺寸/最小尺寸/resizable/decorations/topmost/centered/has_icon）。`start()` 前设置即用于首窗创建（`window_attributes`），运行期设置由 `Gpu::apply_window_config` 差量应用。节点新增 `drag` 属性：`drag="window"` 让该区域拖动窗口、双击切换最大化/还原；`drag="resize:e|w|n|s|ne|nw|se|sw"` 拖拽缩放；非交互后代继承、交互控件（button/input/checkbox/slider/radio/link/switch）自动截断继承；无边框可缩放窗口自带 6px 边缘缩放带，悬停光标按方向切换（`ResizeCursor`）；`semantic_tree` 输出 `drag` 字段，AI 可读。Escape 键统一派发 `{"type":"key","key":"escape"}` 事件供画布内对话框取消。`hinoki_api.py` 提供可复用组件：`WindowControls`（最小化/最大化-还原/关闭按钮，直接调用 `window_action`）、`FileDialog`（`files`/`folders` 模式画布内文件选择器：位置侧栏、路径输入 + Enter 导航、按扩展名过滤、多选、Esc 取消/确定返回值）、`MessageDialog`（`info/success/warn/error` 图标色、任意按钮与返回值、Esc=`cancel`、模态 backdrop）。
 - **彩色 emoji**：R8 遮罩图集 + RGBA 彩色图集双纹理，同一 SDF uber-quad 着色器按图元类型采样，headless 光栅化同源支持。
 - **弹簧动画**：`animate(id, prop, to, stiffness, damping)`，可动画 `width/height/padding/gap/radius/font_size/scroll_y`；窗口循环按帧钟推进并在动画期间持续请求帧，`tick_animations(dt)` 可无窗口确定性步进。动画是时间驱动的树变更，**不进入 trace/replay**（需要确定性时用 patch 设值）。
 - **样式与主题**：`Theme` 设计 token（内置 `LIGHT_THEME`/`DARK_THEME`），在构造时解析为具体节点字段——样式保持为数据，AI/AX 看到的就是实际渲染的值；新增 `divider/spacer/badge` 等控件。
@@ -46,7 +47,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 | `src/lib.rs` | crate 入口：模块导出 + `python` feature 开关 + wasm 浏览器导出（`hinoki_start` 等） |
 | `src/python.rs` | PyO3 `App` 绑定（全部 Python API，仅 `python` feature） |
 | `examples/native.rs` | 纯 Rust 示例：无需 Python 直接运行窗口（`--no-default-features`） |
-| `hinoki_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme/alert/tag/avatar/toolbar/breadcrumb/TabList/Stepper` 等） |
+| `hinoki_api.py` | Python 声明式构造函数（`el/col/row/text/button/input/textarea/scroll/patch/Theme/alert/tag/avatar/toolbar/breadcrumb/TabList/Stepper/Toast/WindowControls/FileDialog/MessageDialog` 等） |
 | `web/` | 浏览器 wasm 运行时示例页 `index.html`/`app.js`、`build.ps1`（cargo + wasm-bindgen）、`serve.py` 静态服务 |
 | `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
 | `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |

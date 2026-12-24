@@ -16,11 +16,11 @@ use unicode_segmentation::UnicodeSegmentation;
 use serde_json::{json, Value};
 use winit::{
     application::ApplicationHandler,
-    dpi::{LogicalPosition, LogicalSize},
+    dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
     event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
     keyboard::{Key, ModifiersState, NamedKey},
-    window::{CursorIcon, Window, WindowId},
+    window::{CursorIcon, Icon, ResizeDirection, Window, WindowId, WindowLevel},
 };
 
 use crate::display::{
@@ -35,6 +35,196 @@ use crate::model::{
 };
 
 static CLIP_FALLBACK: OnceLock<Mutex<String>> = OnceLock::new();
+
+/// Raw RGBA icon supplied through `App.set_window_icon`; `generation` lets the
+/// window loop notice a replacement without comparing pixel buffers.
+#[derive(Clone)]
+pub struct WindowIcon {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    pub generation: u64,
+}
+
+/// Everything the framework owns about the OS window. Frameless apps draw
+/// their own title bar/resize band; the framework still owns title, icon,
+/// size/min size, stacking and window commands so no native calls are needed.
+#[derive(Clone)]
+pub struct WindowConfig {
+    pub title: String,
+    pub width: u32,
+    pub height: u32,
+    pub min_width: Option<u32>,
+    pub min_height: Option<u32>,
+    pub resizable: bool,
+    pub decorations: bool,
+    pub topmost: bool,
+    /// Bumped by every `center_window()` request (one-shot per value).
+    pub center_gen: u64,
+    pub icon: Option<Arc<WindowIcon>>,
+}
+
+impl Default for WindowConfig {
+    fn default() -> Self {
+        Self {
+            title: "Hinoki · Rust wgpu + Python".into(),
+            width: 960,
+            height: 640,
+            min_width: None,
+            min_height: None,
+            resizable: true,
+            decorations: true,
+            topmost: false,
+            center_gen: 0,
+            icon: None,
+        }
+    }
+}
+
+static NEXT_ICON_GEN: AtomicU64 = AtomicU64::new(1);
+
+/// Window commands accepted by `App.window_action`.
+pub const WINDOW_ACTIONS: [&str; 5] = ["minimize", "maximize", "restore", "toggle_maximize", "close"];
+
+pub fn set_window_title(state: &AppState, title: String) {
+    state.win_cfg.lock().unwrap().title = title;
+    state.notify();
+}
+
+pub fn set_window_size(state: &AppState, width: u32, height: u32) {
+    let mut cfg = state.win_cfg.lock().unwrap();
+    cfg.width = width.max(1);
+    cfg.height = height.max(1);
+    drop(cfg);
+    state.notify();
+}
+
+pub fn set_window_min_size(state: &AppState, width: Option<u32>, height: Option<u32>) {
+    let mut cfg = state.win_cfg.lock().unwrap();
+    cfg.min_width = width.filter(|v| *v > 0);
+    cfg.min_height = height.filter(|v| *v > 0);
+    drop(cfg);
+    state.notify();
+}
+
+pub fn set_window_decorations(state: &AppState, enabled: bool) {
+    state.win_cfg.lock().unwrap().decorations = enabled;
+    state.notify();
+}
+
+pub fn set_window_topmost(state: &AppState, enabled: bool) {
+    state.win_cfg.lock().unwrap().topmost = enabled;
+    state.notify();
+}
+
+pub fn center_window_now(state: &AppState) {
+    state.win_cfg.lock().unwrap().center_gen += 1;
+    state.notify();
+}
+
+/// Queue a window command (minimize/maximize/restore/toggle_maximize/close).
+pub fn queue_window_action(state: &AppState, action: &str) -> Result<(), String> {
+    if !WINDOW_ACTIONS.contains(&action) { return Err(format!("unknown window action: {action}")); }
+    state.win_cmds.lock().unwrap().push(action.to_owned());
+    state.notify();
+    Ok(())
+}
+
+/// Decode a PNG into tightly packed RGBA8 (window icons).
+pub fn decode_png_rgba(data: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(data));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().map_err(|e| format!("bad png: {e}"))?;
+    let mut buf = vec![0u8; reader.output_buffer_size().ok_or("png too large")?];
+    let info = reader.next_frame(&mut buf).map_err(|e| format!("bad png: {e}"))?;
+    let src = &buf[..info.buffer_size()];
+    let rgba: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => src.to_vec(),
+        png::ColorType::Rgb => src.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::GrayscaleAlpha => src.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Grayscale => src.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+        png::ColorType::Indexed => return Err("indexed png not supported".into()),
+    };
+    Ok((info.width, info.height, rgba))
+}
+
+pub fn set_window_icon(state: &AppState, path: &str) -> Result<(), String> {
+    let data = std::fs::read(path).map_err(|e| format!("cannot read icon {path}: {e}"))?;
+    let (width, height, rgba) = decode_png_rgba(&data)?;
+    let gen = NEXT_ICON_GEN.fetch_add(1, Ordering::SeqCst);
+    state.win_cfg.lock().unwrap().icon = Some(Arc::new(WindowIcon { width, height, rgba, generation: gen }));
+    state.notify();
+    Ok(())
+}
+
+/// Center the window (with its current outer size) on its current monitor.
+fn center_on_monitor(window: &Window) {
+    let Some(mon) = window.current_monitor().or_else(|| window.primary_monitor()) else { return };
+    let msize = mon.size();
+    let mpos = mon.position();
+    let outer = window.outer_size();
+    let x = mpos.x + (msize.width.saturating_sub(outer.width)) as i32 / 2;
+    let y = mpos.y + (msize.height.saturating_sub(outer.height)) as i32 / 2;
+    window.set_outer_position(PhysicalPosition::new(x, y));
+}
+
+fn sync_win_state(window: &Window, state: &AppState) {
+    let s = if window.is_minimized().unwrap_or(false) {
+        "minimized"
+    } else if window.is_maximized() {
+        "maximized"
+    } else {
+        "normal"
+    };
+    *state.win_state.lock().unwrap() = s.to_owned();
+}
+
+/// Resize edge under a pointer for a frameless, resizable window.
+fn edge_resize_dir(x: f32, y: f32, w: f32, h: f32, band: f32) -> Option<&'static str> {
+    let left = x < band;
+    let right = x > w - band;
+    let top = y < band;
+    let bottom = y > h - band;
+    match (left, right, top, bottom) {
+        (true, _, true, _) => Some("nw"),
+        (_, true, true, _) => Some("ne"),
+        (true, _, _, true) => Some("sw"),
+        (_, true, _, true) => Some("se"),
+        (true, _, _, _) => Some("w"),
+        (_, true, _, _) => Some("e"),
+        (_, _, true, _) => Some("n"),
+        (_, _, _, true) => Some("s"),
+        _ => None,
+    }
+}
+
+fn resize_direction(dir: &str) -> Option<ResizeDirection> {
+    Some(match dir {
+        "e" => ResizeDirection::East,
+        "w" => ResizeDirection::West,
+        "n" => ResizeDirection::North,
+        "s" => ResizeDirection::South,
+        "ne" => ResizeDirection::NorthEast,
+        "nw" => ResizeDirection::NorthWest,
+        "se" => ResizeDirection::SouthEast,
+        "sw" => ResizeDirection::SouthWest,
+        _ => return None,
+    })
+}
+
+fn resize_cursor(dir: &str) -> CursorIcon {
+    match dir {
+        "e" => CursorIcon::EResize,
+        "w" => CursorIcon::WResize,
+        "n" => CursorIcon::NResize,
+        "s" => CursorIcon::SResize,
+        "ne" => CursorIcon::NeResize,
+        "nw" => CursorIcon::NwResize,
+        "se" => CursorIcon::SeResize,
+        "sw" => CursorIcon::SwResize,
+        _ => CursorIcon::Default,
+    }
+}
 
 /// Stage diagnostics for GPU/backend debugging; silent unless HINOKI_DEBUG is set.
 #[inline]
@@ -181,6 +371,12 @@ pub struct AppState {
     /// Adapter description reported by `App.adapter_info` (empty before the
     /// live window is created).
     pub gpu_info: Mutex<String>,
+    /// Declarative OS-window configuration (title/size/frame/stacking/icon).
+    pub win_cfg: Mutex<WindowConfig>,
+    /// Queued window commands applied by the event-loop thread.
+    pub win_cmds: Mutex<Vec<String>>,
+    /// Last observed window state: "normal" | "maximized" | "minimized".
+    pub win_state: Mutex<String>,
 }
 
 /// Load `App`-registered fonts into a fresh FontSystem and apply the family
@@ -328,6 +524,9 @@ impl AppState {
             sans_family: Mutex::new(None),
             system_fonts: AtomicBool::new(true),
             gpu_info: Mutex::new(String::new()),
+            win_cfg: Mutex::new(WindowConfig::default()),
+            win_cmds: Mutex::new(Vec::new()),
+            win_state: Mutex::new("normal".into()),
         }
     }
 
@@ -909,6 +1108,13 @@ pub fn handle_edit_key(
     ctrl: bool,
     window: Option<&Window>,
 ) -> bool {
+    // Escape is also reported as a key event so in-canvas dialogs (which replace
+    // OS message boxes / pickers) can cancel without polling focus state.
+    if key.eq_ignore_ascii_case("escape") {
+        let id = state.focus.lock().unwrap().clone();
+        state.push_event(json!({"type": "key", "key": "escape", "id": id}));
+        state.notify();
+    }
     // Tab is global focus traversal, independent of the focused input.
     if key.eq_ignore_ascii_case("tab") {
         tab_focus(state, shift, window);
@@ -1358,6 +1564,19 @@ fn upload_atlas(queue: &wgpu::Queue, texture: &wgpu::Texture, atlas: &mut Atlas)
     );
 }
 
+/// Last window configuration applied to the live OS window (diffed on wake).
+#[derive(Clone)]
+struct AppliedWindow {
+    title: String,
+    size: (u32, u32),
+    min: Option<(u32, u32)>,
+    resizable: bool,
+    decorations: bool,
+    topmost: bool,
+    center: u64,
+    icon: u64,
+}
+
 struct Gpu {
     window: Arc<Window>,
     device: wgpu::Device,
@@ -1381,6 +1600,9 @@ struct Gpu {
     prim_buf: Vec<Prim>,
     width: u32,
     height: u32,
+    applied: AppliedWindow,
+    /// Center again once a pending size request has been applied.
+    pending_center: bool,
 }
 
 impl Gpu {
@@ -1575,6 +1797,17 @@ impl Gpu {
             mapped_at_creation: false,
         });
         vdbg("Gpu::new done");
+        let cfg = state.win_cfg.lock().unwrap().clone();
+        let applied = AppliedWindow {
+            title: cfg.title,
+            size: (cfg.width, cfg.height),
+            min: cfg.min_width.zip(cfg.min_height),
+            resizable: cfg.resizable,
+            decorations: cfg.decorations,
+            topmost: cfg.topmost,
+            center: cfg.center_gen,
+            icon: cfg.icon.as_ref().map(|i| i.generation).unwrap_or(0),
+        };
         Ok(Self {
             window, device, queue, surface, config, pipeline,
             atlas_texture, atlas: Atlas::new(),
@@ -1586,7 +1819,103 @@ impl Gpu {
             shape_cache: ShapeCache::new(),
             prim_buf: Vec::with_capacity(256),
             ax, width, height,
+            applied, pending_center: false,
         })
+    }
+
+    /// First-frame window setup (before the window becomes visible): icon and
+    /// initial centering requested before `start()`.
+    fn finish_init(&mut self, state: &AppState) {
+        let icon = state.win_cfg.lock().unwrap().icon.clone();
+        if let Some(ic) = icon {
+            if let Ok(ic) = Icon::from_rgba(ic.rgba.clone(), ic.width, ic.height) {
+                self.window.set_window_icon(Some(ic));
+            }
+        }
+        if self.applied.center > 0 {
+            center_on_monitor(&self.window);
+            self.pending_center = false;
+        }
+        sync_win_state(&self.window, state);
+    }
+
+    /// Apply any declarative window-config changes since the last pass.
+    fn apply_window_config(&mut self, state: &AppState) {
+        let cfg = state.win_cfg.lock().unwrap().clone();
+        if cfg.title != self.applied.title {
+            self.window.set_title(&cfg.title);
+            self.applied.title = cfg.title;
+        }
+        let mut size_changed = false;
+        if (cfg.width, cfg.height) != self.applied.size {
+            if !self.window.is_maximized() && !self.window.is_minimized().unwrap_or(false) {
+                let _ = self.window.request_inner_size(LogicalSize::new(cfg.width as f64, cfg.height as f64));
+            }
+            self.applied.size = (cfg.width, cfg.height);
+            size_changed = true;
+        }
+        let min = cfg.min_width.zip(cfg.min_height);
+        if min != self.applied.min {
+            self.window.set_min_inner_size(min.map(|(w, h)| LogicalSize::new(w as f64, h as f64)));
+            self.applied.min = min;
+        }
+        if cfg.resizable != self.applied.resizable {
+            self.window.set_resizable(cfg.resizable);
+            self.applied.resizable = cfg.resizable;
+        }
+        if cfg.decorations != self.applied.decorations {
+            self.window.set_decorations(cfg.decorations);
+            self.applied.decorations = cfg.decorations;
+        }
+        if cfg.topmost != self.applied.topmost {
+            self.window.set_window_level(if cfg.topmost { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal });
+            self.applied.topmost = cfg.topmost;
+        }
+        let icon_gen = cfg.icon.as_ref().map(|i| i.generation).unwrap_or(0);
+        if icon_gen != self.applied.icon {
+            let icon = cfg.icon.as_ref().and_then(|i| Icon::from_rgba(i.rgba.clone(), i.width, i.height).ok());
+            self.window.set_window_icon(icon);
+            self.applied.icon = icon_gen;
+        }
+        if cfg.center_gen != self.applied.center {
+            self.applied.center = cfg.center_gen;
+            if size_changed {
+                self.pending_center = true;
+            } else {
+                center_on_monitor(&self.window);
+            }
+        }
+    }
+
+    /// Run queued window commands; returns true when the window should close.
+    fn apply_window_cmds(&mut self, state: &AppState) -> bool {
+        let cmds: Vec<String> = std::mem::take(&mut *state.win_cmds.lock().unwrap());
+        let mut closed = false;
+        for cmd in cmds {
+            match cmd.as_str() {
+                "minimize" => self.window.set_minimized(true),
+                "maximize" => {
+                    self.window.set_minimized(false);
+                    self.window.set_maximized(true);
+                }
+                "restore" => {
+                    self.window.set_minimized(false);
+                    self.window.set_maximized(false);
+                }
+                "toggle_maximize" => {
+                    if self.window.is_maximized() {
+                        self.window.set_maximized(false);
+                    } else {
+                        self.window.set_minimized(false);
+                        self.window.set_maximized(true);
+                    }
+                }
+                "close" => closed = true,
+                _ => {}
+            }
+        }
+        sync_win_state(&self.window, state);
+        closed
     }
 
     fn resize(&mut self, w: u32, h: u32) {
@@ -1696,6 +2025,7 @@ struct WindowUnit {
     gpu: Option<Gpu>,
     window_id: Option<WindowId>,
     last_cursor: (f32, f32),
+    last_cursor_icon: CursorIcon,
     last_hover: Option<String>,
     modifiers: ModifiersState,
     drag_select: Option<(String, usize)>,
@@ -1711,7 +2041,7 @@ impl WindowUnit {
     fn new(state: Arc<AppState>) -> Self {
         Self {
             state, gpu: None, window_id: None,
-            last_cursor: (0.0, 0.0), last_hover: None,
+            last_cursor: (0.0, 0.0), last_cursor_icon: CursorIcon::Default, last_hover: None,
             modifiers: ModifiersState::empty(), drag_select: None, drag_scroll: None,
             last_tick: std::time::Instant::now(), last_click: None,
             gpu_pending: false,
@@ -1730,12 +2060,30 @@ impl WindowUnit {
 
     fn wake(&mut self) {
         if let Some(gpu) = self.gpu.as_mut() {
+            gpu.apply_window_config(&self.state);
+            if gpu.apply_window_cmds(&self.state) {
+                self.state.running.store(false, Ordering::SeqCst);
+                *self.state.proxy.lock().unwrap() = None;
+                return;
+            }
             sync_ime(&self.state, Some(&gpu.window));
         }
         self.push_ax_update();
         if let Some(gpu) = self.gpu.as_ref() {
             gpu.window.request_redraw();
         }
+    }
+
+    /// Show a freshly created GPU window and bind it to this unit.
+    fn attach_gpu(&mut self, mut gpu: Gpu) {
+        gpu.finish_init(&self.state);
+        *self.state.ax_scale.lock().unwrap() = gpu.window.scale_factor();
+        self.window_id = Some(gpu.window.id());
+        gpu.window.set_visible(true);
+        sync_ime(&self.state, Some(&gpu.window));
+        gpu.window.request_redraw();
+        self.gpu = Some(gpu);
+        self.gpu_pending = false;
     }
 
     fn close(&mut self) {
@@ -1757,6 +2105,11 @@ impl WindowUnit {
             }
             WindowEvent::Resized(size) => {
                 gpu.resize(size.width, size.height);
+                if gpu.pending_center {
+                    gpu.pending_center = false;
+                    center_on_monitor(&gpu.window);
+                }
+                sync_win_state(&gpu.window, &self.state);
                 self.state.dirty.store(true, Ordering::SeqCst);
                 need_sync = true;
                 gpu.window.request_redraw();
@@ -1812,19 +2165,36 @@ impl WindowUnit {
                     }
                     return;
                 }
-                let hit = {
+                let (hit, hover_role, has_tooltip, drag_hint) = {
                     let tree = self.state.tree.read().unwrap();
                     let hit = hit_test(&tree, px, py);
-                    let (role, has_tooltip) = hit.as_deref()
+                    let (role, has_tooltip, drag) = hit.as_deref()
                         .and_then(|id| find(&tree, id))
-                        .map(|n| (Some(n.role.clone()), n.tooltip.is_some()))
-                        .unwrap_or((None, false));
-                    (hit, role, has_tooltip)
+                        .map(|n| (Some(n.role.clone()), n.tooltip.is_some(),
+                                  hit.as_deref().and_then(|id| crate::model::drag_of(&tree, id).map(str::to_owned))))
+                        .unwrap_or((None, false, None));
+                    (hit, role, has_tooltip, drag)
                 };
-                let (hit, hover_role, has_tooltip) = hit;
+                let (hit, hover_role, has_tooltip, drag_hint) = (hit, hover_role, has_tooltip, drag_hint);
+                let frameless = {
+                    let c = self.state.win_cfg.lock().unwrap();
+                    !c.decorations && c.resizable
+                };
+                let cursor = if let Some(d) = drag_hint.as_deref() {
+                    match d.strip_prefix("resize:") {
+                        Some(dir) => resize_cursor(dir),
+                        None if d == "window" => CursorIcon::Default,
+                        None => cursor_icon_for(hover_role.as_deref()),
+                    }
+                } else if frameless {
+                    edge_resize_dir(px, py, gpu.width as f32, gpu.height as f32, 6.0 * scale)
+                        .map(resize_cursor)
+                        .unwrap_or_else(|| cursor_icon_for(hover_role.as_deref()))
+                } else {
+                    cursor_icon_for(hover_role.as_deref())
+                };
                 if hit != self.last_hover {
                     self.last_hover = hit.clone();
-                    gpu.window.set_cursor(cursor_icon_for(hover_role.as_deref()));
                     self.state.push_event(json!({
                         "type": "hover", "id": hit, "x": px.round(), "y": py.round()
                     }));
@@ -1835,6 +2205,10 @@ impl WindowUnit {
                     // Tooltip follows the pointer: repaint even when the node is unchanged.
                     self.state.dirty.store(true, Ordering::SeqCst);
                     gpu.window.request_redraw();
+                }
+                if cursor != self.last_cursor_icon {
+                    self.last_cursor_icon = cursor;
+                    gpu.window.set_cursor(cursor);
                 }
             }
             WindowEvent::MouseInput { state: btn_state, button: MouseButton::Right, .. } => {
@@ -1864,6 +2238,44 @@ impl WindowUnit {
                     _ => 1,
                 };
                 self.last_click = Some((now, px, py, click_count));
+                // 0. Framework-owned frameless chrome: a node-declared drag/resize
+                //    region wins, then the implicit resize band along window edges.
+                let drag_hint = {
+                    let tree = self.state.tree.read().unwrap();
+                    let hit = hit_test(&tree, px, py);
+                    hit.as_deref().and_then(|id| crate::model::drag_of(&tree, id).map(str::to_owned))
+                };
+                let frameless = {
+                    let c = self.state.win_cfg.lock().unwrap();
+                    !c.decorations && c.resizable
+                };
+                let resize_dir = drag_hint.as_deref()
+                    .and_then(|d| d.strip_prefix("resize:").map(str::to_owned))
+                    .or_else(|| {
+                        if drag_hint.is_none() && frameless {
+                            edge_resize_dir(px, py, gpu.width as f32, gpu.height as f32, 6.0 * scale)
+                                .map(str::to_owned)
+                        } else {
+                            None
+                        }
+                    });
+                if let Some(dir) = resize_dir {
+                    if let Some(rd) = resize_direction(&dir) {
+                        let _ = gpu.window.drag_resize_window(rd);
+                        sync_win_state(&gpu.window, &self.state);
+                    }
+                    return;
+                }
+                if drag_hint.as_deref() == Some("window") {
+                    if click_count >= 2 {
+                        let max = gpu.window.is_maximized();
+                        gpu.window.set_maximized(!max);
+                    } else {
+                        let _ = gpu.window.drag_window();
+                    }
+                    sync_win_state(&gpu.window, &self.state);
+                    return;
+                }
                 // 1. Scrollbar track takes precedence over content.
                 let sb_hit = {
                     let mut tree = self.state.tree.write().unwrap();
@@ -2020,25 +2432,15 @@ impl AppHandler {
         // Attach asynchronously initialized browser GPUs to their windows.
         for (state, g) in take_pending_gpus() {
             if let Some(u) = self.windows.iter_mut().find(|u| u.gpu.is_none() && Arc::ptr_eq(&u.state, &state)) {
-                *u.state.ax_scale.lock().unwrap() = g.window.scale_factor();
-                u.window_id = Some(g.window.id());
-                g.window.set_visible(true);
-                sync_ime(&u.state, Some(&g.window));
-                g.window.request_redraw();
-                u.gpu = Some(g);
-                u.gpu_pending = false;
+                u.attach_gpu(g);
             }
         }
         for u in &mut self.windows {
             if u.gpu.is_some() || u.gpu_pending { continue; }
+            let wcfg = u.state.win_cfg.lock().unwrap().clone();
             let window = Arc::new(
                 event_loop
-                    .create_window(
-                        Window::default_attributes()
-                            .with_title("Hinoki · Rust wgpu + Python")
-                            .with_inner_size(LogicalSize::new(960.0, 640.0))
-                            .with_visible(false),
-                    )
+                    .create_window(window_attributes(&wcfg))
                     .expect("create window"),
             );
             let proxy = u.state.proxy.lock().unwrap().clone().expect("event loop proxy");
@@ -2068,14 +2470,7 @@ impl AppHandler {
             }
             #[cfg(not(target_arch = "wasm32"))]
             match pollster::block_on(Gpu::new(window, ax, &u.state)) {
-                Ok(g) => {
-                    *u.state.ax_scale.lock().unwrap() = g.window.scale_factor();
-                    u.window_id = Some(g.window.id());
-                    g.window.set_visible(true);
-                    sync_ime(&u.state, Some(&g.window));
-                    g.window.request_redraw();
-                    u.gpu = Some(g);
-                }
+                Ok(g) => u.attach_gpu(g),
                 Err(e) => {
                     eprintln!("[hinoki] GPU init failed: {e}");
                     u.state.running.store(false, Ordering::SeqCst);
@@ -2083,6 +2478,23 @@ impl AppHandler {
             }
         }
     }
+}
+
+/// OS window attributes for a first-time window, from the app's window config.
+fn window_attributes(cfg: &WindowConfig) -> winit::window::WindowAttributes {
+    let mut attrs = Window::default_attributes()
+        .with_title(cfg.title.clone())
+        .with_inner_size(LogicalSize::new(cfg.width as f64, cfg.height as f64))
+        .with_resizable(cfg.resizable)
+        .with_decorations(cfg.decorations)
+        .with_visible(false);
+    if let (Some(mw), Some(mh)) = (cfg.min_width, cfg.min_height) {
+        attrs = attrs.with_min_inner_size(LogicalSize::new(mw as f64, mh as f64));
+    }
+    if cfg.topmost {
+        attrs = attrs.with_window_level(WindowLevel::AlwaysOnTop);
+    }
+    attrs
 }
 
 impl ApplicationHandler<AppEvent> for AppHandler {
@@ -2096,13 +2508,7 @@ impl ApplicationHandler<AppEvent> for AppHandler {
         // A finished async GPU init arrives as a Wake: attach it before waking.
         for (state, g) in take_pending_gpus() {
             if let Some(u) = self.windows.iter_mut().find(|u| u.gpu.is_none() && Arc::ptr_eq(&u.state, &state)) {
-                *u.state.ax_scale.lock().unwrap() = g.window.scale_factor();
-                u.window_id = Some(g.window.id());
-                g.window.set_visible(true);
-                sync_ime(&u.state, Some(&g.window));
-                g.window.request_redraw();
-                u.gpu = Some(g);
-                u.gpu_pending = false;
+                u.attach_gpu(g);
             }
         }
         match event {
@@ -2120,6 +2526,17 @@ impl ApplicationHandler<AppEvent> for AppHandler {
                 self.ensure_windows(event_loop);
                 for u in &mut self.windows {
                     u.wake();
+                }
+                // Window commands (e.g. `window_action("close")`) applied in wake()
+                // mark the app stopped: close its window before deciding to exit.
+                let mut i = 0;
+                while i < self.windows.len() {
+                    if !self.windows[i].state.running.load(Ordering::SeqCst) {
+                        self.windows[i].close();
+                        self.windows.remove(i);
+                    } else {
+                        i += 1;
+                    }
                 }
                 if self.windows.is_empty() {
                     event_loop.exit();
@@ -2390,4 +2807,97 @@ mod tests {
         let glyphs: usize = buf.layout_runs().map(|r| r.glyphs.len()).sum();
         assert!(glyphs > 0);
     }
+
+    #[test]
+    fn window_config_defaults_and_setters() {
+        let st = AppState::new();
+        let d = WindowConfig::default();
+        assert_eq!((d.width, d.height), (960, 640));
+        assert!(d.decorations && d.resizable && !d.topmost);
+        assert!(d.min_width.is_none() && d.icon.is_none());
+        assert_eq!(st.win_state.lock().unwrap().as_str(), "normal");
+
+        set_window_title(&st, "招标文件快速解压工具".into());
+        set_window_size(&st, 1150, 680);
+        set_window_min_size(&st, Some(900), Some(560));
+        set_window_decorations(&st, false);
+        set_window_topmost(&st, true);
+        center_window_now(&st);
+        let c = st.win_cfg.lock().unwrap().clone();
+        assert_eq!(c.title, "招标文件快速解压工具");
+        assert_eq!((c.width, c.height), (1150, 680));
+        assert_eq!((c.min_width, c.min_height), (Some(900), Some(560)));
+        assert!(!c.decorations && c.topmost && c.center_gen == 1);
+        set_window_min_size(&st, None, None);
+        assert!(st.win_cfg.lock().unwrap().min_width.is_none());
+    }
+
+    #[test]
+    fn window_actions_validate_and_queue() {
+        let st = AppState::new();
+        for a in WINDOW_ACTIONS {
+            queue_window_action(&st, a).unwrap();
+        }
+        assert!(queue_window_action(&st, "explode").is_err());
+        assert_eq!(st.win_cmds.lock().unwrap().len(), WINDOW_ACTIONS.len());
+        assert_eq!(st.win_cmds.lock().unwrap()[0], "minimize");
+    }
+
+    #[test]
+    fn png_icon_decodes_to_rgba() {
+        let mut buf = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut buf, 2, 2);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut w = enc.write_header().unwrap();
+            w.write_image_data(&[255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128, 255, 255, 255, 0]).unwrap();
+        }
+        let (w, h, rgba) = decode_png_rgba(&buf).unwrap();
+        assert_eq!((w, h), (2, 2));
+        assert_eq!(rgba.len(), 16);
+        assert_eq!(&rgba[..4], &[255, 0, 0, 255]);
+        let st = AppState::new();
+        let path = std::env::temp_dir().join("hinoki_icon_test.png");
+        std::fs::write(&path, &buf).unwrap();
+        set_window_icon(&st, path.to_str().unwrap()).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let ic = st.win_cfg.lock().unwrap().icon.clone().expect("icon set");
+        assert_eq!((ic.width, ic.height, ic.rgba.len()), (2, 2, 16));
+        assert!(set_window_icon(&st, "Z:/definitely/missing.png").is_err());
+    }
+
+    #[test]
+    fn drag_regions_inherit_only_through_non_interactive_nodes() {
+        let mut bar = Node { id: "bar".into(), role: "row".into(), drag: Some("window".into()), ..Default::default() };
+        let title = Node { id: "title".into(), role: "text".into(), ..Default::default() };
+        let btn = Node { id: "btn".into(), role: "button".into(), ..Default::default() };
+        let edge = Node { id: "edge".into(), role: "column".into(), drag: Some("resize:e".into()), ..Default::default() };
+        bar.children = vec![title, btn, edge];
+        let root = Node { id: "root".into(), role: "column".into(), children: vec![bar], ..Default::default() };
+        assert_eq!(crate::model::drag_of(&root, "bar"), Some("window"));
+        assert_eq!(crate::model::drag_of(&root, "title"), Some("window"));
+        assert_eq!(crate::model::drag_of(&root, "btn"), None, "buttons stay clickable");
+        assert_eq!(crate::model::drag_of(&root, "edge"), Some("resize:e"));
+        assert_eq!(crate::model::drag_of(&root, "root"), None);
+    }
+
+    #[test]
+    fn frameless_edge_band_covers_edges_and_corners() {
+        assert_eq!(edge_resize_dir(2.0, 50.0, 400.0, 300.0, 6.0), Some("w"));
+        assert_eq!(edge_resize_dir(398.0, 50.0, 400.0, 300.0, 6.0), Some("e"));
+        assert_eq!(edge_resize_dir(200.0, 1.0, 400.0, 300.0, 6.0), Some("n"));
+        assert_eq!(edge_resize_dir(200.0, 299.0, 400.0, 300.0, 6.0), Some("s"));
+        assert_eq!(edge_resize_dir(1.0, 1.0, 400.0, 300.0, 6.0), Some("nw"));
+        assert_eq!(edge_resize_dir(399.0, 1.0, 400.0, 300.0, 6.0), Some("ne"));
+        assert_eq!(edge_resize_dir(1.0, 299.0, 400.0, 300.0, 6.0), Some("sw"));
+        assert_eq!(edge_resize_dir(399.0, 299.0, 400.0, 300.0, 6.0), Some("se"));
+        assert_eq!(edge_resize_dir(200.0, 150.0, 400.0, 300.0, 6.0), None);
+        for dir in ["e", "w", "n", "s", "ne", "nw", "se", "sw"] {
+            assert!(resize_direction(dir).is_some(), "{dir}");
+            let _ = resize_cursor(dir);
+        }
+        assert!(resize_direction("center").is_none());
+    }
 }
+

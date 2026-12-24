@@ -435,3 +435,26 @@ GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blendin
   - 首帧图元实例缓冲 80×1024 图元（6.4 MB）→ 4096 图元起配（320 KB）、不足时按需翻倍。
 - **验证**：Rust 单测 **27 / 27**（新增 `no_system_fonts_uses_only_registered_faces`：仅注册字体建库、SansSerif 解析、整形出字形）；招标工具 fork 无窗口自测 7 / 7；实时 GL 截图复核无重影；fork 随包 MiSans 缺 ⚠ ✗ ⏹，补加载系统 `seguisym.ttf`（2.4 MB）避免缺字豆腐块。
 - **剩余内存构成（GL 硬件、仅随包字体）**：Python 解释器与模块 ~21 MB、`hinoki.pyd` 映像 19.6 MB、MiSans Regular+Bold ~16 MB + `seguisym.ttf` 2.4 MB、OpenGL 驱动（`igc64.dll` 55.6 MB + `ig9icd64.dll` 16.7 MB 映像）——驱动与字体是相对 Tk/GDI 方案的主要差距；WARP 回退时另加数百 MB 提交。
+
+## 14. 第十三轮（2026-12-24）：框架窗口层——覆盖替代系统窗口（无边框/自绘标题栏/画布内对话框）
+
+- **目标**：UI 框架自身持有 OS 窗口配置与系统级对话框能力，应用层不再用 ctypes/Win32 改窗口样式或弹系统窗口。本轮把「窗口」和「原生对话框」纳入 Hinoki 语义树与声明式 API。
+- **核心（Rust）窗口模型**：
+  - `WindowConfig`（title / width / height / min_width / min_height / resizable / decorations / topmost / center_gen / icon: `Arc<WindowIcon>`）+ `AppState.win_cfg`；`AppState.win_cmds: Mutex<Vec<String>>` 队列化窗口动作；`win_state` 记录最近观察到的 `normal | maximized | minimized`。
+  - 新 Python API（`src/python.rs`）：`set_window_title`、`set_window_size`（0 报 ValueError）、`set_min_size`（0 清除）、`set_window_decorations`、`set_window_topmost`、`center_window`、`set_window_icon(path)`（`png` crate 解码为 RGBA，错误返回 ValueError）、`window_action(action)`（校验 `WINDOW_ACTIONS = minimize/maximize/restore/toggle_maximize/close`）、`window_state()`、`window_config()`（JSON 快照）。`start()` 前调用用于首窗创建（`window_attributes(&WindowConfig)`：标题/逻辑尺寸/最小尺寸/resizable/decorations/topmost/icon/center）；运行期调用由 `Gpu::apply_window_config` 与 `Gpu::apply_window_cmds` 差量应用（`AppliedWindow` 记录已应用值）；`Resized` 时若 `pending_center` 则 `center_on_monitor`（`current_monitor().or(primary_monitor())` + `outer_size` 计算居中位置）。
+  - 窗口动作 `close` 在 `WindowUnit::wake` 中标记 `running=false` 并摘除代理，事件循环窗口列表为空时自然退出；`CloseRequested` 仍只关本窗口。
+  - **节点 `drag` 属性**：`Node.drag: Option<String>`；`model::drag_of(root, id)` 沿树继承，交互角色（button/input/checkbox/slider/radio/link/switch）截断继承，`semantic_tree` 输出 `drag` 字段。`drag="window"`：按下拖动 `drag_window()`，双击（`click_count >= 2`）`set_maximized(!is_maximized())`；`drag="resize:e|w|n|s|ne|nw|se|sw"`：`drag_resize_window(ResizeDirection)`。无边框可缩放窗口（`!decorations && resizable`）自带 `6.0 * scale` 边缘缩放带（`edge_resize_dir`），悬停按方向切换 `ResizeCursor`（`last_cursor_icon` 去重只在变化时 `set_cursor`）。
+  - **Escape key 事件**：`handle_edit_key` 对 escape 先推 `{"type":"key","key":"escape","id": focus}`（再走原清焦点逻辑），画布内对话框无需轮询焦点即可取消。
+  - 单测新增 5 组：`window_config_defaults_and_setters`、`window_actions_validate_and_queue`、`png_icon_decodes_to_rgba`、`drag_regions_inherit_only_through_non_interactive_nodes`、`frameless_edge_band_covers_edges_and_corners`；Rust 单测 27 → **32 / 32**。
+- **组件库（`hinoki_api.py`）**：
+  - `WindowControls`：最小化/最大化-还原/关闭三按钮（默认字形 `─ □ ×`，还原可用 `restore_glyph="❐"`），`handle(app, ev)` 映射为 `window_action`；按钮为交互角色，不继承标题栏拖动。
+  - `FileDialog`：`files` / `folders` 模式画布内文件选择器（`overlay` 卡片 + backdrop）；位置侧栏（主目录/桌面/当前目录/盘符）、上级按钮、路径 `input`（change + Enter submit 导航）、按 `patterns` 过滤的 cull 列表与大小列、选中高亮、状态行、取消/确定、Esc 取消、点击 backdrop/关闭取消；`result` 为路径列表（排序后），`show(app)` 插入浮层并聚焦路径输入，`handle(app, ev)` 路由交互并返回是否消费；`_sync` 用原子 remove+insert 刷新浮层；`confirm` 对 files 模式校验选中或路径为文件、folders 模式确认路径或当前目录。
+  - `MessageDialog`：`info/success/warn/error`（`MESSAGE_KINDS` 字形 + 主题色 `info/success/warn/danger` 可覆盖）、多行正文、任意 `(id, label, style)` 按钮（primary/default/danger）、`result` 为按钮 id，Esc/backdrop 为 `cancel`；`show` 聚焦主按钮；`close` 移除浮层。
+  - 主题键：`FileDialog` bg/fg/muted/card/border/accent/accent_fg/danger/selected/title_bg；`MessageDialog` bg/fg/muted/card/border/accent/accent_fg/danger/info/success/warn。重建树时把打开的对话框 `els()` 重新挂到 root 尾部，避免 resize/换主题丢浮层。
+- **招标工具 fork 落地（`zhaobiao-hinoki-fork/hinoki_gui.py`）**：
+  - 删除全部 Win32/ctypes 适配（`find_hinoki_window`、`setup_window`、`_win32_typed`、`IFileOpenDialog` COM 多选 `_pick_files_multi`），`import ctypes` 已移除。`__init__` 直接调用 `set_window_title/set_window_size/set_min_size(900,560)/set_window_decorations(False)/set_window_topmost(topmost)/set_window_icon/center_window`。
+  - 无边框窗口 + 自绘 30px 标题栏（`drag="window"`）：应用图标 `img`、标题文本、`WindowControls(restore_glyph="❐")`；1px 外框 + shell 布局；`metrics()` 扣减标题栏与外框；最大化/还原经 `window_state()` 切换字形。
+  - 「添加文件…/添加文件夹…」→ `FileDialog`（files 按格式扩展名过滤，folders 递归收集）；空列表提示、解压完成汇总（成功/失败/附件数/输出目录 + 打开目录/关闭按钮）→ `MessageDialog`；模态期间拦截底层事件；Esc 取消/关闭。
+  - 实时诊断（`_diag_live.py`，GL 硬件）：`set_window_size(1000,600)` 生效（viewport/外框 1000×600）；点击 `win_max` → `window_state()=="maximized"`、还原字形 `❐`、viewport 1920×1040，再点恢复 normal/`□`/1000×600；`set_window_topmost(True/False)` 使 `WS_EX_TOPMOST` 置/清；Esc 关文件选择器、Enter 关消息框、点击标题栏 `×` 经 `window_action("close")` 使事件循环退出。
+- **验证**：Rust 单测 **32 / 32**；fork 无窗口自测 **11 组全过**（原 7 组 + FileDialog files/folders、MessageDialog、窗口 API/标题栏 4 组；`test_after_extract.png`/`test_filedlg.png`/`test_final.png` 复核渲染）；实时 GL 窗口截图 `_out/diag_live.png`（无边框暗色）、`diag_live_filedlg.png`、`diag_live_msg.png`、`diag_live_max.png`、`diag_live_sized.png`。
+- **已知限制**：无边框窗口的阴影/圆角依赖 winit 默认（未自绘 DWM 阴影）；`--auto` 紧凑小窗仍走原 Tk 入口；拖放（`DroppedFile`）未接；`FileDialog` 文件类型过滤为简单 fnmatch 扩展名，不支持复合过滤表达式；系统级剪贴板/文件管理器联动（如「在资源管理器中显示」）仍由应用调用 `os.startfile`。
