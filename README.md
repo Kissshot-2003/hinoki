@@ -96,7 +96,13 @@ cargo build --release                        # 带 Python 扩展（hinoki.dll）
 |---|---|
 | `src/model.rs` | `Node` 树、`PatchOp`、UTF-8 char 索引选区、布局与滚动、语义树/diff、校验与脱敏 |
 | `src/display.rs` | DisplayList 构建（含 preedit/选区/光标/滚动条/clip 裁剪）、图集、shaping 缓存、headless 光栅化 |
-| `src/renderer.rs` | wgpu + winit 事件循环、IME、键盘/鼠标编辑、滚动、AccessKit Adapter 与动作分发、窗口层 |
+| `src/renderer.rs` | `AppState`、事件循环（多窗口）、输入分发、提交/幂等协议、窗口单元 `WindowUnit`、AccessKit 桥接、headless `render_png` |
+| `src/renderer/gpu.rs` | wgpu 表面/管线/着色器/每帧提交与 `Gpu::draw` |
+| `src/renderer/wndcfg.rs` | 声明式 `WindowConfig`、窗口图标、无边框拖拽/缩放辅助、窗口属性构建 |
+| `src/renderer/ime.rs` | IME 组合/提交、候选窗光标定位、密码 preedit/commit 脱敏 |
+| `src/renderer/editkeys.rs` | `handle_edit_key`、撤销/重做快照、Tab 焦点遍历 |
+| `src/renderer/textedit.rs` | 纯文本编辑辅助（字形簇/词/行边界、按选区插入删除） |
+| `src/renderer/clipboard.rs` | 剪贴板读写（桌面 arboard + 内存兜底；wasm 镜像） |
 | `src/access.rs` | AccessKit `TreeUpdate` 构建与无障碍树 JSON 投影 |
 | `src/lib.rs` | crate 入口：模块导出 + `python` feature 开关 + wasm 浏览器导出 |
 | `src/python.rs` | PyO3 `App` 绑定（Python API） |

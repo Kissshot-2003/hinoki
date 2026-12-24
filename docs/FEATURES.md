@@ -99,3 +99,4 @@
 6. **非滚动容器裁剪**：`clip=None` 代表不裁剪（不可当不可见剔除）；滚动条要在子项之后绘制避免被遮挡。
 7. **截图验证置顶**：后台窗口用 `SetWindowPos(hwnd, HWND_TOPMOST, ...)` 而非仅 `SetForegroundWindow`。
 8. **GNU ld `export ordinal too large`**：Windows GNU 工具链下 debug 构建 cdylib 可能触发；用 `--release` 构建（`Cargo.toml` 已启用 `strip = true`）或加 `RUSTFLAGS="-C link-arg=-Wl,--exclude-libs,ALL"`。
+9. **模块拆分**：`src/renderer.rs` 是 `renderer` 模块根（`AppState`、事件循环、输入分发、测试），`src/renderer/` 下的 `gpu.rs`、`wndcfg.rs`、`ime.rs`、`editkeys.rs`、`textedit.rs`、`clipboard.rs` 通过 `use super::*;` 共享父模块导入；跨模块 helper 用 `pub(super)`，对外 API 在根模块 `pub use` 再导出（`crate::renderer::handle_edit_key` 等路径不变）。
