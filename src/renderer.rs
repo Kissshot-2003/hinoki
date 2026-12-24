@@ -163,6 +163,27 @@ pub struct AppState {
     pub laid_out: Mutex<Option<(u64, u32, u32, u32)>>,
     /// Number of full layout passes actually executed (observability / tests).
     pub layout_count: AtomicU64,
+    /// Extra font files registered through `App.load_font`, applied to every
+    /// FontSystem this app creates (live window and headless renderer).
+    pub fonts: Mutex<Vec<Vec<u8>>>,
+    /// Generic sans-serif family override (e.g. a bundled UI typeface).
+    pub sans_family: Mutex<Option<String>>,
+}
+
+/// Load `App`-registered fonts into a fresh FontSystem and apply the family
+/// override. Must run right after `FontSystem::new()` so caches never hold
+/// buffers shaped with the previous default face.
+pub fn apply_app_fonts(fs: &mut FontSystem, state: &AppState) {
+    let fonts = state.fonts.lock().unwrap().clone();
+    let sans = state.sans_family.lock().unwrap().clone();
+    if fonts.is_empty() && sans.is_none() { return; }
+    let db = fs.db_mut();
+    for data in fonts {
+        db.load_font_data(data);
+    }
+    if let Some(family) = sans {
+        db.set_sans_serif_family(family);
+    }
 }
 
 /// Pre-edit state of one input, for undo/redo.
@@ -265,6 +286,8 @@ impl AppState {
             tree_version: AtomicU64::new(1),
             laid_out: Mutex::new(None),
             layout_count: AtomicU64::new(0),
+            fonts: Mutex::new(Vec::new()),
+            sans_family: Mutex::new(None),
         }
     }
 
@@ -1097,7 +1120,11 @@ pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Resu
     let dl = HEADLESS.with(|cell| {
         let mut guard = cell.borrow_mut();
         let (fs_slot, cache) = &mut *guard;
-        let fs = fs_slot.get_or_insert_with(FontSystem::new);
+        let fs = fs_slot.get_or_insert_with(|| {
+            let mut fs = FontSystem::new();
+            apply_app_fonts(&mut fs, state);
+            fs
+        });
         build_display_list(&mut tree, width, height, 1.0, fs, &mut sc, &mut atlas, &mut color_atlas, cache,
             focus.as_deref(), Some(&ime), None, None)
     });
@@ -1155,7 +1182,12 @@ struct VO {
   var corners = array<vec2<f32>, 6>(
     vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),
     vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0));
-  let margin = 2.0;
+  // Only SDF shapes (rounded rects and lines) need a 2px skirt to evaluate
+  // their analytic coverage outside the rect. Textured prims (glyph masks,
+  // colour/subpixel glyphs, images) must cover exactly their rect: any skirt
+  // clamps the texture to the cell edge and smears the outermost AA texel
+  // row/column outward, which shows up as fuzzy glyph tops/bottoms.
+  let margin = select(0.0, 2.0, params.y < 1.5);
   let c = corners[vi];
   let lp = rect.xy - vec2<f32>(margin) + (rect.zw + vec2<f32>(margin * 2.0)) * c;
   let ndc = vec2<f32>(lp.x / u.viewport.x * 2.0 - 1.0, 1.0 - lp.y / u.viewport.y * 2.0);
@@ -1316,7 +1348,7 @@ struct Gpu {
 }
 
 impl Gpu {
-    async fn new(window: Arc<Window>, ax: accesskit_winit::Adapter) -> Result<Self, String> {
+    async fn new(window: Arc<Window>, ax: accesskit_winit::Adapter, state: &AppState) -> Result<Self, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
         let adapter = instance
@@ -1494,7 +1526,8 @@ impl Gpu {
             color_texture, color_atlas: Atlas::new_rgba(),
             instance_buffer, instance_capacity,
             uniform_buffer, bind_group,
-            font_system: FontSystem::new(), glyph_raster: crate::display::GlyphRasterizer::new(),
+            font_system: { let mut fs = FontSystem::new(); apply_app_fonts(&mut fs, state); fs },
+            glyph_raster: crate::display::GlyphRasterizer::new(),
             shape_cache: ShapeCache::new(),
             prim_buf: Vec::with_capacity(256),
             ax, width, height,
@@ -1963,7 +1996,8 @@ impl AppHandler {
                 let state = u.state.clone();
                 let wake_state = state.clone();
                 wasm_bindgen_futures::spawn_local(async move {
-                    match Gpu::new(window, ax).await {
+                    let gpu_state = state.clone();
+                    match Gpu::new(window, ax, &gpu_state).await {
                         Ok(g) => {
                             PENDING_GPUS.with(|q| q.borrow_mut().push((state, g)));
                         }
@@ -1978,7 +2012,7 @@ impl AppHandler {
                 });
             }
             #[cfg(not(target_arch = "wasm32"))]
-            match pollster::block_on(Gpu::new(window, ax)) {
+            match pollster::block_on(Gpu::new(window, ax, &u.state)) {
                 Ok(g) => {
                     *u.state.ax_scale.lock().unwrap() = g.window.scale_factor();
                     u.window_id = Some(g.window.id());
@@ -2224,5 +2258,43 @@ mod tests {
         assert!(matches!(cursor_icon_for(Some("text")), CursorIcon::Default));
         assert!(matches!(cursor_icon_for(Some("scroll")), CursorIcon::Default));
         assert!(matches!(cursor_icon_for(None), CursorIcon::Default));
+    }
+
+    #[test]
+    fn textured_prims_have_no_vertex_skirt() {
+        // Only SDF shapes (rounded rect / line, kind < 1.5) expand their quad by
+        // 2px for analytic AA. Textured prims must cover exactly their rect:
+        // a skirt clamps sampling to the atlas cell edge and repeats the
+        // outermost AA texel row/column, which reads as fuzzy glyph tops/bottoms.
+        assert!(SHADER_HEAD.contains("let margin = select(0.0, 2.0, params.y < 1.5);"));
+        assert!(!SHADER_HEAD.contains("let margin = 2.0;"));
+    }
+
+    #[test]
+    fn app_fonts_apply_to_fresh_font_system() {
+        let st = AppState::new();
+        let mut src = FontSystem::new();
+        let (mut bytes, mut family) = (Vec::new(), String::new());
+        let face = src.db().faces().next().expect("system font").clone();
+        family = face.families.first().expect("family name").0.clone();
+        let mut index = 0usize;
+        src.db()
+            .with_face_data(face.id, |data, i| {
+                bytes = data.to_vec();
+                index = i as usize;
+            })
+            .expect("face data");
+        assert!(!bytes.is_empty(), "face index {index}");
+        st.fonts.lock().unwrap().push(bytes);
+        *st.sans_family.lock().unwrap() = Some(family.clone());
+
+        let mut fs = FontSystem::new();
+        apply_app_fonts(&mut fs, &st);
+        let q = cosmic_text::fontdb::Query {
+            families: &[cosmic_text::Family::SansSerif],
+            ..Default::default()
+        };
+        let id = fs.db().query(&q).expect("sans-serif resolves after override");
+        assert_eq!(fs.db().face(id).unwrap().families[0].0, family);
     }
 }

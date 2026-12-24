@@ -88,6 +88,22 @@ impl App {
         render_png(&self.state, path, width, height).map_err(PyValueError::new_err)
     }
 
+    /// Register a font file (TTF/OTF) for all text rendering, on top of the
+    /// system fonts. Call before `start()` or the first `render_png()`; every
+    /// FontSystem created afterwards loads it (bundled UI typefaces).
+    fn load_font(&self, path: &str) -> PyResult<()> {
+        let data = std::fs::read(path)
+            .map_err(|e| PyValueError::new_err(format!("cannot read font {path}: {e}")))?;
+        self.state.fonts.lock().unwrap().push(data);
+        Ok(())
+    }
+
+    /// Override the generic sans-serif family used by UI text (e.g. a bundled
+    /// typeface's family name). Call before `start()` / the first `render_png()`.
+    fn set_sans_font(&self, family: &str) {
+        *self.state.sans_family.lock().unwrap() = Some(family.to_owned());
+    }
+
     /// Drain user interaction events (click / hover / focus / change).
     fn events(&self) -> String {
         serde_json::to_string(&self.state.take_events()).unwrap()

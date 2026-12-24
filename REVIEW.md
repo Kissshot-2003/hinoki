@@ -413,3 +413,13 @@ GPU 端逐通道混合需 **dual-source blending**：`enable dual_source_blendin
 - 多行输入框的鼠标拖选在软换行/跨段时按视觉行命中（cosmic-text `Buffer::hit`），与键盘视觉列策略一致，但跨段拖选高亮仍以逻辑范围为单位。
 - 控件为「无状态 HTML 式」组合件：TabList/Stepper/Dropdown 等的状态由应用侧 Python 对象管理并经 `sync_children` 原子回写，尚无内置焦点环/主题状态机（hover/pressed 仅在 theme/应用层）。
 - 文本自动高度测量使用独立线程局部 FontSystem，首次出现 wrap 文本/多行输入时有一次性系统字体扫描开销。
+
+## 12. 第十一轮（2026-12-24）：GPU 字形上下端发虚修复 + 随包字体 API（招标工具 fork 驱动）
+
+- **问题现象**：fork 的 Vela 实时窗口里文字上下端发虚——笔画之外还有 2 行半透明重影；同一内容 headless CPU 渲染正常（探针与 `render_png` 完全一致）。
+- **根因**：WGSL uber-quad 顶点着色器对所有图元统一 `margin = 2.0`（本意是给 SDF 形状的解析抗锯齿留采样边）。纹理图元（`kind ≥ 1.5`：mask / color / subpixel 字形与图片）的 quad 因此比字形单元每边大 2px，`t` 夹紧到 `[0,1]` 后线性采样把图集单元最外圈 AA 纹素行/列复制到矩形外 2px。实测（DengXian 19px 标题）：GPU 墨迹高 23px，横画呈 `P,P,F,P` 4 行且相邻行像素完全相同（47=48 行、66=67 行）；CPU 为 19px、`F,P` 2 行。
+- **修复**：`let margin = select(0.0, 2.0, params.y < 1.5);`——只有圆角矩形与线段外扩；纹理图元 quad 精确覆盖 rect（uv 为单元边界，像素中心恰为纹素中心，Linear 采样 1:1 无损）。修复后 GPU 标题/正文墨迹 bbox 与 headless 完全一致（95×19 / 13px 行高）。
+- **随包字体 API**：`AppState.fonts` / `sans_family` + `apply_app_fonts()`；`Gpu::new(.., state)` 与 `render_png` 的 HEADLESS `FontSystem` 首次创建时加载；`App.load_font(path)`、`App.set_sans_font(family)`（须在 `start()` / 首次 `render_png()` 前调用）。fork 注册随包 `fonts/MiSans-Regular.ttf` + `MiSans-Bold.ttf` 并 `set_sans_font("MiSans")`，与原版 Tk 私有注册同一字体文件；粗体位置对齐原版（H1/品牌/分区标题/主按钮/主题按钮/计数）。
+- **一并入库的前轮遗留修复**：`Atlas::with_channels` 用全局 `NEXT_ATLAS_GEN` 给每个图集唯一代际（两个新建图集 generation 均为 0，`ShapedText` 的 `(mask_gen, color_gen)` 缓存会把上次图集的字形误判为命中，第二次 `render_png` 起字形错乱）；单测 `fresh_atlases_have_unique_generations`。
+- **新增单测**：`textured_prims_have_no_vertex_skirt`、`app_fonts_apply_to_fresh_font_system`；Rust 单测 24 → **26 / 26**。
+- **验证**：fork 联调 GPU 窗口截图（`_diag_live.py`）标题 95×19、副标题 278×13，与 headless 一致；fork headless 自测 7 组全过；招标工具 fork 对比报告见 `zhaobiao-vela-fork/FORK_COMPARISON.md`。

@@ -6,7 +6,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 ## 核心特性（当前进度 v3.5）
 
 - **GPU 渲染**：单 pass WGSL SDF uber-quad instanced draw（`draw(0..6, 0..N)`），矩形/线段/字形统一 Prim（80B），cosmic-text + swash 光栅化到 R8 遮罩图集 + RGBA 图集（1024² shelf 分配）。
-- **清晰文字（ClearType 式亚像素抗锯齿）**：自研 `GlyphRasterizer` 直接驱动 swash 输出 `Format::Subpixel`（每像素 R/G/B 三通道覆盖率）→ RGBA 图集 + `KIND_SUBPIXEL_GLYPH` 图元；GPU 端用 **dual-source blending**（`@blend_src(0/1)` + `One / OneMinusSrc1`）逐通道混合，适配器不支持时自动降级为单源着色器；headless CPU 光栅化同公式逐通道混合。字形图元使用整数像素单元（仅整块原点取整、固定整数行高），彻底消除此前「小数行高 + 逐字取整 → 采样器重采样 → 文字发虚」。
+- **清晰文字（ClearType 式亚像素抗锯齿）**：自研 `GlyphRasterizer` 直接驱动 swash 输出 `Format::Subpixel`（每像素 R/G/B 三通道覆盖率）→ RGBA 图集 + `KIND_SUBPIXEL_GLYPH` 图元；GPU 端用 **dual-source blending**（`@blend_src(0/1)` + `One / OneMinusSrc1`）逐通道混合，适配器不支持时自动降级为单源着色器；headless CPU 光栅化同公式逐通道混合。字形图元使用整数像素单元（仅整块原点取整、固定整数行高），彻底消除此前「小数行高 + 逐字取整 → 采样器重采样 → 文字发虚」。**GPU 顶点裙边只给 SDF 形状（圆角矩形/线段，`kind < 1.5`）留 2px 外扩；字形/图片等纹理图元 `margin = 0`**——此前对所有图元统一外扩 2px，会把图集单元最外圈 AA 纹素行/列向外重复 2px（字形上下端出现 2~4 行半透明重影，即「上下端发虚」）。随包字体：`App.load_font(path)` 注册 TTF/OTF、`App.set_sans_font(family)` 覆盖默认无衬线族（须在 `start()` / 首次 `render_png()` 前调用），窗口与 headless 同一 `FontSystem` 配置路径。
 - **AI 原生接口**：`dump_tree` / `inspect(max_tokens, max_depth)`（token 预算，interactive 优先）/ `diff_tree` 差量 patch / 事务原子提交与回滚 / `start_trace`·`stop_trace`·`replay`（JSONL 确定性回放）/ `render_png`（headless 软件光栅化，与 GPU 同源 DisplayList）/ `bench_build`（CPU 帧构建基准，供框架对比）。
 - **统一输入路径**：AI patch、鼠标、键盘、IME、AccessKit 动作全部汇入 `commit_patch` / `dispatch_action` / `set_focus_inner`。
 - **中文输入（IME）**：Windows IMM/TSF 组合串（preedit）与提交串（commit）分离渲染，preedit 下划线、候选窗跟随光标（`set_ime_cursor_area`），IME 激活时屏蔽重复键盘文本。
@@ -49,7 +49,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 | `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
 | `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |
 | `selftest.py` | 44 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji、多窗口、密码掩码、RTL 视觉导航、亚像素/自动高度/布局戳、控件库、shaping 缓存淘汰） |
-| `.github/workflows/ci.yml` | CI：纯 Rust 单测（23 个）+ 示例构建 + headless 自测 + 跨平台 check + wasm32 check |
+| `.github/workflows/ci.yml` | CI：纯 Rust 单测（26 个）+ 示例构建 + headless 自测 + 跨平台 check + wasm32 check |
 | `practicality_test.py` | 实用性评价：headless 驱动 `demo_app` 全交互链路并截图 |
 | `mcp_server.py` | MCP stdio 服务器：把 App 的 AI 接口暴露为 agent 可调用的工具 |
 | `REVIEW.md` | 项目评审、同类框架对比与实用性评价 |
@@ -89,7 +89,7 @@ cargo run --release --example native --no-default-features
 
 1. **Windows 非主线程建窗口**：需 `EventLoopBuilderExtWindows::with_any_thread(true)`。
 2. **颜色发白**：surface 用非 sRGB 的 `Bgra8Unorm`（不要用 `Bgra8UnormSrgb`）。
-3. **字形位置/发虚**：cosmic-text `placement.top` 需取负（`gy - p.top`）；atlas UV 必须精确映射且 shelf 留 2px padding，否则相邻字形 bleeding 出横线。
+3. **字形位置/发虚**：cosmic-text `placement.top` 需取负（`gy - p.top`）；atlas UV 必须精确映射且 shelf 留 2px padding，否则相邻字形 bleeding 出横线。**GPU 字形/图片图元顶点不得外扩 skirt**（只有 SDF 形状需要 2px 外扩）：图元外扩会让线性采样夹紧在图集单元边缘，把最外圈抗锯齿纹素向外重复成 2px 重影（字形上下端发虚）。
 4. **preedit 高亮**：`glyph.start/end` 已是整段字节索引，不要再加 `preedit_start`；selection 字节索引需对齐 UTF-8 边界。
 5. **AccessKit 0.25**：角色名是 `Role::Label`（无 `StaticText`），方法 `set_label`；focus 通过 `TreeUpdate.focus` 字段；winit 0.30 用 `EventLoop::<AppEvent>::with_user_event()` + `create_proxy()`，Adapter 需 `accesskit_winit` feature `rwh_06`。
 6. **非滚动容器裁剪**：`clip=None` 代表不裁剪（不可当不可见剔除）；滚动条要在子项之后绘制避免被遮挡。

@@ -97,6 +97,13 @@ impl Atlas {
     }
 
     fn with_channels(channels: u32) -> Self {
+        // Unique generation per atlas instance: headless `render_png` creates
+        // fresh atlases while the process-wide ShapeCache persists, so two
+        // atlases both starting at 0 would make cached glyph prims look valid
+        // and sample stale UVs (garbled glyphs on the 2nd+ headless render).
+        static NEXT_ATLAS_GEN: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(1);
+        let generation = NEXT_ATLAS_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Self {
             data: vec![0u8; (ATLAS_SIZE * ATLAS_SIZE * channels) as usize],
             channels,
@@ -107,7 +114,7 @@ impl Atlas {
             row_h: 0,
             dirty: None,
             exhausted: false,
-            generation: 0,
+            generation,
         }
     }
 
@@ -1666,6 +1673,20 @@ mod tests {
         assert!((rects[0][1] - 1.0).abs() < 0.01 || rects[0][1] > 19.0, "on line 2: {:?}", rects[0]);
         assert!(rects[0][1] >= 19.0, "highlight on the second visual line");
         drop(buf);
+    }
+
+    #[test]
+    fn fresh_atlases_have_unique_generations() {
+        // Headless render_png builds new atlases each call while the process-wide
+        // ShapeCache persists; every new atlas must invalidate cached glyph prims.
+        let a = Atlas::new();
+        let b = Atlas::new();
+        let c = Atlas::new_rgba();
+        let d = Atlas::new_rgba();
+        let mut gens = vec![a.generation, b.generation, c.generation, d.generation];
+        gens.sort_unstable();
+        gens.dedup();
+        assert_eq!(gens.len(), 4, "each atlas instance needs a unique generation");
     }
 
     #[test]
