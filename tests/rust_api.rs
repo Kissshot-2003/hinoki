@@ -87,7 +87,10 @@ fn actions_events_and_atomic_patch_rollback() {
     // Button click emits a click event.
     assert!(app.click("go"));
     let ev = app.events();
-    assert_eq!(ev[0], json!({"type": "click", "id": "go", "label": "Go"}));
+    assert_eq!(
+        ev[0],
+        json!({"type": "click", "id": "go", "label": "Go", "count": 1})
+    );
 
     // Disabled nodes reject actions.
     app.apply_patch_json(
