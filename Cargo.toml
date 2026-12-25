@@ -10,10 +10,12 @@ keywords = ["gui", "wgpu", "accessibility", "ai-agents", "rendering"]
 categories = ["gui", "rendering", "accessibility"]
 # Repository-only tooling and screenshots are not part of the published crate.
 exclude = [
-    "/*.png",
+    "/ime_preedit.png",
+    "/scroll_bottom.png",
+    "/scroll_top.png",
+    "/selection_initial.png",
     "/.github",
     "/.gitignore",
-    "/REVIEW.md",
     "/selftest.py",
     "/practicality_test.py",
     "/demo.py",

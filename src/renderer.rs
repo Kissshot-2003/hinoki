@@ -3603,7 +3603,7 @@ mod tests {
         assert!(d.min_width.is_none() && d.icon.is_none());
         assert_eq!(st.win_state.lock().unwrap().as_str(), "normal");
 
-        set_window_title(&st, "招标文件快速解压工具".into());
+        set_window_title(&st, "Hinoki Test".into());
         set_window_size(&st, 1150, 680);
         set_window_min_size(&st, Some(900), Some(560));
         set_window_decorations(&st, false);
@@ -3611,7 +3611,7 @@ mod tests {
         set_window_topmost(&st, true);
         center_window_now(&st);
         let c = st.win_cfg.lock().unwrap().clone();
-        assert_eq!(c.title, "招标文件快速解压工具");
+        assert_eq!(c.title, "Hinoki Test");
         assert_eq!((c.width, c.height), (1150, 680));
         assert_eq!((c.min_width, c.min_height), (Some(900), Some(560)));
         assert!(!c.decorations && !c.resizable && c.topmost && c.center_gen == 1);

@@ -4,12 +4,14 @@
 [![docs.rs](https://img.shields.io/docsrs/hinoki)](https://docs.rs/hinoki)
 [![license](https://img.shields.io/crates/l/hinoki.svg)](LICENSE)
 
-> 当前版本 **0.2.1**（此前的 0.1.0–0.1.2 已撤回，详见 `CHANGELOG.md`）。
+> 当前版本 **0.2.1**（早期原型，pre-1.0，API 可能变动；此前的 0.1.0–0.1.2 已撤回，详见 `CHANGELOG.md`）。
+
+![Hinoki demo](screenshot.png)
 
 Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架原型。
 设计核心思想是 **UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
 
-## 核心特性（当前进度 v3.5）
+## 核心特性（0.2.1）
 
 - **GPU 渲染**：单 pass WGSL SDF uber-quad instanced draw（`draw(0..6, 0..N)`），矩形/线段/字形统一 Prim（80B），cosmic-text + swash 光栅化到 R8 遮罩图集 + RGBA 图集（1024² shelf 分配）。
 - **清晰文字（ClearType 式亚像素抗锯齿）**：自研 `GlyphRasterizer` 直接驱动 swash 输出 `Format::Subpixel`（每像素 R/G/B 三通道覆盖率）→ RGBA 图集 + `KIND_SUBPIXEL_GLYPH` 图元；GPU 端用 **dual-source blending**（`@blend_src(0/1)` + `One / OneMinusSrc1`）逐通道混合，适配器不支持时自动降级为单源着色器；headless CPU 光栅化同公式逐通道混合。字形图元使用整数像素单元（仅整块原点取整、固定整数行高），彻底消除此前「小数行高 + 逐字取整 → 采样器重采样 → 文字发虚」。**GPU 顶点裙边只给 SDF 形状（圆角矩形/线段，`kind < 1.5`）留 2px 外扩；字形/图片等纹理图元 `margin = 0`**——此前对所有图元统一外扩 2px，会把图集单元最外圈 AA 纹素行/列向外重复 2px（字形上下端出现 2~4 行半透明重影，即「上下端发虚」）。随包字体：`App.load_font(path)` 注册 TTF/OTF、`App.set_sans_font(family)` 覆盖默认无衬线族、`App.set_system_fonts(False)` 跳过系统字体库扫描（仅用注册字体，省内存/启动时间；须在 `start()` / 首次 `render_png()` 前调用），窗口与 headless 同一 `FontSystem` 配置路径（`new_font_system`），注册字体以 `Arc<Vec<u8>>` 共享、多个 FontSystem 不重复拷贝字体字节。
@@ -22,7 +24,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **帧内复用**：整树版本号 + `(version, w, h, scale)` 布局戳——hover / tooltip / 重绘帧跳过 measure+layout 仅重发图元（`layout_count` 可验证），图元缓冲跨帧复用容量。
 - **键盘与悬停**：Tab / Shift+Tab 焦点遍历（含焦点环）；焦点在非文本控件上时 **Enter / Space 激活**（按钮/链接 `click`、勾选/开关/单选切换、滑块 ←/↓ 与 →/↑ ±5、Home/End 到 0/100、Esc 放弃焦点），全部汇入与鼠标/AX 相同的 `dispatch_action`；鼠标悬停高亮与 `tooltip` 悬浮提示（覆盖层，不裁剪，跟随指针重绘）；悬停光标按角色切换（输入框 I-Beam、可点击控件手型）。
 - **控件**：`text/link/button/input/textarea/checkbox/switch/radio/slider/progress/image/spark/scroll/divider`，均有 AccessKit 角色与动作映射（`Link/Switch/RadioButton/ProgressIndicator/Image` 等）；`grid(columns=N)` 网格、`table()` 表格、`Dropdown`/`Tabs` 组合控件与 `sync_children` 原子子树同步。
-- **控件库纵深（v3.5）**：`alert()` 通知条（`Alert` 角色，info/success/warning/error）、`tag()` 状态标签、`avatar()` 圆形头像（`Image`）、`toolbar()`（`Toolbar`）、`breadcrumb()`（`Navigation`）、`TabList` ARIA 标签页（`TabList`/`Tab` + `selected` 状态，鼠标与键盘 Space/Enter 均可切换）、`Stepper` 步进器（`lo/hi` 钳制，`−/值/+` 原子同步）。`tablist/toolbar/breadcrumb` 与 `row` 一样参与横向 flex 布局。
+- **控件库纵深**：`alert()` 通知条（`Alert` 角色，info/success/warning/error）、`tag()` 状态标签、`avatar()` 圆形头像（`Image`）、`toolbar()`（`Toolbar`）、`breadcrumb()`（`Navigation`）、`TabList` ARIA 标签页（`TabList`/`Tab` + `selected` 状态，鼠标与键盘 Space/Enter 均可切换）、`Stepper` 步进器（`lo/hi` 钳制，`−/值/+` 原子同步）。`tablist/toolbar/breadcrumb` 与 `row` 一样参与横向 flex 布局。
 - **图片与图表**：PNG 图片解码一次后进入共享 RGBA 图集（`img()`）；`sparkline()` 折线图；右键 `context` 事件 + `menu()` 弹层构成完整右键菜单工作流。
 - **富文本**：`text(..., spans=[span(0, 4, "#F00", bold=True)])` 单节点多段样式（分段 attrs 整形、每字形颜色由 `color_opt` 烘焙），语义树可见 spans。
 - **更多组合件**：`password()` 掩码输入（AccessKit `PasswordInput`，AI 语义树只见圆点）、`Collapsing` 折叠区、`Toast` 浮层通知（定时自动消失）、`viewport()` 查询。
@@ -32,7 +34,7 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 - **滚动容器**：`scroll` 节点 `scroll_y` 状态、滚轮滚动、悬浮滚动条拖拽、`ensure_visible` 自动滚动；**Prim 级 CPU 裁剪保持 GPU 单 draw call**；`cull=True` 时启用**节点级虚拟化**（视口外子树跳过布局，语义/AX/绘制/命中统一剪枝并标记 `culled`）。
 - **布局**：行/列 flex、`wrap=True` 自动换行、`grid(columns=N)` 等宽网格、`min_width/max_width` 约束、内边距/间距/滚动。
 - **弹层**：`overlay` 节点不占布局、最后绘制、命中优先（backdrop 天然拦截底层点击）；组件 `modal()`/`menu()`；`hit_test(x, y)` 可观测任意点的命中节点。
-- **框架窗口层（v3.5，覆盖替代系统窗口）**：应用不再用 ctypes/Win32 改造窗口或弹系统对话框。声明式 `WindowConfig` + `App` API：`set_window_title(title)`、`set_window_size(w, h)`、`set_min_size(w, h)`（0 清除）、`set_window_decorations(bool)`（`false` 无边框）、`set_window_topmost(bool)`、`set_window_resizable(bool)`、`center_window()`、`set_window_icon(path)`（解码 PNG 为 RGBA 图标）、`window_action("minimize" | "maximize" | "restore" | "toggle_maximize" | "close")`（队列化，窗口线程应用）、`window_state() -> "normal" | "maximized" | "minimized"`、`window_config()`（JSON：标题/尺寸/最小尺寸/resizable/decorations/topmost/centered/has_icon）。`start()` 前设置即用于首窗创建（`window_attributes`），运行期设置由 `Gpu::apply_window_config` 差量应用。节点新增 `drag` 属性：`drag="window"` 让该区域拖动窗口、双击切换最大化/还原；`drag="resize:e|w|n|s|ne|nw|se|sw"` 拖拽缩放；非交互后代继承、交互控件（button/input/checkbox/slider/radio/link/switch）自动截断继承；无边框可缩放窗口自带 6px 边缘缩放带，悬停光标按方向切换（`ResizeCursor`）；`semantic_tree` 输出 `drag` 字段，AI 可读。Escape 键统一派发 `{"type":"key","key":"escape"}` 事件供画布内对话框取消；系统拖放统一派发 `{"type":"drop","paths":[...]}`（同一次多文件拖放在 `about_to_wait` 合并为一个批次）与 `{"type":"drop_hover","active":bool}`（拖入发 `true`、离开或放下发 `false`；悬停期间保持，不会因空事件循环周期误清）。`hinoki_api.py` 提供可复用组件：`WindowControls`（最小化/最大化-还原/关闭按钮：内置 SDF 矢量图标 `icon="min"|"max"|"restore"|"close"`，笔画居中且不随字体回退漂移；`gap=2`/`inset`/`radius=6` 分隔命中区并留出上下留白，悬停为按底色自适应的圆角块，关闭按钮悬停红底白图标（`hover_bg`/`hover_fg` 节点属性可覆盖）；`buttons=("min","max","close")` 可裁剪子集，如小窗仅 `("close",)`，直接调用 `window_action`）、`FileDialog`（`files`/`folders` 模式画布内文件选择器：位置侧栏、路径输入 + Enter 导航、按扩展名过滤、多选、Esc 取消/确定返回值）、`MessageDialog`（`info/success/warn/error` 图标色、任意按钮与返回值、Esc=`cancel`、模态 backdrop）。
+- **框架窗口层（覆盖替代系统窗口）**：应用不再用 ctypes/Win32 改造窗口或弹系统对话框。声明式 `WindowConfig` + `App` API：`set_window_title(title)`、`set_window_size(w, h)`、`set_min_size(w, h)`（0 清除）、`set_window_decorations(bool)`（`false` 无边框）、`set_window_topmost(bool)`、`set_window_resizable(bool)`、`center_window()`、`set_window_icon(path)`（解码 PNG 为 RGBA 图标）、`window_action("minimize" | "maximize" | "restore" | "toggle_maximize" | "close")`（队列化，窗口线程应用）、`window_state() -> "normal" | "maximized" | "minimized"`、`window_config()`（JSON：标题/尺寸/最小尺寸/resizable/decorations/topmost/centered/has_icon）。`start()` 前设置即用于首窗创建（`window_attributes`），运行期设置由 `Gpu::apply_window_config` 差量应用。节点新增 `drag` 属性：`drag="window"` 让该区域拖动窗口、双击切换最大化/还原；`drag="resize:e|w|n|s|ne|nw|se|sw"` 拖拽缩放；非交互后代继承、交互控件（button/input/checkbox/slider/radio/link/switch）自动截断继承；无边框可缩放窗口自带 6px 边缘缩放带，悬停光标按方向切换（`ResizeCursor`）；`semantic_tree` 输出 `drag` 字段，AI 可读。Escape 键统一派发 `{"type":"key","key":"escape"}` 事件供画布内对话框取消；系统拖放统一派发 `{"type":"drop","paths":[...]}`（同一次多文件拖放在 `about_to_wait` 合并为一个批次）与 `{"type":"drop_hover","active":bool}`（拖入发 `true`、离开或放下发 `false`；悬停期间保持，不会因空事件循环周期误清）。`hinoki_api.py` 提供可复用组件：`WindowControls`（最小化/最大化-还原/关闭按钮：内置 SDF 矢量图标 `icon="min"|"max"|"restore"|"close"`，笔画居中且不随字体回退漂移；`gap=2`/`inset`/`radius=6` 分隔命中区并留出上下留白，悬停为按底色自适应的圆角块，关闭按钮悬停红底白图标（`hover_bg`/`hover_fg` 节点属性可覆盖）；`buttons=("min","max","close")` 可裁剪子集，如小窗仅 `("close",)`，直接调用 `window_action`）、`FileDialog`（`files`/`folders` 模式画布内文件选择器：位置侧栏、路径输入 + Enter 导航、按扩展名过滤、多选、Esc 取消/确定返回值）、`MessageDialog`（`info/success/warn/error` 图标色、任意按钮与返回值、Esc=`cancel`、模态 backdrop）。
 - **彩色 emoji**：R8 遮罩图集 + RGBA 彩色图集双纹理，同一 SDF uber-quad 着色器按图元类型采样，headless 光栅化同源支持。
 - **弹簧动画**：`animate(id, prop, to, stiffness, damping)`，可动画 `width/height/padding/gap/radius/font_size/scroll_y`；窗口循环按帧钟推进并在动画期间持续请求帧，`tick_animations(dt)` 可无窗口确定性步进。动画是时间驱动的树变更，**不进入 trace/replay**（需要确定性时用 patch 设值）。
 - **样式与主题**：`Theme` 设计 token（内置 `LIGHT_THEME`/`DARK_THEME`），在构造时解析为具体节点字段——样式保持为数据，AI/AX 看到的就是实际渲染的值；新增 `divider/spacer/badge` 等控件。
@@ -61,11 +63,10 @@ Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架�
 | `demo.py` | 演示窗口（多行文本选区、中文 IME、滚动列表、弹簧动画） |
 | `demo_app.py` | 实用示例：任务清单应用（主题、事件驱动 patch、虚拟化滚动、动画） |
 | `selftest.py` | 44 组自测（含真实 Win32 IME 门控、真实 UIA provider 检测、MCP 往返、彩色 emoji、多窗口、密码掩码、RTL 视觉导航、亚像素/自动高度/布局戳、控件库、shaping 缓存淘汰） |
-| `.github/workflows/ci.yml` | CI：`cargo fmt --check` + `cargo clippy -D warnings`（纯 Rust / python）+ 单测 33 + 集成测试 9 + doctest 5 + 示例构建与 todo 无窗口脚本（native/counter/todo）+ `cargo doc` + headless 自测 + 跨平台 check + wasm32 check |
+| `.github/workflows/ci.yml` | CI：`cargo fmt --check` + `cargo clippy -D warnings`（纯 Rust / python）+ 单测 34 + 集成测试 9 + doctest 5 + 示例构建与 todo 无窗口脚本（native/counter/todo）+ `cargo doc` + headless 自测 + 跨平台 check + wasm32 check |
 | `LICENSE` | MIT 许可证 |
 | `practicality_test.py` | 实用性评价：headless 驱动 `demo_app` 全交互链路并截图 |
 | `mcp_server.py` | MCP stdio 服务器：把 App 的 AI 接口暴露为 agent 可调用的工具 |
-| `REVIEW.md` | 项目评审、同类框架对比与实用性评价 |
 | `run.bat` | 一键编译 + 拷贝 `hinoki.pyd` + 运行 demo；`run.bat selftest` 跑自测 |
 
 ## 构建与运行（Windows）
@@ -137,7 +138,7 @@ fn main() {
 - 完整示例：`cargo run --release --example todo`；无窗口脚本验证并出两张 PNG：`HINOKI_HEADLESS=1 cargo run --example todo`。
 - 低层控制：`App::state()` 暴露 `Arc<AppState>`；`hinoki::model`、`display`、`renderer`（`run_loop`/`start_window`）、`access` 模块保持公开。
 - 特性开关：默认无 feature；`python` = PyO3 扩展模块。wasm 目标（`--target wasm32-unknown-unknown`）导出 `hinoki_start` 等 JS 入口。
-- 复现/发布校验：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`（纯 Rust 与 `--features python`）、`cargo test`（33 单测 + 9 集成测试 + 5 doctest）、`cargo doc --no-deps`、`cargo package`。
+- 复现/发布校验：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`（纯 Rust 与 `--features python`）、`cargo test`（34 单测 + 9 集成测试 + 5 doctest）、`cargo doc --no-deps`、`cargo package`。
 
 环境变量（仅实时窗口，均须在 `App.start()` 前设置）：
 - **默认适配器选择（Windows）**：依次尝试 GL 硬件 → 其他硬件后端 → 软件回退（WARP）。以前默认强制 `force_fallback_adapter`（WARP 软件光栅），每帧高达数百毫秒、界面明显卡顿；现在开箱即用硬件加速。本机实测 GL 硬件（Intel UHD 630，OpenGL 4.6 + dual-source blending）单帧 16.7 ms（vsync），WARP 下打开文件对话框会卡到秒级。DX12/Vulkan 的 `request_device` 在 Intel UHD 630 驱动上可能崩溃，因此 GL 优先，避免先探测 DX12。
