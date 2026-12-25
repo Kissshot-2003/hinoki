@@ -197,7 +197,7 @@ def main() -> int:
             result = {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "hinoki", "version": "0.2.0"},
+                "serverInfo": {"name": "hinoki", "version": "0.2.1"},
             }
         elif method == "ping":
             result = {}

@@ -4,7 +4,7 @@
 [![docs.rs](https://img.shields.io/docsrs/hinoki)](https://docs.rs/hinoki)
 [![license](https://img.shields.io/crates/l/hinoki.svg)](LICENSE)
 
-> 当前版本 **0.2.0**（此前的 0.1.0–0.1.2 已撤回，详见 `CHANGELOG.md`）。
+> 当前版本 **0.2.1**（此前的 0.1.0–0.1.2 已撤回，详见 `CHANGELOG.md`）。
 
 Rust 原生 `wgpu` 渲染核心 + Python 声明式 API 的新一代 GUI 框架原型。
 设计核心思想是 **UI 即数据**——同一棵 `Node` 树同时投影为 GPU 渲染 DisplayList、AI 语义树和 AccessKit 无障碍树（UIA）。
