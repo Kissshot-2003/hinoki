@@ -140,12 +140,13 @@ fn main() {
 - 复现/发布校验：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`（纯 Rust 与 `--features python`）、`cargo test`（33 单测 + 9 集成测试 + 5 doctest）、`cargo doc --no-deps`、`cargo package`。
 
 环境变量（仅实时窗口，均须在 `App.start()` 前设置）：
-- `HINOKI_GPU=hardware`：默认 Windows 强制 `force_fallback_adapter`（即 WARP / “Microsoft Basic Render Driver” 软件光栅）。本机实测 DX12 与 Vulkan 的 `request_device` 在 Intel UHD 630 驱动上会崩溃，所以默认走 WARP；`HINOKI_GPU=hardware` 放开硬件适配器选择。
-- `HINOKI_BACKEND=vulkan` / `dx12` / `gl` / 逗号组合（`Backends::from_comma_list` 语法）：限定 `wgpu::Instance` 后端。本机硬件路径只有 `HINOKI_BACKEND=gl HINOKI_GPU=hardware` 可用（OpenGL 4.6，支持 dual-source blending）；该组合下内存/提交量显著低于 WARP。
+- **默认适配器选择（Windows）**：依次尝试 GL 硬件 → 其他硬件后端 → 软件回退（WARP）。以前默认强制 `force_fallback_adapter`（WARP 软件光栅），每帧高达数百毫秒、界面明显卡顿；现在开箱即用硬件加速。本机实测 GL 硬件（Intel UHD 630，OpenGL 4.6 + dual-source blending）单帧 16.7 ms（vsync），WARP 下打开文件对话框会卡到秒级。DX12/Vulkan 的 `request_device` 在 Intel UHD 630 驱动上可能崩溃，因此 GL 优先，避免先探测 DX12。
+- `HINOKI_GPU=hardware` / `software`：强制只用硬件 / 只用软件回退适配器，跳过上面的自动降级链。
+- `HINOKI_BACKEND=vulkan` / `dx12` / `gl` / 逗号组合（`Backends::from_comma_list` 语法）：限定 `wgpu::Instance` 后端（与 `HINOKI_GPU` 组合使用）。
 - `HINOKI_NO_DUAL=1`：调试用，强制单源降级着色器。
 - `HINOKI_DEBUG=1`：stderr 打印适配器与设备创建阶段（`[hinoki] ...`），用于排查驱动卡死/崩溃发生在 `request_device` 还是渲染阶段。
 
-**内存构成参考（Windows）**：默认 WARP 软件光栅会在进程提交里占数百 MB；换硬件后端（如上面的 GL 组合）后提交降到与普通 GPU 应用相当。系统字体库扫描（`FontSystem::new`）拿到的只是元数据，真正的大头是随包字体原始字节（MiSans Regular+Bold 约 16MB）与扩展模块本身；自绘字形图集恒定 1024²（R8 1MB + RGBA 4MB）。
+**内存构成参考（Windows）**：WARP 软件光栅会在进程提交里占数百 MB；硬件后端（默认自动选择）下提交降到与普通 GPU 应用相当。系统字体库扫描（`FontSystem::new`）拿到的只是元数据，真正的大头是随包字体原始字节（MiSans Regular+Bold 约 16MB）与扩展模块本身；自绘字形图集恒定 1024²（R8 1MB + RGBA 4MB）。
 
 平台：Windows 实测；ubuntu/macOS 在 CI 中 `cargo check` + 单测；**wasm32-unknown-unknown 浏览器运行时已接入**（`cargo check --target wasm32-unknown-unknown --no-default-features` 通过；实际打包需 `rustup target add wasm32-unknown-unknown` 与 `cargo install wasm-bindgen-cli --version 0.2.130`，再运行 `web/build.ps1`，`python web/serve.py` 打开 `http://127.0.0.1:8000/`）。浏览器剪贴板为异步镜像语义（外部复制的内容需一次粘贴后进入镜像）。
 
