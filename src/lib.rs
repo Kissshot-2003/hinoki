@@ -151,7 +151,7 @@ mod web {
     /// Dispatch a semantic action (click / focus / set_value / ...).
     #[wasm_bindgen]
     pub fn hinoki_dispatch(action: &str, id: &str, value: Option<String>) -> bool {
-        dispatch_action(&state(), action, id, value.as_deref(), None, None)
+        dispatch_action(&state(), action, id, value.as_deref(), None, None, 1)
     }
 
     /// Drive the editor keyboard path (insert / backspace / left / right / enter / ...).

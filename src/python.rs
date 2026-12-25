@@ -392,7 +392,7 @@ impl App {
     }
 
     /// Start/retarget a spring animation on a node property
-    /// (width/height/padding/gap/radius/font_size/scroll_y).
+    /// (width/height/padding/padding_x/padding_y/gap/radius/font_size/scroll_y).
     /// The window loop advances springs on the frame clock while they are active.
     #[pyo3(signature = (id, prop, to, stiffness = 170.0, damping = 26.0))]
     fn animate(&self, id: &str, prop: &str, to: f32, stiffness: f32, damping: f32) -> PyResult<()> {

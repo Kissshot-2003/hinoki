@@ -68,6 +68,11 @@ pub struct Node {
     pub height: Option<f32>,
     #[serde(default)]
     pub padding: f32,
+    /// Axis padding overrides; fall back to `padding` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding_x: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding_y: Option<f32>,
     #[serde(default)]
     pub gap: f32,
     #[serde(default)]
@@ -198,6 +203,8 @@ pub enum PatchOp {
     },
     Click {
         id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        count: Option<u32>,
     },
 }
 
@@ -493,12 +500,27 @@ fn child_width(c: &Node, fallback: f32, scale: f32) -> f32 {
     )
 }
 
+/// Number of children that participate in flow layout (overlays never do).
+fn flow_count(node: &Node) -> usize {
+    node.children.iter().filter(|c| !c.overlay).count()
+}
+
+/// Horizontal / vertical padding in physical pixels (`padding` is the fallback).
+fn pad_x(node: &Node, scale: f32) -> f32 {
+    node.padding_x.unwrap_or(node.padding) * scale
+}
+
+fn pad_y(node: &Node, scale: f32) -> f32 {
+    node.padding_y.unwrap_or(node.padding) * scale
+}
+
 /// Natural height of a subtree in one post-order pass, cached in `node.measured_h`
 /// so layout never re-measures the same subtree (was O(n·depth), now O(n)).
 /// `avail_w` is the width the node will be laid out with (needed by wrapping rows).
 fn measure(node: &mut Node, scale: f32, avail_w: f32) -> f32 {
-    let pad = node.padding * scale;
-    let inner_w = (avail_w - pad * 2.0).max(0.0);
+    let pad_x = pad_x(node, scale);
+    let pad_y = pad_y(node, scale);
+    let inner_w = (avail_w - pad_x * 2.0).max(0.0);
     // Always measure the subtree first: descendants of a fixed-height parent
     // still need their own measured_h for layout.
     let mut kids_sum = 0.0;
@@ -521,6 +543,9 @@ fn measure(node: &mut Node, scale: f32, avail_w: f32) -> f32 {
         let gap = node.gap * scale;
         let (mut cur, mut line_h, mut total, mut started) = (0.0f32, 0.0f32, 0.0f32, false);
         for c in &node.children {
+            if c.overlay {
+                continue;
+            } // overlays take no flow space
             let cw = child_width(c, inner_w, scale);
             if started && cur + cw > inner_w {
                 total += line_h + gap;
@@ -531,22 +556,22 @@ fn measure(node: &mut Node, scale: f32, avail_w: f32) -> f32 {
             line_h = line_h.max(c.measured_h);
             started = true;
         }
-        total + line_h + pad * 2.0
+        total + line_h + pad_y * 2.0
     } else if is_row_role(&node.role) {
         kids_max
     } else if let Some(cols) = node.columns.filter(|&c| c > 1) {
-        // Grid: rows of `cols`, height = sum of row maxima.
+        // Grid: rows of `cols`, height = sum of row maxima (overlays excluded).
         let cols = cols as usize;
-        let rows = node.children.len().div_ceil(cols);
-        let body: f32 = node
-            .children
+        let flow: Vec<&Node> = node.children.iter().filter(|c| !c.overlay).collect();
+        let rows = flow.len().div_ceil(cols);
+        let body: f32 = flow
             .chunks(cols)
             .map(|row| row.iter().map(|c| c.measured_h).fold(0.0, f32::max))
             .sum();
-        body + pad * 2.0 + node.gap * scale * rows.saturating_sub(1) as f32
+        body + pad_y * 2.0 + node.gap * scale * rows.saturating_sub(1) as f32
     } else {
-        let gap = node.gap * scale * node.children.len().saturating_sub(1) as f32;
-        kids_sum + pad * 2.0 + gap
+        let gap = node.gap * scale * flow_count(node).saturating_sub(1) as f32;
+        kids_sum + pad_y * 2.0 + gap
     };
     node.measured_h = h;
     h
@@ -593,27 +618,33 @@ fn layout_overlays(node: &mut Node, vw: f32, vh: f32, scale: f32) {
 fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, force_all: bool) {
     node.bounds = [x, y, w, h];
     node.culled = false;
-    let pad = node.padding * scale;
+    let pad_x = pad_x(node, scale);
+    let pad_y = pad_y(node, scale);
     let gap = node.gap * scale;
-    let cx = x + pad;
-    let cy = y + pad;
-    let cw = (w - pad * 2.0).max(0.0);
+    let cx = x + pad_x;
+    let cy = y + pad_y;
+    let cw = (w - pad_x * 2.0).max(0.0);
 
     if node.children.is_empty() {
         return;
     }
 
-    let count = node.children.len();
+    let count = flow_count(node);
     let grid_cols = if node.role == "scroll" {
         None
     } else {
         node.columns.filter(|&c| c > 1).map(|c| c as usize)
     };
     if node.role == "scroll" {
-        let kids: f32 = node.children.iter().map(|c| c.measured_h).sum();
+        let kids: f32 = node
+            .children
+            .iter()
+            .filter(|c| !c.overlay)
+            .map(|c| c.measured_h)
+            .sum();
         let gaps = gap * count.saturating_sub(1) as f32;
         node.content_height = kids + gaps;
-        node.scroll_max = (node.content_height - (h - pad * 2.0).max(0.0)).max(0.0);
+        node.scroll_max = (node.content_height - (h - pad_y * 2.0).max(0.0)).max(0.0);
         node.scroll_y = node.scroll_y.clamp(0.0, node.scroll_max);
     } else {
         node.content_height = 0.0;
@@ -646,9 +677,9 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
             let cw_i = clamp_w(
                 match c.width {
                     Some(v) => v * scale,
-                    None if flex_count > 0 => {
-                        ((cw - fixed - gap * (count - 1) as f32) / flex_count as f32).max(0.0)
-                    }
+                    None if flex_count > 0 => ((cw - fixed - gap * count.saturating_sub(1) as f32)
+                        / flex_count as f32)
+                        .max(0.0),
                     None => cw,
                 },
                 c.min_width,
@@ -667,17 +698,17 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
         }
     } else if let Some(cols) = grid_cols {
         let cell_w = ((cw - gap * (cols - 1) as f32) / cols as f32).max(0.0);
+        let flow_idx: Vec<usize> = (0..node.children.len())
+            .filter(|&i| !node.children[i].overlay)
+            .collect();
         let mut cur_y = cy;
-        for start in (0..node.children.len()).step_by(cols) {
-            let end = (start + cols).min(node.children.len());
-            let row_h = node.children[start..end]
+        for row_slice in flow_idx.chunks(cols) {
+            let row_h = row_slice
                 .iter()
-                .map(|c| c.measured_h)
+                .map(|&i| node.children[i].measured_h)
                 .fold(0.0, f32::max);
-            for (j, c) in node.children[start..end].iter_mut().enumerate() {
-                if c.overlay {
-                    continue;
-                }
+            for (j, &i) in row_slice.iter().enumerate() {
+                let c = &mut node.children[i];
                 let cw_i = child_width(c, cell_w, scale);
                 layout_inner(
                     c,
@@ -698,7 +729,7 @@ fn layout_inner(node: &mut Node, x: f32, y: f32, w: f32, h: f32, scale: f32, for
             cy
         };
         let cull_here = node.role == "scroll" && node.cull && !force_all;
-        let iy1 = cy + (h - pad * 2.0).max(0.0);
+        let iy1 = cy + (h - pad_y * 2.0).max(0.0);
         for c in &mut node.children {
             if c.overlay {
                 continue;
@@ -723,6 +754,8 @@ pub fn get_prop(node: &Node, prop: &str) -> Option<f32> {
         "width" => Some(node.width.unwrap_or(node.bounds[2])),
         "height" => Some(node.height.unwrap_or(node.bounds[3])),
         "padding" => Some(node.padding),
+        "padding_x" => Some(node.padding_x.unwrap_or(node.padding)),
+        "padding_y" => Some(node.padding_y.unwrap_or(node.padding)),
         "gap" => Some(node.gap),
         "radius" => Some(node.radius),
         "font_size" => Some(node.font_size),
@@ -737,6 +770,8 @@ pub fn set_prop(node: &mut Node, prop: &str, v: f32) -> bool {
         "width" => node.width = Some(v),
         "height" => node.height = Some(v),
         "padding" => node.padding = v,
+        "padding_x" => node.padding_x = Some(v),
+        "padding_y" => node.padding_y = Some(v),
         "gap" => node.gap = v,
         "radius" => node.radius = v,
         "font_size" => node.font_size = v,
@@ -777,8 +812,8 @@ pub fn hit_test_base(node: &Node, x: f32, y: f32) -> Option<String> {
     }
     // Scroll containers clip child hit-testing to their inner viewport.
     let child_test_ok = node.role != "scroll" || {
-        let p = node.padding;
-        x >= nx + p && x <= nx + nw - p && y >= ny + p && y <= ny + nh - p
+        let (px, py) = (pad_x(node, 1.0), pad_y(node, 1.0));
+        x >= nx + px && x <= nx + nw - px && y >= ny + py && y <= ny + nh - py
     };
     if child_test_ok {
         for c in node.children.iter().rev() {
@@ -795,9 +830,14 @@ pub fn hit_test_base(node: &Node, x: f32, y: f32) -> Option<String> {
 
 /// Inner viewport rect of a scroll node: [x, y, w, h] excluding padding.
 pub fn inner_bounds(node: &Node) -> [f32; 4] {
-    let p = node.padding;
+    let (px, py) = (pad_x(node, 1.0), pad_y(node, 1.0));
     let [x, y, w, h] = node.bounds;
-    [x + p, y + p, (w - p * 2.0).max(0.0), (h - p * 2.0).max(0.0)]
+    [
+        x + px,
+        y + py,
+        (w - px * 2.0).max(0.0),
+        (h - py * 2.0).max(0.0),
+    ]
 }
 
 /// Returns (track_x, track_y, track_w, track_h, thumb_y, thumb_h) if scrollbar is scrollable.
@@ -1171,8 +1211,8 @@ fn apply_ops_inner(
                 let off = {
                     let s = find(root, &sid).unwrap();
                     let t = find(root, id).unwrap();
-                    let top = s.bounds[1] + s.padding;
-                    let bottom = s.bounds[1] + s.bounds[3] - s.padding;
+                    let top = s.bounds[1] + pad_y(s, 1.0);
+                    let bottom = s.bounds[1] + s.bounds[3] - pad_y(s, 1.0);
                     let t_top = t.bounds[1];
                     let t_bot = t.bounds[1] + t.bounds[3];
                     let mut o = s.scroll_y;
@@ -1236,12 +1276,14 @@ fn apply_ops_inner(
                     node: Box::new(node),
                 });
             }
-            PatchOp::Click { id } => {
+            PatchOp::Click { id, count } => {
                 let n = find(root, id).ok_or_else(|| format!("missing node: {id}"))?;
                 if !n.enabled {
                     return Err(format!("node disabled: {id}"));
                 }
-                events.push(json!({"type": "click", "id": id, "label": n.label}));
+                events.push(json!({
+                    "type": "click", "id": id, "label": n.label, "count": count.unwrap_or(1)
+                }));
             }
         }
     }
@@ -1257,6 +1299,8 @@ pub fn default_tree() -> Node {
         width: None,
         height: None,
         padding: 24.0,
+        padding_x: None,
+        padding_y: None,
         gap: 12.0,
         bg: Some([0.96, 0.97, 0.99, 1.0]),
         fg: None,
@@ -1333,6 +1377,8 @@ impl Default for Node {
             width: None,
             height: None,
             padding: 0.0,
+            padding_x: None,
+            padding_y: None,
             gap: 0.0,
             bg: None,
             fg: None,
@@ -1487,6 +1533,8 @@ mod tests {
             id: "root".into(),
             role: "column".into(),
             padding: 10.0,
+            padding_x: None,
+            padding_y: None,
             gap: 5.0,
             children: vec![
                 Node {

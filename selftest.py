@@ -1067,6 +1067,11 @@ def main():
     print(f"[PASS] incremental AX push: {after['sent_last']}/{after['nodes']} nodes after one patch")
 
     app.stop()
+
+    # 16. P0/P1 regressions (shared with test_hinoki_regressions.py)
+    import test_hinoki_regressions
+    test_hinoki_regressions.main()
+
     print("\nALL PASS")
 
 

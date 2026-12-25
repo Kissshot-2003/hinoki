@@ -21,6 +21,8 @@ class El:
             "width": kw.get("width"),
             "height": kw.get("height"),
             "padding": kw.get("padding", 0.0),
+            "padding_x": kw.get("padding_x"),
+            "padding_y": kw.get("padding_y"),
             "gap": kw.get("gap", 0.0),
             "bg": kw.get("bg"),
             "fg": kw.get("fg"),
@@ -701,6 +703,10 @@ class FileDialog:
     DEFAULT_THEME = dict(bg="#FFFFFF", fg="#141E33", muted="#5B6678", card="#F4F6FA",
                          border="#D5DCE8", accent="#216EEA", accent_fg="#FFFFFF",
                          danger="#C0392B", selected="#E3EEFF", title_bg="#F4F6FA")
+    # Rendering cap: huge directories (WinSxS has 16k+ entries) would create
+    # tens of thousands of nodes and freeze the UI on every navigate. Show the
+    # first MAX_ROWS (dirs first) and let the user type a path to jump.
+    MAX_ROWS = 300
 
     def __init__(self, key="filedlg", mode="files", title=None, start_dir=None,
                  patterns=None, width=760, height=480, theme=None, parent="root"):
@@ -836,7 +842,8 @@ class FileDialog:
         if not self.view:
             lst.child(text(f"{k}_empty", "（此目录没有可选项）", font_size=12,
                            fg=hx(t["muted"]), padding=6))
-        for i, (name, path, is_dir, size) in enumerate(self.view):
+        shown = self.view[:self.MAX_ROWS]
+        for i, (name, path, is_dir, size) in enumerate(shown):
             sel = path in self.selected
             r = row(f"{k}_row_{i}", height=26, gap=6,
                     bg=hx(t["selected"]) if sel else None)
@@ -850,6 +857,10 @@ class FileDialog:
                 r.child(text(f"{k}_size_{i}", _fmt_size(size), width=72, height=24,
                              font_size=11, fg=hx(t["muted"])))
             lst.child(r)
+        if len(self.view) > len(shown):
+            lst.child(text(f"{k}_more",
+                           f"… 仅显示前 {len(shown)} 项，共 {len(self.view)} 项（可直接输入路径跳转）",
+                           height=26, font_size=11, fg=hx(t["muted"])))
         main.child(lst)
 
         if self.error:

@@ -211,6 +211,18 @@ impl Node {
         self
     }
 
+    /// Horizontal padding in logical pixels (falls back to `padding` when unset).
+    pub fn padding_x(mut self, padding: f32) -> Self {
+        self.padding_x = Some(padding);
+        self
+    }
+
+    /// Vertical padding in logical pixels (falls back to `padding` when unset).
+    pub fn padding_y(mut self, padding: f32) -> Self {
+        self.padding_y = Some(padding);
+        self
+    }
+
     /// Gap between children in logical pixels.
     pub fn gap(mut self, gap: f32) -> Self {
         self.gap = gap;

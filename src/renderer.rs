@@ -746,6 +746,7 @@ pub fn dispatch_action(
     value: Option<&str>,
     px: Option<f32>,
     window: Option<&Window>,
+    click_count: u32,
 ) -> bool {
     let (role, enabled, bounds, old_value) = {
         let tree = state.tree.read().unwrap();
@@ -792,7 +793,10 @@ pub fn dispatch_action(
             }
             _ => {
                 focus_change = Some(None);
-                ops.push(PatchOp::Click { id: id.to_owned() });
+                ops.push(PatchOp::Click {
+                    id: id.to_owned(),
+                    count: Some(click_count.max(1)),
+                });
             }
         },
         "focus" => focus_change = Some(Some(id.to_owned())),
@@ -949,7 +953,7 @@ pub fn handle_ax_action(state: &AppState, req: &accesskit::ActionRequest, window
         (Action::Click, _) | (Action::ShowContextMenu, _) => ("click", None),
         _ => return,
     };
-    dispatch_action(state, action, &id, value.as_deref(), None, window);
+    dispatch_action(state, action, &id, value.as_deref(), None, window, 1);
 }
 
 fn attach_ime(node: &mut Value, focus_id: &str, ime: &ImeState) {
@@ -1377,12 +1381,12 @@ pub fn handle_edit_key(
         let mut activated = false;
         match k.as_str() {
             "enter" | "space" => {
-                ok = dispatch_action(state, "click", &id, None, None, window);
+                ok = dispatch_action(state, "click", &id, None, None, window, 1);
                 activated = true;
             }
             "insert" => {
                 if text == Some(" ") {
-                    ok = dispatch_action(state, "click", &id, None, None, window);
+                    ok = dispatch_action(state, "click", &id, None, None, window, 1);
                     activated = true;
                 } else {
                     ok = false;
@@ -1393,16 +1397,16 @@ pub fn handle_edit_key(
                 sync_ime(state, window);
             }
             "left" | "down" if role == "slider" => {
-                ok = dispatch_action(state, "decrement", &id, None, None, window);
+                ok = dispatch_action(state, "decrement", &id, None, None, window, 1);
             }
             "right" | "up" if role == "slider" => {
-                ok = dispatch_action(state, "increment", &id, None, None, window);
+                ok = dispatch_action(state, "increment", &id, None, None, window, 1);
             }
             "home" if role == "slider" => {
-                ok = dispatch_action(state, "set_value", &id, Some("0"), None, window);
+                ok = dispatch_action(state, "set_value", &id, Some("0"), None, window, 1);
             }
             "end" if role == "slider" => {
-                ok = dispatch_action(state, "set_value", &id, Some("100"), None, window);
+                ok = dispatch_action(state, "set_value", &id, Some("100"), None, window, 1);
             }
             _ => ok = false,
         }
@@ -1669,13 +1673,16 @@ pub fn render_png(state: &AppState, path: &str, width: u32, height: u32) -> Resu
     let mut sc = crate::display::GlyphRasterizer::new();
     let mut atlas = Atlas::new();
     let mut color_atlas = Atlas::new_rgba();
-    let mut tree = state.tree.read().unwrap().clone();
     let focus = state.focus.lock().unwrap().clone();
     let ime = state.ime.lock().unwrap().clone();
     let dl = HEADLESS.with(|cell| {
         let mut guard = cell.borrow_mut();
         let (fs_slot, cache) = &mut *guard;
         let fs = fs_slot.get_or_insert_with(|| new_font_system(state));
+        // Lay out the live tree (not a clone) so dump_tree / inspect / AX see
+        // the exact same viewport and bounds as the rendered pixels.
+        let mut tree = state.tree.write().unwrap();
+        state.ensure_layout(&mut tree, width, height, 1.0);
         build_display_list(
             &mut tree,
             width,
@@ -1933,30 +1940,74 @@ struct Gpu {
     pending_center: bool,
 }
 
+/// Pick a presentable adapter.
+///
+/// Windows used to request the *fallback* adapter (WARP software rasterizer)
+/// by default, which makes every redraw take hundreds of milliseconds and the
+/// UI feel frozen. Prefer real GPUs: GL hardware first (stable across desktop
+/// drivers and safe on older Intel iGPUs where DX12/Vulkan `request_device`
+/// can crash), then other hardware backends, and only then software as a
+/// last resort. `HINOKI_BACKEND` / `HINOKI_GPU=hardware|software` still force
+/// a specific choice.
+async fn pick_adapter(
+    window: &Arc<Window>,
+) -> Result<(wgpu::Instance, wgpu::Surface<'static>, wgpu::Adapter), String> {
+    let explicit_gpu = std::env::var("HINOKI_GPU").unwrap_or_default();
+    let env_backends = std::env::var("HINOKI_BACKEND")
+        .ok()
+        .map(|b| wgpu::Backends::from_comma_list(&b))
+        .filter(|b| !b.is_empty())
+        .unwrap_or(wgpu::Backends::all());
+    let mut attempts: Vec<(wgpu::Backends, bool)> = Vec::new();
+    match explicit_gpu.as_str() {
+        "hardware" => attempts.push((env_backends, false)),
+        "software" | "fallback" => attempts.push((env_backends, true)),
+        _ => {
+            if cfg!(target_os = "windows") {
+                let gl = env_backends & wgpu::Backends::GL;
+                if !gl.is_empty() {
+                    attempts.push((gl, false));
+                }
+            }
+            attempts.push((env_backends, false));
+            attempts.push((env_backends, true));
+        }
+    }
+    let mut last_err = String::from("no adapter");
+    for (backends, fallback) in attempts {
+        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
+        idesc.backends = backends;
+        let instance = wgpu::Instance::new(idesc);
+        let surface = match instance.create_surface(window.clone()) {
+            Ok(s) => s,
+            Err(e) => {
+                last_err = e.to_string();
+                continue;
+            }
+        };
+        match instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::LowPower,
+                compatible_surface: Some(&surface),
+                force_fallback_adapter: fallback,
+                ..Default::default()
+            })
+            .await
+        {
+            Ok(adapter) => return Ok((instance, surface, adapter)),
+            Err(e) => last_err = e.to_string(),
+        }
+    }
+    Err(last_err)
+}
+
 impl Gpu {
     async fn new(
         window: Arc<Window>,
         ax: accesskit_winit::Adapter,
         state: &AppState,
     ) -> Result<Self, String> {
-        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
-        if let Ok(b) = std::env::var("HINOKI_BACKEND") {
-            idesc.backends = wgpu::Backends::from_comma_list(&b);
-        }
-        let instance = wgpu::Instance::new(idesc);
-        let surface = instance
-            .create_surface(window.clone())
-            .map_err(|e| e.to_string())?;
-        let adapter = instance
-            .request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::LowPower,
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: cfg!(target_os = "windows")
-                    && std::env::var("HINOKI_GPU").as_deref() != Ok("hardware"),
-                ..Default::default()
-            })
-            .await
-            .map_err(|e| e.to_string())?;
+        let (_instance, surface, adapter) = pick_adapter(&window).await?;
         {
             let info = adapter.get_info();
             let dual_src = adapter
@@ -2932,6 +2983,7 @@ impl WindowUnit {
                                 None,
                                 Some(px),
                                 Some(&gpu.window),
+                                click_count as u32,
                             );
                             need_sync = true;
                         }

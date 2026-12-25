@@ -207,7 +207,7 @@ impl App {
     /// Returns `false` when the node does not exist, is disabled or the action
     /// is not supported for its role.
     pub fn dispatch(&self, action: &str, id: &str, value: Option<&str>) -> bool {
-        renderer::dispatch_action(&self.state, action, id, value, None, None)
+        renderer::dispatch_action(&self.state, action, id, value, None, None, 1)
     }
 
     /// Dispatch `click` on a node (toggles checkboxes/switches, clicks buttons
