@@ -59,6 +59,16 @@ pub struct Node {
     /// Optional PNG path drawn stretched into the node bounds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Built-in vector icon drawn centred in place of the label text
+    /// (`"min"` | `"max"` | `"restore"` | `"close"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Hover background override (e.g. red for a close button).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover_bg: Option<[f32; 4]>,
+    /// Hover foreground override for the label / icon.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover_fg: Option<[f32; 4]>,
     /// Rich-text styling of `label` (char ranges with color/bold).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spans: Vec<TextSpan>,
@@ -1314,6 +1324,9 @@ pub fn default_tree() -> Node {
         cull: false,
         tooltip: None,
         image: None,
+        icon: None,
+        hover_bg: None,
+        hover_fg: None,
         spans: Vec::new(),
         wrap: false,
         overlay: false,
@@ -1392,6 +1405,9 @@ impl Default for Node {
             cull: false,
             tooltip: None,
             image: None,
+            icon: None,
+            hover_bg: None,
+            hover_fg: None,
             spans: Vec::new(),
             wrap: false,
             overlay: false,

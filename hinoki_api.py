@@ -35,6 +35,9 @@ class El:
             "cull": kw.get("cull", False),
             "tooltip": kw.get("tooltip"),
             "image": kw.get("image"),
+            "icon": kw.get("icon"),
+            "hover_bg": kw.get("hover_bg"),
+            "hover_fg": kw.get("hover_fg"),
             "spans": list(kw.get("spans", [])),
             "wrap": kw.get("wrap", False),
             "overlay": kw.get("overlay", False),
@@ -628,6 +631,13 @@ def _remove_overlays(app, ids, tx):
         app.apply_patch(patch(tx, *ops))
 
 
+def _rgba_opt(v):
+    """Accept a hex string or an [r, g, b, a] list; None stays None."""
+    if v is None:
+        return None
+    return hex_color(v) if isinstance(v, str) else list(v)
+
+
 class WindowControls:
     """Minimize / maximize-restore / close buttons for a frameless window.
 
@@ -635,42 +645,70 @@ class WindowControls:
     from there and double-click toggles maximize. Interactive roles stop the
     drag inheritance, so these buttons stay clickable. Forward interaction
     events to `handle(app, ev)`.
+
+    Buttons draw built-in vector icons (`icon="min" | "max" | "restore" |
+    "close"`) instead of Unicode glyphs, so the strokes look identical no
+    matter which fallback font is active and sit centred in the button.
+    `gap` separates the buttons into distinct hit targets; hover uses a
+    rounded block (the close button turns red) and `inset` leaves breathing
+    room between the button blocks and the title bar edges.
     """
     def __init__(self, key="win", width=42, height=30, font_size=13, bg=None, fg=None,
-                 close_fg=None, radius=0.0, restore_glyph="□",
-                 buttons=("min", "max", "close")):
+                 close_fg=None, radius=6.0, restore_glyph="□",
+                 buttons=("min", "max", "close"), gap=2,
+                 hover_bg=None, close_hover_bg="#E81123", close_hover_fg="#FFFFFF",
+                 inset=None):
         self.key = key
         self.width = width
         self.height = height
+        # Kept for backwards compatibility: icons are vector strokes now.
         self.font_size = font_size
-        self.bg = bg
-        self.fg = fg
-        self.close_fg = close_fg or fg
+        self.bg = _rgba_opt(bg)
+        self.fg = _rgba_opt(fg)
+        _close = _rgba_opt(close_fg)
+        self.close_fg = _close if _close is not None else self.fg
         self.radius = radius
         self.restore_glyph = restore_glyph
+        self.gap = gap
+        self.hover_bg = _rgba_opt(hover_bg)
+        self.close_hover_bg = _rgba_opt(close_hover_bg)
+        self.close_hover_fg = _rgba_opt(close_hover_fg)
+        self.inset = (4 if height >= 36 else 2) if inset is None else inset
         # Subset/order of ("min", "max", "close"): compact dialogs often want
         # only a close button while the main window keeps all three.
         self.buttons = tuple(b for b in ("min", "max", "close") if b in tuple(buttons))
 
     def labels(self, maximized=False):
-        return {"min": "─", "max": self.restore_glyph if maximized else "□", "close": "×"}
+        """Accessible names (also shown to AI / tooltips); not drawn as text."""
+        return {"min": "最小化", "max": "还原" if maximized else "最大化", "close": "关闭"}
 
     def el(self, maximized=False):
         labels = self.labels(maximized)
+        icons = {"min": "min", "max": "restore" if maximized else "max", "close": "close"}
+        n = max(1, len(self.buttons))
         # Fixed width: as a flex row child an explicit width keeps the buttons
         # flush right instead of stretching the bar across the leftover space.
-        bar = row(f"{self.key}_bar", width=self.width * max(1, len(self.buttons)),
-                  height=self.height, gap=0)
+        bar = row(f"{self.key}_bar",
+                  width=self.width * n + self.gap * max(0, n - 1),
+                  height=self.height, padding_y=self.inset, gap=self.gap)
         for name, tip in (("min", "最小化"),
                           ("max", "还原" if maximized else "最大化"),
                           ("close", "关闭")):
             if name not in self.buttons:
                 continue
-            kw = dict(width=self.width, height=self.height, font_size=self.font_size,
-                      radius=self.radius, tooltip=tip)
+            is_close = name == "close"
+            kw = dict(width=self.width, height=self.height - 2 * self.inset,
+                      radius=self.radius, tooltip=tip, icon=icons[name])
             if self.bg is not None:
                 kw["bg"] = self.bg
-            kw["fg"] = self.close_fg if name == "close" else self.fg
+            kw["fg"] = self.close_fg if is_close else self.fg
+            if is_close:
+                if self.close_hover_bg is not None:
+                    kw["hover_bg"] = self.close_hover_bg
+                if self.close_hover_fg is not None:
+                    kw["hover_fg"] = self.close_hover_fg
+            elif self.hover_bg is not None:
+                kw["hover_bg"] = self.hover_bg
             bar.child(button(f"{self.key}_{name}", labels[name], **kw))
         return bar
 

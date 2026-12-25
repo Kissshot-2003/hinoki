@@ -1550,6 +1550,83 @@ pub fn hit_input_char_index(
     byte_to_char(&shown, global)
 }
 
+/// Built-in vector icons, drawn as SDF strokes centred in `bounds`.
+///
+/// Window controls used to draw Unicode glyphs (`─ □ ×`) whose size, weight
+/// and baseline shift with font fallback; vector strokes are identical across
+/// fonts and sit exactly in the middle of the button.
+fn push_icon(
+    name: &str,
+    bounds: [f32; 4],
+    fg: [f32; 4],
+    scale: f32,
+    clip: Option<[f32; 4]>,
+    out: &mut Vec<Prim>,
+) {
+    let [x, y, w, h] = bounds;
+    let cx = x + w * 0.5;
+    let cy = y + h * 0.5;
+    let s = 10.0 * scale; // nominal icon box (logical px)
+    let lw = (1.25 * scale).max(1.0); // stroke thickness
+    let line = |x0: f32, y0: f32, x1: f32, y1: f32| Prim::line(x0, y0, x1, y1, lw, fg);
+    match name {
+        "min" => {
+            let half = s * 0.5;
+            emit(
+                out,
+                Prim::quad(cx - half, cy - lw * 0.5, s, lw, lw * 0.5, fg),
+                clip,
+            );
+        }
+        "max" => {
+            let half = s * 0.5 - lw * 0.5;
+            let (x0, y0, x1, y1) = (cx - half, cy - half, cx + half, cy + half);
+            for p in [
+                line(x0, y0, x1, y0),
+                line(x0, y1, x1, y1),
+                line(x0, y0, x0, y1),
+                line(x1, y0, x1, y1),
+            ] {
+                emit(out, p, clip);
+            }
+        }
+        "restore" => {
+            // Two overlapping frames: the back one (top-right) is clipped where
+            // the front one (bottom-left) would cover it.
+            let bs = s * 0.62;
+            let gap = s * 0.32;
+            let total = bs + gap;
+            let (ox, oy) = (cx - total * 0.5, cy - total * 0.5);
+            let (bx, by) = (ox + gap, oy);
+            let (fx, fy) = (ox, oy + gap);
+            for p in [
+                // back frame: top/right plus the exposed stubs
+                line(bx, by, bx + bs, by),
+                line(bx + bs, by, bx + bs, by + bs),
+                line(bx, by, bx, fy),
+                line(fx + bs, by + bs, bx + bs, by + bs),
+                // front frame
+                line(fx, fy, fx + bs, fy),
+                line(fx + bs, fy, fx + bs, fy + bs),
+                line(fx, fy + bs, fx + bs, fy + bs),
+                line(fx, fy, fx, fy + bs),
+            ] {
+                emit(out, p, clip);
+            }
+        }
+        "close" => {
+            let d = s * 0.42;
+            for p in [
+                line(cx - d, cy - d, cx + d, cy + d),
+                line(cx + d, cy - d, cx - d, cy + d),
+            ] {
+                emit(out, p, clip);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn push_node(
     node: &Node,
@@ -1601,17 +1678,31 @@ fn push_node(
         }
     }
     // Hover feedback for interactive widgets.
-    if node.enabled
+    let hovered = node.enabled
         && hover == Some(node.id.as_str())
         && matches!(
             node.role.as_str(),
             "button" | "checkbox" | "slider" | "radio" | "link" | "switch"
-        )
-    {
+        );
+    if hovered {
         let [hx, hy, hw, hh] = node.bounds;
+        // Explicit `hover_bg` wins (e.g. red close button); otherwise adapt a
+        // scrim to the widget background so feedback stays visible on light
+        // and dark themes alike (a plain white scrim vanishes on light).
+        let scrim = node.hover_bg.unwrap_or_else(|| {
+            let lum = node
+                .bg
+                .map(|c| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])
+                .unwrap_or(1.0);
+            if lum > 0.55 {
+                [0.0, 0.0, 0.0, 0.07]
+            } else {
+                [1.0, 1.0, 1.0, 0.10]
+            }
+        });
         emit(
             out,
-            Prim::quad(hx, hy, hw, hh, node.radius * scale, [1.0, 1.0, 1.0, 0.07]),
+            Prim::quad(hx, hy, hw, hh, node.radius * scale, scrim),
             clip,
         );
     }
@@ -1662,6 +1753,14 @@ fn push_node(
                 );
             }
         }
+    } else if let Some(icon) = node.icon.as_deref().filter(|s| !s.is_empty()) {
+        // Icon replaces the label text: tooltip / label stay for AX and AI.
+        let fg = hovered
+            .then_some(node.hover_fg)
+            .flatten()
+            .or(node.fg)
+            .unwrap_or([0.08, 0.11, 0.16, 1.0]);
+        push_icon(icon, node.bounds, fg, scale, clip, out);
     } else {
         let text = if !node.label.is_empty() {
             &node.label
@@ -1678,10 +1777,15 @@ fn push_node(
             let [x, y, rw, rh] = node.bounds;
             let size = node.font_size * scale;
             let line_h = (size * 1.35).round();
-            let fg = match (node.role.as_str(), node.fg) {
-                (_, Some(c)) => c,
-                ("link", None) => [0.13, 0.43, 0.92, 1.0],
-                _ => [0.08, 0.11, 0.16, 1.0],
+            let default_fg = if node.role == "link" {
+                [0.13, 0.43, 0.92, 1.0]
+            } else {
+                [0.08, 0.11, 0.16, 1.0]
+            };
+            let fg = if hovered {
+                node.hover_fg.or(node.fg).unwrap_or(default_fg)
+            } else {
+                node.fg.unwrap_or(default_fg)
             };
             let tw = (rw - 10.0 * scale).max(1.0);
             let th = rh.max(1.0);
@@ -2190,6 +2294,101 @@ pub fn rasterize_display_list(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icons_render_as_centred_vectors_and_hover_overrides_apply() {
+        let mut root = Node {
+            id: "root".into(),
+            role: "row".into(),
+            width: Some(120.0),
+            height: Some(30.0),
+            ..Default::default()
+        };
+        root.children.push(Node {
+            id: "close".into(),
+            role: "button".into(),
+            label: "关闭".into(),
+            width: Some(42.0),
+            height: Some(30.0),
+            icon: Some("close".into()),
+            fg: Some([0.1, 0.1, 0.1, 1.0]),
+            hover_bg: Some([0.9, 0.0, 0.0, 1.0]),
+            hover_fg: Some([1.0, 1.0, 1.0, 1.0]),
+            ..Default::default()
+        });
+        let mut fs = FontSystem::new();
+        let mut sc = GlyphRasterizer::new();
+        let mut atlas = Atlas::new();
+        let mut color_atlas = Atlas::new_rgba();
+        let mut cache = ShapeCache::new();
+        let dl = build_display_list(
+            &mut root,
+            120,
+            30,
+            1.0,
+            &mut fs,
+            &mut sc,
+            &mut atlas,
+            &mut color_atlas,
+            &mut cache,
+            None,
+            None,
+            None,
+            None,
+        );
+        let lines: Vec<&Prim> = dl
+            .prims
+            .iter()
+            .filter(|p| p.params[1] == KIND_LINE)
+            .collect();
+        assert_eq!(lines.len(), 2, "close icon is two diagonal strokes");
+        assert!(
+            dl.prims.iter().all(|p| p.params[1] != KIND_GLYPH),
+            "icon replaces the label text"
+        );
+        let xs: Vec<f32> = lines.iter().flat_map(|p| [p.params[2], p.seg[0]]).collect();
+        let ys: Vec<f32> = lines.iter().flat_map(|p| [p.params[3], p.seg[1]]).collect();
+        let (minx, maxx) = (
+            xs.iter().copied().fold(f32::MAX, f32::min),
+            xs.iter().copied().fold(f32::MIN, f32::max),
+        );
+        let (miny, maxy) = (
+            ys.iter().copied().fold(f32::MAX, f32::min),
+            ys.iter().copied().fold(f32::MIN, f32::max),
+        );
+        assert!((minx + maxx) * 0.5 == 21.0, "icon is horizontally centred");
+        assert!((miny + maxy) * 0.5 == 15.0, "icon is vertically centred");
+        assert!(lines.iter().all(|p| p.color == [0.1, 0.1, 0.1, 1.0]));
+
+        let dlh = build_display_list(
+            &mut root,
+            120,
+            30,
+            1.0,
+            &mut fs,
+            &mut sc,
+            &mut atlas,
+            &mut color_atlas,
+            &mut cache,
+            None,
+            None,
+            Some("close"),
+            None,
+        );
+        let hover = dlh
+            .prims
+            .iter()
+            .find(|p| p.params[1] == KIND_ROUNDRECT && p.color == [0.9, 0.0, 0.0, 1.0])
+            .expect("hover_bg quad drawn");
+        assert_eq!(hover.rect, [0.0, 0.0, 42.0, 30.0]);
+        assert!(
+            dlh.prims
+                .iter()
+                .filter(|p| p.params[1] == KIND_LINE)
+                .all(|p| p.color == [1.0, 1.0, 1.0, 1.0]),
+            "hover_fg recolors the icon strokes"
+        );
+    }
 
     #[test]
     fn intersect_clip_works() {

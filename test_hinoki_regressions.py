@@ -122,6 +122,61 @@ def main():
         shutil.rmtree(tmp, ignore_errors=True)
     print("[PASS] FileDialog caps huge directory rendering")
 
+    # P1 #7: WindowControls — vector icons centred in separated hit targets
+    from hinoki_api import WindowControls, hex_color
+
+    wc = WindowControls("win", width=44, height=38, bg="#ECECEC", fg="#111111",
+                        close_fg="#B3261E")
+    els = {c["id"]: c for c in wc.el().data["children"]}
+    assert els["win_min"]["icon"] == "min", els["win_min"]
+    assert els["win_max"]["icon"] == "max", els["win_max"]
+    assert els["win_close"]["icon"] == "close", els["win_close"]
+    assert els["win_close"]["label"] == "关闭", "accessible name kept as text"
+    assert els["win_close"]["hover_bg"] == hex_color("#E81123"), els["win_close"]
+    assert els["win_close"]["hover_fg"] == hex_color("#FFFFFF"), els["win_close"]
+    assert els["win_min"]["hover_bg"] is None, "plain buttons use an adaptive scrim"
+    wc_max = WindowControls("wx", width=44, height=38)
+    assert {c["id"]: c for c in wc_max.el(maximized=True).data["children"]}[
+        "wx_max"]["icon"] == "restore", "maximized state draws the restore icon"
+
+    page = col("wc_page", width=300, height=60, padding=0, gap=0, bg=hex_color("#FFFFFF"))
+    bar = row("wc_row", width=300, height=38, padding=0, gap=0, bg=hex_color("#FFFFFF"))
+    bar.child(col("wc_spacer", height=1))
+    bar.child(wc.el())
+    page.child(bar)
+    h.set_tree(page.to_json())
+    tr = json.loads(h.dump_tree(False))
+    bmin, bmax, bclose = bounds(tr, "win_min"), bounds(tr, "win_max"), bounds(tr, "win_close")
+    assert bmin[2] == 44.0 and bmin[3] == 30.0, bmin          # 4px inset top/bottom
+    assert abs(bmin[0] + bmin[2] + 2.0 - bmax[0]) < 0.01, (bmin, bmax)
+    assert abs(bmax[0] + bmax[2] + 2.0 - bclose[0]) < 0.01, (bmax, bclose)
+    assert abs(bmin[1] + bmin[3] / 2.0 - 19.0) < 0.01, bmin    # centred in title bar
+    assert abs((bclose[0] + bclose[2]) - 300.0) < 1.0, bclose  # flush right
+
+    img_path = "_wc_regress.png"
+    h.render_png(img_path, 300, 60)
+    try:
+        from PIL import Image
+
+        px = Image.open(img_path).convert("RGB").load()
+        for nid, bn in (("win_min", bmin), ("win_max", bmax), ("win_close", bclose)):
+            x0, y0, w0, h0 = int(bn[0]), int(bn[1]), int(bn[2]), int(bn[3])
+            pts = [(x, y) for x in range(x0, x0 + w0) for y in range(y0, y0 + h0)
+                   if min(px[x, y]) < 160]
+            assert pts, nid + " drew no icon"
+            xs = [p[0] for p in pts]
+            ys = [p[1] for p in pts]
+            cx = (min(xs) + max(xs) + 1) / 2.0
+            cy = (min(ys) + max(ys) + 1) / 2.0
+            assert abs(cx - (bn[0] + bn[2] / 2.0)) <= 1.0, (nid, cx)
+            assert abs(cy - (bn[1] + bn[3] / 2.0)) <= 1.0, (nid, cy)
+            assert max(xs) - min(xs) + 1 <= 12, (nid, "icon must be a compact stroke")
+            assert max(ys) - min(ys) + 1 <= 12, (nid, "icon must be a compact stroke")
+    finally:
+        if os.path.exists(img_path):
+            os.remove(img_path)
+    print("[PASS] WindowControls vector icons, separated hit targets and hover styles")
+
     print("\nALL REGRESSIONS PASS")
 
 

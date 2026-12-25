@@ -3,6 +3,25 @@
 > **发布状态**：0.1.0 / 0.1.1 / 0.1.2 曾发布到 crates.io，因整体尚不完善已于 2026-12-24 全部撤回（yank）
 > 并删除对应 Release/标签；同日完成一轮完善后，**0.2.0 重新发布**（GitHub Release `v0.2.0`）。
 
+## Unreleased
+
+### 窗口层
+
+- **WindowControls 矢量图标**：最小化/最大化-还原/关闭不再用 Unicode 字形 `─ □ ×`（随字体回退出现大小、粗细与基线漂移），
+  改为内置 SDF 矢量图标（`Node.icon = "min" | "max" | "restore" | "close"`），精确居中于按钮且与字体无关；
+  `label` 保留为可访问名称（最小化/最大化/还原/关闭），工具提示不变。
+- **按钮分隔与悬停**：`gap=2` 分隔按钮命中区、`inset` 在标题栏内上下留白、`radius=6` 圆角；悬停叠加块按底色明暗自适应
+  （旧实现白色 7% 在浅色标题栏几乎不可见），并新增节点属性 `hover_bg` / `hover_fg`；关闭按钮悬停为红底白图标
+  （`close_hover_bg="#E81123"`、`close_hover_fg="#FFFFFF"`）。
+
+### 修复与性能（自 0.2.0 发布）
+
+- overlay 节点不再参与流式布局（行 flex gap、换行自然高度、列间距、grid 单元格）；
+- `render_png` 直接布局活树，`dump_tree` / `inspect` / 渲染像素共享同一视口与 bounds；
+- 点击事件携带 `count`（单击/双击/三击），补丁 `click` 可指定 `count`；
+- 新增 `padding_x` / `padding_y` 轴内边距（回退到 `padding`），Rust builder 同步提供；
+- Windows 默认优先 GL 硬件适配器（不再强制 WARP 软件回退），浅色主题下悬停反馈可见；FileDialog 最多渲染 300 行并提示截断。
+
 ## 0.2.0 — 2026-12-24
 
 在 0.1.2 基础上继续完善后重新发布：
