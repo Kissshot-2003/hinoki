@@ -41,6 +41,7 @@
   - `arbitrary_json_is_rejected_safely`：任意字符串输入 `apply_patch_json` 不 panic，拒绝时不改动树；
   - `node_json_roundtrip`：随机 `Node` 树的 JSON 往返不变。
 - 新增 `fuzz/`（cargo-fuzz）fuzz 目标 `apply_patch_json`，对 AI/MCP 输入的 JSON 补丁路径做覆盖率引导模糊测试：`cargo +nightly fuzz run apply_patch_json`；`fuzz/` 已从发布包排除。
+- **修复事务回滚缺陷**（由 `rejected_patch_rolls_back_the_tree` 发现）：`insert` 的新节点与已有节点同 `id`（尤其是作为同名父节点的子节点）并随后遇到失败操作时，旧回滚按 `id` 删除「第一个匹配节点」，会误删原节点。现在 `insert` / `remove` 的回滚改为按从根出发的子索引路径记录与恢复，重复 `id` 下也能精确回滚；新增回归测试 `rollback_restores_subtree_when_inserted_node_reuses_an_id`。删除不再使用的内部辅助函数 `remove_child`、`parent_id_of`、`remove_child_at`。
 
 ## 0.2.3 — 2026-12-29
 

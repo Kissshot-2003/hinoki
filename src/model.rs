@@ -250,19 +250,6 @@ pub fn find<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
     None
 }
 
-pub fn remove_child(node: &mut Node, id: &str) -> bool {
-    if let Some(pos) = node.children.iter().position(|c| c.id == id) {
-        node.children.remove(pos);
-        return true;
-    }
-    for c in &mut node.children {
-        if remove_child(c, id) {
-            return true;
-        }
-    }
-    false
-}
-
 fn interactive(role: &str) -> bool {
     matches!(
         role,
@@ -965,33 +952,39 @@ enum Undo {
         id: String,
         old: f32,
     },
+    /// A node was inserted at `parent_path` / `index` (paths are relative to the
+    /// root, so structural undo stays exact even when node ids are duplicated).
     Inserted {
-        id: String,
+        parent_path: Vec<usize>,
+        index: usize,
     },
     Removed {
-        parent: String,
+        parent_path: Vec<usize>,
         index: usize,
         node: Box<Node>,
     },
 }
 
-fn parent_id_of(node: &Node, id: &str) -> Option<String> {
-    if node.children.iter().any(|c| c.id == id) {
-        return Some(node.id.clone());
+/// Child-index path from `root` to the first node (DFS pre-order) named `id`.
+fn find_path(node: &Node, id: &str) -> Option<Vec<usize>> {
+    if node.id == id {
+        return Some(Vec::new());
     }
-    node.children.iter().find_map(|c| parent_id_of(c, id))
-}
-
-fn remove_child_at(node: &mut Node, id: &str) -> Option<(usize, Node)> {
-    if let Some(pos) = node.children.iter().position(|c| c.id == id) {
-        return Some((pos, node.children.remove(pos)));
-    }
-    for c in &mut node.children {
-        if let Some(found) = remove_child_at(c, id) {
-            return Some(found);
+    for (i, child) in node.children.iter().enumerate() {
+        if let Some(mut path) = find_path(child, id) {
+            path.insert(0, i);
+            return Some(path);
         }
     }
     None
+}
+
+fn node_at_path_mut<'a>(node: &'a mut Node, path: &[usize]) -> Option<&'a mut Node> {
+    let mut cur = node;
+    for &i in path {
+        cur = cur.children.get_mut(i)?;
+    }
+    Some(cur)
 }
 
 fn rollback(root: &mut Node, undo: Vec<Undo>) {
@@ -1032,15 +1025,19 @@ fn rollback(root: &mut Node, undo: Vec<Undo>) {
                     n.scroll_y = old;
                 }
             }
-            Undo::Inserted { id } => {
-                remove_child(root, &id);
+            Undo::Inserted { parent_path, index } => {
+                if let Some(p) = node_at_path_mut(root, &parent_path) {
+                    if index < p.children.len() {
+                        p.children.remove(index);
+                    }
+                }
             }
             Undo::Removed {
-                parent,
+                parent_path,
                 index,
                 node,
             } => {
-                if let Some(p) = find_mut(root, &parent) {
+                if let Some(p) = node_at_path_mut(root, &parent_path) {
                     let idx = index.min(p.children.len());
                     p.children.insert(idx, *node);
                 }
@@ -1266,24 +1263,37 @@ fn apply_ops_inner(
                 index,
                 node,
             } => {
-                let p =
-                    find_mut(root, parent).ok_or_else(|| format!("missing parent: {parent}"))?;
+                let parent_path =
+                    find_path(root, parent).ok_or_else(|| format!("missing parent: {parent}"))?;
+                let p = node_at_path_mut(root, &parent_path)
+                    .ok_or_else(|| format!("missing parent: {parent}"))?;
                 let idx = index.unwrap_or(p.children.len()).min(p.children.len());
                 p.children.insert(idx, node.clone());
                 undo.push(Undo::Inserted {
-                    id: node.id.clone(),
+                    parent_path,
+                    index: idx,
                 });
             }
             PatchOp::Remove { id } => {
                 if *id == root.id {
                     return Err(format!("cannot remove node: {id}"));
                 }
-                let parent =
-                    parent_id_of(root, id).ok_or_else(|| format!("cannot remove node: {id}"))?;
-                let (index, node) =
-                    remove_child_at(root, id).ok_or_else(|| format!("cannot remove node: {id}"))?;
+                let path =
+                    find_path(root, id).ok_or_else(|| format!("cannot remove node: {id}"))?;
+                let Some((&index, parent_path)) = path.split_last() else {
+                    return Err(format!("cannot remove node: {id}"));
+                };
+                let parent_path = parent_path.to_vec();
+                let node = {
+                    let parent = node_at_path_mut(root, &parent_path)
+                        .ok_or_else(|| format!("cannot remove node: {id}"))?;
+                    if parent.children.get(index).map(|c| c.id == *id) != Some(true) {
+                        return Err(format!("cannot remove node: {id}"));
+                    }
+                    parent.children.remove(index)
+                };
                 undo.push(Undo::Removed {
-                    parent,
+                    parent_path,
                     index,
                     node: Box::new(node),
                 });

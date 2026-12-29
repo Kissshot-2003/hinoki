@@ -364,3 +364,51 @@ fn fallible_methods_return_structured_errors() {
     let boxed: Box<dyn std::error::Error> = Box::new(err);
     assert!(boxed.to_string().starts_with("io error on "), "{boxed}");
 }
+
+#[test]
+fn rollback_restores_subtree_when_inserted_node_reuses_an_id() {
+    // Regression test found by proptest: inserting a node whose id equals an
+    // existing node's id (here the parent itself) used to make the rollback of a
+    // later failing op remove the *original* node instead of the inserted one.
+    let app = App::new();
+    app.set_tree(
+        Node::column("root")
+            .child(Node::text("dup", "keep me"))
+            .child(Node::button("ok", "OK")),
+    );
+    let before = serde_json::to_value(app.tree()).unwrap();
+
+    let req: PatchRequest = serde_json::from_value(json!({
+        "tx": "reused-id",
+        "ops": [
+            {"op": "insert", "parent": "dup", "node": {"id": "dup", "role": "text", "label": "inserted"}},
+            {"op": "set_value", "id": "ghost", "value": "x"}
+        ]
+    }))
+    .unwrap();
+    let err = app.apply_patch(&req).unwrap_err();
+    assert!(
+        matches!(err, hinoki::Error::Patch(_)),
+        "unexpected error: {err}"
+    );
+    assert_eq!(
+        serde_json::to_value(app.tree()).unwrap(),
+        before,
+        "the original 'dup' subtree must be restored"
+    );
+
+    // The same batch without the failing op must still apply normally.
+    let ok: PatchRequest = serde_json::from_value(json!({
+        "tx": "reused-id-ok",
+        "ops": [
+            {"op": "insert", "parent": "dup", "node": {"id": "dup", "role": "text", "label": "inserted"}}
+        ]
+    }))
+    .unwrap();
+    app.apply_patch(&ok).unwrap();
+    let tree = app.tree();
+    let dup = find(&tree, "dup").expect("original node exists");
+    assert_eq!(dup.label, "keep me");
+    assert_eq!(dup.children.len(), 1, "inserted child hangs under 'dup'");
+    assert_eq!(dup.children[0].label, "inserted");
+}
