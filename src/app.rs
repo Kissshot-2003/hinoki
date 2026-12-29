@@ -5,8 +5,8 @@
 //! bindings, so the same semantics are available to pure-Rust programs without
 //! the `python` feature.
 //!
-//! The lower-level modules ([`crate::model`], [`crate::display`],
-//! [`crate::renderer`], [`crate::access`]) stay public for advanced use.
+//! Fallible methods return [`Error`](crate::Error); the low-level host hooks
+//! (`AppState`, `run_loop`, `default_tree`) are re-exported at the crate root.
 //!
 //! # Headless example
 //!
@@ -67,6 +67,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Value};
 
+use crate::error::Error;
 use crate::model::{self, Node, PatchRequest};
 use crate::renderer::{self, AppState};
 
@@ -187,15 +188,17 @@ impl App {
 
     /// Apply a transactional patch: all ops succeed or the tree stays unchanged.
     /// Returns the events produced by the patch.
-    pub fn apply_patch(&self, req: &PatchRequest) -> Result<Vec<Value>, String> {
-        renderer::commit_patch(&self.state, req)
+    pub fn apply_patch(&self, req: &PatchRequest) -> Result<Vec<Value>, Error> {
+        renderer::commit_patch(&self.state, req).map_err(Error::Patch)
     }
 
     /// Parse and apply a transactional patch from JSON.
-    pub fn apply_patch_json(&self, patch_json: &str) -> Result<Vec<Value>, String> {
-        let req: PatchRequest =
-            serde_json::from_str(patch_json).map_err(|e| format!("invalid patch JSON: {e}"))?;
-        renderer::commit_patch(&self.state, &req)
+    pub fn apply_patch_json(&self, patch_json: &str) -> Result<Vec<Value>, Error> {
+        let req: PatchRequest = serde_json::from_str(patch_json).map_err(|source| Error::Json {
+            context: "invalid patch JSON",
+            source,
+        })?;
+        renderer::commit_patch(&self.state, &req).map_err(Error::Patch)
     }
 
     // ---- unified input path --------------------------------------------------
@@ -229,14 +232,18 @@ impl App {
         kind: &str,
         text: &str,
         selection: Option<(usize, usize)>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         use winit::event::Ime;
         let ime = match kind {
             "enabled" => Ime::Enabled,
             "preedit" => Ime::Preedit(text.to_owned(), selection),
             "commit" => Ime::Commit(text.to_owned()),
             "disabled" => Ime::Disabled,
-            _ => return Err("kind must be enabled/preedit/commit/disabled".into()),
+            _ => {
+                return Err(Error::InvalidInput(
+                    "kind must be enabled/preedit/commit/disabled".into(),
+                ))
+            }
         };
         renderer::handle_ime(&self.state, ime, None);
         Ok(())
@@ -259,8 +266,9 @@ impl App {
         action: &str,
         id: &str,
         value: Option<&str>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         crate::access::simulate_action(&self.state, action, id, value.map(str::to_owned))
+            .map_err(Error::InvalidInput)
     }
 
     /// Drain queued UI events (clicks, changes, hover, keys, drag-and-drop…).
@@ -275,12 +283,12 @@ impl App {
 
     /// Set a UTF-8-safe `[anchor, focus]` char selection on an `input` and
     /// focus it. Returns `Err` when `id` is not an input node.
-    pub fn set_selection(&self, id: &str, anchor: usize, focus: usize) -> Result<(), String> {
+    pub fn set_selection(&self, id: &str, anchor: usize, focus: usize) -> Result<(), Error> {
         let is_input = model::find(&self.state.tree.read().unwrap(), id)
             .map(|n| n.role == "input")
             .unwrap_or(false);
         if !is_input {
-            return Err(format!("not an input: {id}"));
+            return Err(Error::InvalidInput(format!("not an input: {id}")));
         }
         renderer::set_focus_inner(&self.state, Some(id.to_owned()));
         let req = PatchRequest {
@@ -291,7 +299,9 @@ impl App {
                 focus,
             }],
         };
-        renderer::commit_patch(&self.state, &req).map(|_| ())
+        renderer::commit_patch(&self.state, &req)
+            .map(|_| ())
+            .map_err(Error::Patch)
     }
 
     /// Selection state of `id` (or the focused node):
@@ -313,7 +323,7 @@ impl App {
     }
 
     /// Set the scroll offset of a `scroll` container through the patch path.
-    pub fn scroll_to(&self, id: &str, offset: f32) -> Result<(), String> {
+    pub fn scroll_to(&self, id: &str, offset: f32) -> Result<(), Error> {
         let req = PatchRequest {
             tx: Some("scroll_to".into()),
             ops: vec![model::PatchOp::SetScroll {
@@ -321,11 +331,13 @@ impl App {
                 offset,
             }],
         };
-        renderer::commit_patch(&self.state, &req).map(|_| ())
+        renderer::commit_patch(&self.state, &req)
+            .map(|_| ())
+            .map_err(Error::Patch)
     }
 
     /// Scroll a `scroll` container by `delta` logical pixels.
-    pub fn scroll_by(&self, id: &str, delta: f32) -> Result<(), String> {
+    pub fn scroll_by(&self, id: &str, delta: f32) -> Result<(), Error> {
         let req = PatchRequest {
             tx: Some("scroll_by".into()),
             ops: vec![model::PatchOp::ScrollBy {
@@ -333,16 +345,20 @@ impl App {
                 delta,
             }],
         };
-        renderer::commit_patch(&self.state, &req).map(|_| ())
+        renderer::commit_patch(&self.state, &req)
+            .map(|_| ())
+            .map_err(Error::Patch)
     }
 
     /// Scroll ancestors so the node `id` becomes visible.
-    pub fn ensure_visible(&self, id: &str) -> Result<(), String> {
+    pub fn ensure_visible(&self, id: &str) -> Result<(), Error> {
         let req = PatchRequest {
             tx: Some("ensure_visible".into()),
             ops: vec![model::PatchOp::EnsureVisible { id: id.to_owned() }],
         };
-        renderer::commit_patch(&self.state, &req).map(|_| ())
+        renderer::commit_patch(&self.state, &req)
+            .map(|_| ())
+            .map_err(Error::Patch)
     }
 
     /// Node id under a viewport point (overlays win).
@@ -357,22 +373,20 @@ impl App {
 
     /// Render the current tree to a PNG with the CPU rasterizer (same
     /// DisplayList as the GPU path); works without opening a window.
-    pub fn render_png(
-        &self,
-        path: impl AsRef<Path>,
-        width: u32,
-        height: u32,
-    ) -> Result<(), String> {
+    pub fn render_png(&self, path: impl AsRef<Path>, width: u32, height: u32) -> Result<(), Error> {
         renderer::render_png(&self.state, &path.as_ref().to_string_lossy(), width, height)
+            .map_err(Error::Resource)
     }
 
     /// Register a TTF/OTF font for every text path created afterwards (live
     /// window and headless renderer). Call before [`App::start`] or the first
     /// [`App::render_png`].
-    pub fn load_font(&self, path: impl AsRef<Path>) -> Result<(), String> {
+    pub fn load_font(&self, path: impl AsRef<Path>) -> Result<(), Error> {
         let path = path.as_ref();
-        let data =
-            std::fs::read(path).map_err(|e| format!("cannot read font {}: {e}", path.display()))?;
+        let data = std::fs::read(path).map_err(|source| Error::Io {
+            path: Some(path.to_path_buf()),
+            source,
+        })?;
         self.state.fonts.lock().unwrap().push(Arc::new(data));
         Ok(())
     }
@@ -394,7 +408,7 @@ impl App {
     /// Start or retarget a spring animation on a node property
     /// (`width`, `height`, `padding`, `gap`, `radius`, `font_size`, `scroll_y`)
     /// with the default stiffness 170.0 / damping 26.0.
-    pub fn animate(&self, id: &str, prop: &str, to: f32) -> Result<(), String> {
+    pub fn animate(&self, id: &str, prop: &str, to: f32) -> Result<(), Error> {
         self.animate_with(id, prop, to, 170.0, 26.0)
     }
 
@@ -406,8 +420,9 @@ impl App {
         to: f32,
         stiffness: f32,
         damping: f32,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         renderer::animate_prop(&self.state, id, prop, to, stiffness, damping)
+            .map_err(Error::InvalidInput)
     }
 
     /// Advance spring animations deterministically by `dt` seconds (the window
@@ -424,9 +439,9 @@ impl App {
     }
 
     /// Set the logical client size; must be positive.
-    pub fn set_window_size(&self, width: u32, height: u32) -> Result<(), String> {
+    pub fn set_window_size(&self, width: u32, height: u32) -> Result<(), Error> {
         if width == 0 || height == 0 {
-            return Err("window size must be positive".into());
+            return Err(Error::InvalidInput("window size must be positive".into()));
         }
         renderer::set_window_size(&self.state, width, height);
         Ok(())
@@ -463,14 +478,15 @@ impl App {
     }
 
     /// Set the window/taskbar icon from a PNG file.
-    pub fn set_window_icon(&self, path: impl AsRef<Path>) -> Result<(), String> {
+    pub fn set_window_icon(&self, path: impl AsRef<Path>) -> Result<(), Error> {
         renderer::set_window_icon(&self.state, &path.as_ref().to_string_lossy())
+            .map_err(Error::Resource)
     }
 
     /// Queue a window command: `minimize`, `maximize`, `restore`,
     /// `toggle_maximize` or `close`.
-    pub fn window_action(&self, action: &str) -> Result<(), String> {
-        renderer::queue_window_action(&self.state, action)
+    pub fn window_action(&self, action: &str) -> Result<(), Error> {
+        renderer::queue_window_action(&self.state, action).map_err(Error::Window)
     }
 
     /// Last observed window state: `"normal"`, `"maximized"` or `"minimized"`.
@@ -526,8 +542,12 @@ impl App {
 
     /// Start recording a JSONL trace of tree / patch / event / focus entries
     /// into `path` (replayable with [`App::replay`]).
-    pub fn start_trace(&self, path: impl AsRef<Path>) -> Result<(), String> {
-        let f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    pub fn start_trace(&self, path: impl AsRef<Path>) -> Result<(), Error> {
+        let path = path.as_ref();
+        let f = std::fs::File::create(path).map_err(|source| Error::Io {
+            path: Some(path.to_path_buf()),
+            source,
+        })?;
         *self.state.trace.lock().unwrap() = Some(f);
         Ok(())
     }
@@ -539,33 +559,48 @@ impl App {
 
     /// Deterministically replay a JSONL trace written by this or another
     /// [`App`]; returns `{"applied": N, "events": M}`.
-    pub fn replay(&self, path: impl AsRef<Path>) -> Result<Value, String> {
-        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    pub fn replay(&self, path: impl AsRef<Path>) -> Result<Value, Error> {
+        let path = path.as_ref();
+        let text = std::fs::read_to_string(path).map_err(|source| Error::Io {
+            path: Some(path.to_path_buf()),
+            source,
+        })?;
         let mut applied = 0usize;
         let mut events = 0usize;
         for line in text.lines() {
             if line.trim().is_empty() {
                 continue;
             }
-            let v: Value =
-                serde_json::from_str(line).map_err(|e| format!("bad trace line: {e}"))?;
+            let v: Value = serde_json::from_str(line).map_err(|source| Error::Json {
+                context: "bad trace line",
+                source,
+            })?;
             match v.get("kind").and_then(|k| k.as_str()) {
                 Some("tree") => {
-                    let node = serde_json::from_value(v["data"].clone())
-                        .map_err(|e| format!("bad tree in trace: {e}"))?;
+                    let node = serde_json::from_value(v["data"].clone()).map_err(|source| {
+                        Error::Json {
+                            context: "bad tree in trace",
+                            source,
+                        }
+                    })?;
                     *self.state.tree.write().unwrap() = node;
                     self.state.touch();
                     applied += 1;
                 }
                 Some("patch") => {
-                    let req: PatchRequest = serde_json::from_value(v["data"].clone())
-                        .map_err(|e| format!("bad patch in trace: {e}"))?;
+                    let req: PatchRequest =
+                        serde_json::from_value(v["data"].clone()).map_err(|source| {
+                            Error::Json {
+                                context: "bad patch in trace",
+                                source,
+                            }
+                        })?;
                     let (w, h) = *self.state.viewport.read().unwrap();
                     let mut candidate = self.state.tree.read().unwrap().clone();
                     model::layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
                     let mut evs = Vec::new();
                     model::apply_ops(&mut candidate, &req.ops, &mut evs)
-                        .map_err(|e| format!("replay failed: {e}"))?;
+                        .map_err(|e| Error::Patch(format!("replay failed: {e}")))?;
                     model::layout(&mut candidate, 0.0, 0.0, w as f32, h as f32, 1.0);
                     *self.state.tree.write().unwrap() = candidate;
                     self.state.touch();

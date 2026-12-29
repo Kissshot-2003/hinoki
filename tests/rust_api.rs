@@ -307,3 +307,57 @@ fn bench_build_reports_milliseconds() {
     let ms = app.bench_build(320, 200, 1);
     assert!(ms.is_finite() && ms >= 0.0, "bench_build returned {ms}");
 }
+
+#[test]
+fn fallible_methods_return_structured_errors() {
+    use hinoki::Error;
+
+    let app = App::new();
+    app.set_tree(sample());
+    let before = app.dump_tree(true);
+
+    // Rejected patch: Error::Patch, and the tree is rolled back.
+    let err = app
+        .apply_patch_json(r#"{"ops":[{"op":"set_label","id":"ghost","label":"x"}]}"#)
+        .unwrap_err();
+    assert!(matches!(err, Error::Patch(_)), "unexpected error: {err}");
+    assert_eq!(
+        app.dump_tree(true),
+        before,
+        "a rejected patch must not modify the tree"
+    );
+
+    // Malformed JSON: Error::Json keeps the parsing context.
+    let err = app.apply_patch_json("{").unwrap_err();
+    match err {
+        Error::Json { context, .. } => assert_eq!(context, "invalid patch JSON"),
+        other => panic!("expected Json error, got {other}"),
+    }
+
+    // Contract violations are InvalidInput.
+    assert!(matches!(
+        app.set_window_size(0, 100).unwrap_err(),
+        Error::InvalidInput(_)
+    ));
+    assert!(matches!(
+        app.simulate_ime("bogus", "", None).unwrap_err(),
+        Error::InvalidInput(_)
+    ));
+
+    // File errors keep the path and expose the OS error through source().
+    let missing = std::env::temp_dir()
+        .join(format!("hinoki-missing-dir-{}", std::process::id()))
+        .join("trace.jsonl");
+    let err = app.start_trace(&missing).unwrap_err();
+    match &err {
+        Error::Io {
+            path: Some(path), ..
+        } => assert_eq!(path, &missing),
+        other => panic!("expected Io error, got {other}"),
+    }
+    assert!(std::error::Error::source(&err).is_some());
+
+    // Errors are standard std::error::Error values.
+    let boxed: Box<dyn std::error::Error> = Box::new(err);
+    assert!(boxed.to_string().starts_with("io error on "), "{boxed}");
+}

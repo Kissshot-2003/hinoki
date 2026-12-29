@@ -26,6 +26,13 @@
 - `AppState` 的字段由 `pub` 收窄为 `pub(crate)`；需要用低层状态整树替换的宿主改用新增的 `AppState::set_tree(node)`（`examples/native.rs` 已同步）。
 - 迁移对照：`hinoki::model::{default_tree, layout}` 改为 `hinoki::default_tree`（`layout` 不再对外导出，`run_loop` 会自动布局）；`hinoki::renderer::{run_loop, AppState, WindowConfig, WindowIcon}` 改为从 crate 根导入；`hinoki::model::{Node, PatchRequest, PatchOp, TextSpan}` 改为从 crate 根或 `prelude` 导入；其余 `model` / `display` / `renderer` / `access` 内部辅助函数不再属于对外契约。
 
+### 统一错误类型（破坏性变更，随下一个次版本发布）
+
+- 新增公开类型 `hinoki::Error`（`#[non_exhaustive]`，实现 `Display` 与 `std::error::Error`，`source()` 暴露底层 IO / JSON 错误），取代此前各方法返回的 `Result<T, String>`。变体：`InvalidInput(String)`、`Patch(String)`、`Io { path: Option<PathBuf>, source: std::io::Error }`、`Json { context: &'static str, source: serde_json::Error }`、`Resource(String)`、`Window(String)`。
+- `App` 的 17 个可失败方法改为返回 `Result<T, Error>`：`apply_patch`、`apply_patch_json`、`simulate_ime`、`simulate_ax_action`、`set_selection`、`scroll_to`、`scroll_by`、`ensure_visible`、`render_png`、`load_font`、`animate`、`animate_with`、`set_window_size`、`set_window_icon`、`window_action`、`start_trace`、`replay`。`Error` 从 crate 根导出；错误消息仍由 `Display` 提供，`source()` 可接入 `anyhow` / `thiserror` 等错误链。
+- 迁移：把 `Result<T, String>` 类型标注改为 `Result<T, hinoki::Error>`；需要字符串时用 `err.to_string()`。
+- 新增集成测试 `fallible_methods_return_structured_errors`，覆盖 `Patch`（含事务回滚）/ `Json` / `InvalidInput` / `Io` 四类错误与 `source()` 链。
+
 ## 0.2.3 — 2026-12-29
 
 ### 元数据与发布

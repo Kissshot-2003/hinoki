@@ -57,6 +57,8 @@
 //! - [`Node`] with its typed builders, [`PatchRequest`] / [`PatchOp`] /
 //!   [`TextSpan`] for transactional patches and rich text, and [`WindowConfig`] /
 //!   [`WindowIcon`] for declarative window settings.
+//! - [`Error`]: returned by every fallible [`App`] method (`InvalidInput`,
+//!   `Patch`, `Io`, `Json`, `Resource`, `Window`).
 //! - [`hex_color`] / [`rgba`]: color helpers.
 //! - Low-level host hooks used by `examples/native.rs`: [`AppState`],
 //!   [`default_tree`], [`run_loop`].
@@ -74,6 +76,7 @@ mod access;
 mod app;
 mod build;
 mod display;
+mod error;
 mod model;
 mod renderer;
 
@@ -84,6 +87,7 @@ pub mod prelude {
 
 pub use app::App;
 pub use build::{hex_color, rgba};
+pub use error::Error;
 pub use model::{default_tree, Node, PatchOp, PatchRequest, TextSpan};
 pub use renderer::{run_loop, AppState, WindowConfig, WindowIcon};
 
