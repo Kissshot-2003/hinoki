@@ -371,60 +371,60 @@ impl From<AxEvent> for AppEvent {
 const EVENT_CAP: usize = 1024;
 
 pub struct AppState {
-    pub tree: RwLock<Node>,
-    pub events: Mutex<Vec<Value>>,
+    pub(crate) tree: RwLock<Node>,
+    pub(crate) events: Mutex<Vec<Value>>,
     /// Serializes whole-tree commits (clone -> apply -> swap) across threads.
-    pub patch_lock: Mutex<()>,
-    pub proxy: Mutex<Option<EventLoopProxy<AppEvent>>>,
-    pub running: AtomicBool,
-    pub viewport: RwLock<(u32, u32)>,
-    pub dirty: AtomicBool,
-    pub focus: Mutex<Option<String>>,
-    pub snapshot: Mutex<Option<Node>>,
-    pub trace: Mutex<Option<File>>,
-    pub draw_count: AtomicU64,
-    pub prim_count: AtomicUsize,
-    pub ime: Mutex<ImeState>,
-    pub ime_allowed: AtomicBool,
+    pub(crate) patch_lock: Mutex<()>,
+    pub(crate) proxy: Mutex<Option<EventLoopProxy<AppEvent>>>,
+    pub(crate) running: AtomicBool,
+    pub(crate) viewport: RwLock<(u32, u32)>,
+    pub(crate) dirty: AtomicBool,
+    pub(crate) focus: Mutex<Option<String>>,
+    pub(crate) snapshot: Mutex<Option<Node>>,
+    pub(crate) trace: Mutex<Option<File>>,
+    pub(crate) draw_count: AtomicU64,
+    pub(crate) prim_count: AtomicUsize,
+    pub(crate) ime: Mutex<ImeState>,
+    pub(crate) ime_allowed: AtomicBool,
     /// Stable string-id -> AccessKit numeric node id mappings.
-    pub ax_ids: Mutex<HashMap<String, u64>>,
-    pub ax_rev: Mutex<HashMap<u64, String>>,
-    pub ax_scale: Mutex<f64>,
-    pub ax_active: AtomicBool,
+    pub(crate) ax_ids: Mutex<HashMap<String, u64>>,
+    pub(crate) ax_rev: Mutex<HashMap<u64, String>>,
+    pub(crate) ax_scale: Mutex<f64>,
+    pub(crate) ax_active: AtomicBool,
     /// Last AX projection pushed to the adapter, per raw node id (incremental diffing).
-    pub ax_last: Mutex<HashMap<u64, Value>>,
+    pub(crate) ax_last: Mutex<HashMap<u64, Value>>,
     /// Observability for incremental AX pushes: (nodes sent total, nodes in last push).
-    pub ax_sent_total: AtomicUsize,
-    pub ax_sent_last: AtomicUsize,
+    pub(crate) ax_sent_total: AtomicUsize,
+    pub(crate) ax_sent_last: AtomicUsize,
     /// Active spring animations keyed by (node id, property name).
-    pub anims: Mutex<HashMap<(String, String), Spring>>,
+    pub(crate) anims: Mutex<HashMap<(String, String), Spring>>,
     /// Text-edit history for Ctrl+Z / Ctrl+Y.
-    pub undo: Mutex<Vec<EditSnapshot>>,
-    pub redo: Mutex<Vec<EditSnapshot>>,
+    pub(crate) undo: Mutex<Vec<EditSnapshot>>,
+    pub(crate) redo: Mutex<Vec<EditSnapshot>>,
     /// Bumped on every tree mutation; lets frames reuse a completed layout.
-    pub tree_version: AtomicU64,
+    pub(crate) tree_version: AtomicU64,
     /// (tree_version, width, height, scale bits) of the layout currently in the tree.
-    pub laid_out: Mutex<Option<(u64, u32, u32, u32)>>,
+    pub(crate) laid_out: Mutex<Option<(u64, u32, u32, u32)>>,
     /// Number of full layout passes actually executed (observability / tests).
-    pub layout_count: AtomicU64,
+    pub(crate) layout_count: AtomicU64,
     /// Extra font files registered through `App.load_font`, applied to every
     /// FontSystem this app creates (live window and headless renderer). Shared
     /// by Arc so multiple FontSystems never duplicate the font bytes.
-    pub fonts: Mutex<Vec<Arc<Vec<u8>>>>,
+    pub(crate) fonts: Mutex<Vec<Arc<Vec<u8>>>>,
     /// Generic sans-serif family override (e.g. a bundled UI typeface).
-    pub sans_family: Mutex<Option<String>>,
+    pub(crate) sans_family: Mutex<Option<String>>,
     /// When false, FontSystems are built from `fonts` only and the OS font
     /// directory is not scanned (saves the whole system font DB in memory).
-    pub system_fonts: AtomicBool,
+    pub(crate) system_fonts: AtomicBool,
     /// Adapter description reported by `App.adapter_info` (empty before the
     /// live window is created).
-    pub gpu_info: Mutex<String>,
+    pub(crate) gpu_info: Mutex<String>,
     /// Declarative OS-window configuration (title/size/frame/stacking/icon).
-    pub win_cfg: Mutex<WindowConfig>,
+    pub(crate) win_cfg: Mutex<WindowConfig>,
     /// Queued window commands applied by the event-loop thread.
-    pub win_cmds: Mutex<Vec<String>>,
+    pub(crate) win_cmds: Mutex<Vec<String>>,
     /// Last observed window state: "normal" | "maximized" | "minimized".
-    pub win_state: Mutex<String>,
+    pub(crate) win_state: Mutex<String>,
 }
 
 /// Load `App`-registered fonts into a fresh FontSystem and apply the family
@@ -567,6 +567,13 @@ impl Default for AppState {
 }
 
 impl AppState {
+    /// Replace the whole UI tree without rendering; layout runs on the next frame.
+    /// Low-level counterpart of [`App::set_tree`](crate::App::set_tree) for custom hosts.
+    pub fn set_tree(&self, tree: Node) {
+        *self.tree.write().unwrap() = tree;
+        self.touch();
+    }
+
     pub fn new() -> Self {
         Self {
             tree: RwLock::new(default_tree()),

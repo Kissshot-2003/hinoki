@@ -308,6 +308,7 @@ pub fn line_starts(s: &str) -> Vec<usize> {
 }
 
 /// Char index -> (0-based line index, 0-based char column within line).
+#[cfg(test)]
 pub fn char_to_line_col(s: &str, char_idx: usize) -> (usize, usize) {
     let byte = char_to_byte(s, char_idx);
     let starts = line_starts(s);
@@ -317,6 +318,7 @@ pub fn char_to_line_col(s: &str, char_idx: usize) -> (usize, usize) {
 }
 
 /// (line index, char column) -> global char index in `s`.
+#[cfg(test)]
 pub fn line_col_to_char(s: &str, target_line: usize, target_col: usize) -> usize {
     let starts = line_starts(s);
     let line = target_line.min(starts.len().saturating_sub(1));

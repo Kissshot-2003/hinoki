@@ -1140,8 +1140,8 @@ fn main() {
 
 ### 低层控制
 
-- `App::state()` 返回 `Arc<AppState>`，可配合 `hinoki::renderer::{run_loop, start_window}` 自建事件循环（见 `examples/native.rs`）；
-- `hinoki::model`、`display`、`renderer`、`access` 模块均公开；
+- `App::state()` 返回 `Arc<AppState>`；低层入口 `AppState`、`run_loop`、`default_tree`、`WindowConfig`、`WindowIcon` 从 crate 根部重新导出，可用来自建事件循环（见 `examples/native.rs`）；
+- 只有 crate 根与 `prelude` 属于公共 API（`App`、`Node` 及其构造器、`PatchRequest` / `PatchOp` / `TextSpan`、`WindowConfig`）；布局、显示列表、渲染器与 AccessKit 等内部模块均已私有化；
 - 完整的纯 Rust 应用见 `examples/todo.rs`：`cargo run --release --example todo`，或 `HINOKI_HEADLESS=1 cargo run --release --example todo` 做无窗口脚本验证并输出 PNG；
 - 文档：`cargo doc --no-deps --open`。
 

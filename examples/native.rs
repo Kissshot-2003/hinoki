@@ -1,19 +1,17 @@
 //! Pure-Rust Hinoki app: no Python involved.
 //!
+//! Uses the low-level host hooks re-exported at the crate root (`AppState`,
+//! `default_tree`, `run_loop`).
+//!
 //! Run: cargo run --example native --no-default-features
 
 use std::sync::Arc;
 
-use hinoki::model::{default_tree, layout};
-use hinoki::renderer::{run_loop, AppState};
+use hinoki::{default_tree, run_loop, AppState};
 
 fn main() {
     let state = Arc::new(AppState::new());
-    {
-        let mut tree = state.tree.write().unwrap();
-        *tree = default_tree();
-        layout(&mut tree, 0.0, 0.0, 960.0, 640.0, 1.0);
-    }
+    state.set_tree(default_tree());
     println!("[native] window starting - close it to exit");
     run_loop(state);
 }

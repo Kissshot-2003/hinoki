@@ -1,6 +1,6 @@
 //! # Hinoki
 //!
-//! Rust-native `wgpu` GUI core in which **UI is data**: one [`model::Node`] tree
+//! Rust-native `wgpu` GUI core in which **UI is data**: one [`Node`] tree
 //! is projected to three consumers — the GPU display list, an AI-readable
 //! semantic tree and the AccessKit (UIA) accessibility tree.
 //!
@@ -48,37 +48,44 @@
 //! for a complete interactive Rust application, `examples/counter.rs` for a
 //! minimal one and `examples/native.rs` for the low-level entry point.
 //!
-//! ## Modules
+//! ## Public API
 //!
-//! - [`app`] / [`App`]: high-level Rust API (tree, events, window, rendering).
-//! - [`build`]: typed chainable [`model::Node`] builders and color helpers.
-//! - [`model`]: tree, transactional patches, layout, scrolling, semantic diff.
-//! - [`display`]: display-list construction, glyph atlas, headless rasterizer.
-//! - [`renderer`]: `wgpu`/`winit` event loop, input, IME, window management.
-//! - [`access`]: AccessKit tree projection and action mapping.
+//! The stable surface is what the crate root and [`prelude`] export:
+//!
+//! - [`App`]: high-level API — tree, events, patches, window control, headless
+//!   rendering, traces and observability counters.
+//! - [`Node`] with its typed builders, [`PatchRequest`] / [`PatchOp`] /
+//!   [`TextSpan`] for transactional patches and rich text, and [`WindowConfig`] /
+//!   [`WindowIcon`] for declarative window settings.
+//! - [`hex_color`] / [`rgba`]: color helpers.
+//! - Low-level host hooks used by `examples/native.rs`: [`AppState`],
+//!   [`default_tree`], [`run_loop`].
+//!
+//! Everything else (layout, display list, glyph atlas, `wgpu` renderer,
+//! AccessKit projection, PyO3 bindings) lives in private modules and is not part
+//! of the public contract.
 //!
 //! ## Feature flags
 //!
 //! - `python`: build the PyO3 `App` extension module (`abi3-py39`,
 //!   `extension-module`). Off by default so ordinary Rust binaries link cleanly.
 
-pub mod access;
-pub mod app;
-pub mod build;
-pub mod display;
-pub mod model;
-pub mod renderer;
+mod access;
+mod app;
+mod build;
+mod display;
+mod model;
+mod renderer;
 
 /// Re-exports for `use hinoki::prelude::*;`.
 pub mod prelude {
-    pub use crate::app::App;
-    pub use crate::build::{hex_color, rgba};
-    pub use crate::model::{Node, PatchOp, PatchRequest, TextSpan};
-    pub use crate::renderer::WindowConfig;
+    pub use crate::{hex_color, rgba, App, Node, PatchOp, PatchRequest, TextSpan, WindowConfig};
 }
 
-/// Convenient root re-export: `use hinoki::App;`.
 pub use app::App;
+pub use build::{hex_color, rgba};
+pub use model::{default_tree, Node, PatchOp, PatchRequest, TextSpan};
+pub use renderer::{run_loop, AppState, WindowConfig, WindowIcon};
 
 #[cfg(feature = "python")]
 mod python;

@@ -1141,8 +1141,8 @@ fn main() {
 
 ### Low-Level Control
 
-- `App::state()` returns `Arc<AppState>`, which you can pair with `hinoki::renderer::{run_loop, start_window}` to build your own event loop (see `examples/native.rs`);
-- The `hinoki::model`, `display`, `renderer`, and `access` modules are all public;
+- `App::state()` returns `Arc<AppState>`; the low-level host hooks `AppState`, `run_loop`, `default_tree`, `WindowConfig` and `WindowIcon` are re-exported at the crate root and can be used to host your own event loop (see `examples/native.rs`);
+- Only the crate root and `prelude` are public API (`App`, `Node` and its builders, `PatchRequest` / `PatchOp` / `TextSpan`, `WindowConfig`); the internal modules for layout, display list, renderer and AccessKit are private;
 - For a complete pure Rust application see `examples/todo.rs`: `cargo run --release --example todo`, or `HINOKI_HEADLESS=1 cargo run --release --example todo` for a headless scripted verification that writes PNG output;
 - Docs: `cargo doc --no-deps --open`.
 

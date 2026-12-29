@@ -20,6 +20,12 @@
 - **仓库治理**：新增 `CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、Issue 表单（bug / feature）、PR 模板与 `CODEOWNERS`；`README.md` / `README.zh-CN.md` 增加 CI 状态徽章。
 - 仅仓库维护用的新文件（`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`deny.toml`）已加入 `Cargo.toml` 的 `exclude`，不会进入 crates.io 包。
 
+### 公共 API 收敛（破坏性变更，随下一个次版本发布）
+
+- 内部模块（`access`、`app`、`build`、`display`、`model`、`renderer`）改为私有；稳定 API 仅通过 crate 根与 `prelude` 导出：`App`、`Node` 及其链式构造器、`PatchOp`、`PatchRequest`、`TextSpan`、`WindowConfig`、`hex_color`、`rgba`，以及低层宿主入口 `AppState`、`run_loop`、`default_tree`、`WindowIcon`。
+- `AppState` 的字段由 `pub` 收窄为 `pub(crate)`；需要用低层状态整树替换的宿主改用新增的 `AppState::set_tree(node)`（`examples/native.rs` 已同步）。
+- 迁移对照：`hinoki::model::{default_tree, layout}` 改为 `hinoki::default_tree`（`layout` 不再对外导出，`run_loop` 会自动布局）；`hinoki::renderer::{run_loop, AppState, WindowConfig, WindowIcon}` 改为从 crate 根导入；`hinoki::model::{Node, PatchRequest, PatchOp, TextSpan}` 改为从 crate 根或 `prelude` 导入；其余 `model` / `display` / `renderer` / `access` 内部辅助函数不再属于对外契约。
+
 ## 0.2.3 — 2026-12-29
 
 ### 元数据与发布

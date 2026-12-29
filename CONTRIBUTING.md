@@ -91,9 +91,12 @@ opens weekly grouped PRs for Cargo and Actions updates; let CI validate them.
 
 - Hinoki follows SemVer. While the major version is `0.x`, a **minor** bump may
   contain breaking changes and a **patch** bump contains only fixes and additions.
-- The public API is everything reachable from the crate root (`hinoki::prelude`,
-  `App`, `Node` and its builders, `PatchRequest`/`PatchOp`, `WindowConfig`). Breaking
-  changes to these items must be listed in `CHANGELOG.md`.
+- The public API is what the crate root and `hinoki::prelude` export: `App`,
+  `Node` and its builders, `PatchRequest`/`PatchOp`/`TextSpan`, `WindowConfig`/
+  `WindowIcon`, the color helpers, and the low-level host hooks `AppState`,
+  `run_loop` and `default_tree`. All other modules are private — keep new
+  internals `pub(crate)`. Breaking changes to public items must be listed in
+  `CHANGELOG.md`.
 - `cargo semver-checks` installed locally is a good sanity check before a release PR.
 
 ## Releasing (maintainers)
