@@ -12,9 +12,11 @@ from hinoki_api import button, col, text
 BENCH_WIDTH = 960
 BENCH_HEIGHT = 640
 BENCH_ITERS = 5
-# Budget in milliseconds per build. The historical baseline on a GitHub
-# windows-latest runner is far below this; tighten it only with measurements.
-MAX_MS_PER_BUILD = 250.0
+# Budget in milliseconds per build. Measured baseline on a GitHub
+# windows-latest runner: ~0.03 ms/build (run #50, 2026-12-29). The budget keeps
+# ~70x headroom for slow/shared runners while still catching order-of-magnitude
+# regressions. Tighten it only with fresh CI measurements.
+MAX_MS_PER_BUILD = 2.0
 
 
 def _bench_tree_json():
