@@ -118,6 +118,7 @@ mod web {
     /// Start (or update) the canvas app. With no tree the built-in demo tree is used.
     #[wasm_bindgen]
     pub fn hinoki_start(tree_json: Option<String>) -> Result<(), JsValue> {
+        console_error_panic_hook::set_once();
         let st = state();
         if let Some(json) = tree_json {
             let node: Node = serde_json::from_str(&json)

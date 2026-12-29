@@ -92,8 +92,23 @@ def main():
             page.on("console", lambda m: logs.append(f"[console.{m.type}] {m.text}"))
             page.on("pageerror", lambda e: logs.append(f"[pageerror] {e}"))
             try:
+                # Probe WebGPU availability on the same origin before the app loads.
+                page.goto(f"http://127.0.0.1:{port}/")
+                probe = page.evaluate(
+                    """async () => {
+                        const out = { hasGpu: !!navigator.gpu, ua: navigator.userAgent };
+                        if (!navigator.gpu) return out;
+                        try {
+                            const a = await navigator.gpu.requestAdapter();
+                            out.adapter = a ? JSON.stringify(a.info || {}) : null;
+                        } catch (e) { out.error = String(e); }
+                        return out;
+                    }"""
+                )
+                logs.append("[gpu-probe] " + json.dumps(probe, ensure_ascii=False))
+
                 page.goto(f"http://127.0.0.1:{port}/index.html")
-                page.wait_for_selector("canvas", timeout=30000)
+                page.wait_for_selector("canvas", state="attached", timeout=30000)
                 # app.js updates #status on every animation frame once the app runs.
                 page.wait_for_function(
                     "() => { const s = document.getElementById('status');"
