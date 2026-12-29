@@ -19,8 +19,8 @@ copy /Y "%BUILD_DIR%\hinoki.dll" hinoki.pyd >nul
 if errorlevel 1 exit /b 1
 
 if /i "%~1"=="selftest" (
-  echo [3/3] Running self-test...
-  python -u selftest.py
+  echo [3/3] Running Python tests ^(pytest^)...
+  python -m pytest tests_py -q
   exit /b %errorlevel%
 )
 

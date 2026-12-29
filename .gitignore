@@ -4,6 +4,9 @@ hinoki.pyd
 *.dll
 __pycache__/
 *.pyc
+.pytest_cache/
+build/
+screenshot-diff/
 trace*.jsonl
 demo_app.png
 bench.png

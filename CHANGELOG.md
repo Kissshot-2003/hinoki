@@ -43,6 +43,13 @@
 - 新增 `fuzz/`（cargo-fuzz）fuzz 目标 `apply_patch_json`，对 AI/MCP 输入的 JSON 补丁路径做覆盖率引导模糊测试：`cargo +nightly fuzz run apply_patch_json`；`fuzz/` 已从发布包排除。
 - **修复事务回滚缺陷**（由 `rejected_patch_rolls_back_the_tree` 发现）：`insert` 的新节点与已有节点同 `id`（尤其是作为同名父节点的子节点）并随后遇到失败操作时，旧回滚按 `id` 删除「第一个匹配节点」，会误删原节点。现在 `insert` / `remove` 的回滚改为按从根出发的子索引路径记录与恢复，重复 `id` 下也能精确回滚；新增回归测试 `rollback_restores_subtree_when_inserted_node_reuses_an_id`。删除不再使用的内部辅助函数 `remove_child`、`parent_id_of`、`remove_child_at`。
 
+### Python 测试迁移到 pytest、截图回归与性能预算
+
+- **pytest 套件**：原 1000+ 行的单体脚本 `selftest.py` 与 `test_hinoki_regressions.py` 迁移为 `tests_py/` 下的 pytest 用例（`pytest.ini` 配置 `testpaths`），覆盖语义树/token 预算/diff 闭环/原子回滚/控件与事件队列、轨迹回放、MCP stdio 往返、控件与主题、弹簧动画、Tab 焦点与键盘操作、IME/UTF-8 选区钳制、多行编辑/选区/剪贴板/撤销重做/AX 文本动作、RTL、自动换行高度、滚动容器/虚拟化/弹层、彩色 emoji/图片/sparkline/密码框/富文本/子像素抗锯齿等像素检查、AccessKit 投影与动作路径、9 项 P0/P1 回归。真实窗口、Win32 IME 与 UIA 用例带 `live` 标记，`HINOKI_HEADLESS_ONLY=1` 时自动跳过；旧的 `selftest.py`、`test_hinoki_regressions.py` 已删除。
+- **截图回归进 CI**：`tests_py/test_screenshots.py` 按与原自测完全相同的状态 headless 重新生成 `screenshot.png`、`ime_preedit.png`、`scroll_top.png`、`scroll_bottom.png`、`selection_initial.png`（输出到 `HINOKI_SHOT_DIR`，不再覆盖仓库文件），并与仓库根部的基准图逐像素对比：通道差 > 16 记为变化像素，超过 5% 或平均通道差 > 3 即失败，失败时把放大的差异图与并排对比图写入 `screenshot-diff/`。新增 `tools/screenshot_diff.py`（CI 日志汇总表 + `--update` 刷新基准），CI 失败时上传 `screenshot-diff/` 与 `build/shots/` 工件。
+- **性能预算进 CI**：`tests_py/test_perf.py` 对 `App.bench_build`（960×640，5 次取均值）设每帧显示列表构建耗时上限并打印 `[perf] … ms/build`，另加「50 次只读 `dump_tree`/`hit_test` 不触发重排」的不变量测试。当前预算为宽松的 250 ms/次（用于拦住数量级回退，实测值见 CI 日志）。
+- **CI / 文档**：Windows job 安装 `pytest`，设置 `HINOKI_SHOT_DIR=build/shots`，运行 `python -m pytest tests_py -q` 与 `tools/screenshot_diff.py`；`run.bat selftest` 改为运行 pytest；`Cargo.toml` 的 `exclude` 更新（排除 `tests_py/`、`tools/`、`pytest.ini`，移除已删除的 `selftest.py`）；`README.md` / `README.zh-CN.md` 的安装验证、项目结构、测试矩阵与 `CONTRIBUTING.md` 的 Python 测试说明同步更新。
+
 ## 0.2.3 — 2026-12-29
 
 ### 元数据与发布

@@ -64,13 +64,26 @@ jobs:
       - name: Build Python extension
         run: cargo build --release --features python
 
-      - name: Python self-test (headless groups)
+      - name: "Python tests (pytest: protocol, widgets, text, AX, screenshots, perf)"
         env:
           HINOKI_HEADLESS_ONLY: "1"
+          HINOKI_SHOT_DIR: build/shots
         run: |
           Copy-Item target/release/hinoki.dll hinoki.pyd
-          python -m pip install --disable-pip-version-check pillow
-          python -u selftest.py
+          New-Item -ItemType Directory -Force -Path build\shots | Out-Null
+          python -m pip install --disable-pip-version-check pillow pytest
+          python -m pytest tests_py -q
+          python tools/screenshot_diff.py . build\shots --diff-dir screenshot-diff
+
+      - name: Upload screenshot diffs on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screenshot-diffs
+          path: |
+            screenshot-diff/
+            build/shots/
+          if-no-files-found: ignore
 
   cross-platform-check:
     # Compile-level validation on the other desktop platforms (no window tests).

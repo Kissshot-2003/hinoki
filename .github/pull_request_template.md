@@ -15,7 +15,7 @@
 - [ ] `cargo clippy --no-default-features --all-targets -- -D warnings` passes
 - [ ] `cargo clippy --features python --all-targets -- -D warnings` passes (when Python bindings are touched)
 - [ ] `cargo test --release --no-default-features` passes
-- [ ] Python self-test passes (`HINOKI_HEADLESS_ONLY=1 python selftest.py`) when Python bindings are touched
+- [ ] Python tests pass (`HINOKI_HEADLESS_ONLY=1 python -m pytest tests_py -q`) when Python bindings are touched; refresh screenshot baselines with `tools/screenshot_diff.py --update` if the visual change is intentional
 - [ ] `CHANGELOG.md` is updated under `Unreleased` (unless this is the release PR)
 - [ ] User-facing docs (README / rustdoc) are updated
 - [ ] Version numbers in `Cargo.toml` are left unchanged (the maintainer bumps them in the release PR)

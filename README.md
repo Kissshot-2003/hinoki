@@ -109,7 +109,7 @@ cd hinoki
 
 ```bat
 run.bat            :: build + copy hinoki.pyd + run demo.py
-run.bat selftest   :: build + run 44 self-test groups
+run.bat selftest   :: build + run the Python test suite (pytest, tests_py/)
 ```
 
 `run.bat` first tries `cargo build --release --features python --offline`, retries online automatically if the cache is missing, and detects a custom `CARGO_TARGET_DIR`.
@@ -149,8 +149,8 @@ hinoki = "0.2"                                        # pure Rust library
 ### Verify the Installation
 
 ```bat
-python selftest.py                  :: 44 framework self-test groups
-python test_hinoki_regressions.py   :: 9 regression tests
+python -m pip install pytest pillow  :: test dependencies (once)
+python -m pytest tests_py -q        :: Python binding test suite (protocol, widgets, text/IME, AX, render, screenshots, perf)
 python demo.py                      :: open the demo window
 ```
 
@@ -1328,13 +1328,17 @@ Goal: for table lookups only — no need to read straight through.
 | `hinoki_api.py` | Python declarative constructors and composite widgets |
 | `demo.py` | Demo window: multiline selection, Chinese IME, scrolling list, spring animations |
 | `demo_app.py` | Task list app: themes, event-driven patches, virtualized scrolling, animations |
-| `selftest.py` | 44 self-test groups (including real Win32 IME gating, UIA provider checks, MCP round trips, multiple windows, RTL, etc.) |
+| `tests_py/` | pytest suite for the Python bindings: protocol/AI loop, widgets, text/IME/RTL, layout/render pixels, AccessKit, regressions, screenshot baselines, performance budget. Real-window/Win32 IME/UIA tests carry the `live` marker and are skipped when `HINOKI_HEADLESS_ONLY=1` |
+| `tests_py/test_screenshots.py` | Regenerates `screenshot.png`, `ime_preedit.png`, `scroll_top.png`, `scroll_bottom.png`, `selection_initial.png` headlessly and compares them with the committed baselines (fails above 5% changed pixels / mean delta 3) |
+| `tests_py/test_perf.py` | Performance budget for `App.bench_build` (prints `[perf] … ms/build`) plus a no-relayout invariant for read-only queries |
+| `tests_py/test_regressions.py` | 9 focused regression tests (P0/P1 fixes and window controls) |
+| `tools/screenshot_diff.py` | CLI report/diff of regenerated screenshots against baselines (`--update` refreshes baselines after an intentional visual change) |
+| `tests/patch_props.rs`, `fuzz/` | proptest properties (transactional rollback, JSON round trips) and a cargo-fuzz target for `apply_patch_json` |
 | `practicality_test.py` | Headless end-to-end interaction of `demo_app` with screenshots |
-| `test_hinoki_regressions.py` | 9 regression tests (P0/P1 fixes and window controls) |
 | `mcp_server.py` | MCP stdio server |
 | `web/` | wasm runtime sample page `index.html` / `app.js`, `build.ps1`, `serve.py` |
 | `run.bat` | One-click build + install `hinoki.pyd` + run demo / self-tests |
-| `.github/workflows/ci.yml` | CI: fmt + clippy (both feature sets) + tests + examples + docs + self-tests + cross-platform + wasm check |
+| `.github/workflows/ci.yml` | CI: fmt + clippy (both feature sets) + tests + examples + docs + pytest (headless) + screenshot diff + perf budget + cross-platform + MSRV + cargo-deny + coverage + wasm check |
 
 ### Test Matrix
 
@@ -1342,10 +1346,10 @@ Goal: for table lookups only — no need to read straight through.
 |---|---|
 | `cargo fmt --check` | Formatting |
 | `cargo clippy --all-targets -- -D warnings` (pure Rust and `--features python`) | Static checks |
-| `cargo test` (release) | 34 unit tests + 9 integration tests + 5 doctests |
+| `cargo test` (release) | Unit tests, integration tests, proptest properties and doctests |
 | `cargo doc --no-deps` | Documentation build |
-| `python selftest.py` | 44 self-test groups |
-| `python test_hinoki_regressions.py` | 9 regression tests |
+| `python -m pytest tests_py -q` (headless CI: `HINOKI_HEADLESS_ONLY=1`) | Python bindings: protocol, widgets, text/IME/RTL, layout/render pixels, AccessKit, regressions, screenshot baselines, perf budget |
+| `python tools/screenshot_diff.py . build/shots` | Screenshot regression report against the committed baselines |
 | `cargo check --target wasm32-unknown-unknown --no-default-features` | Browser target compilation |
 | `cargo package` | crates packaging integrity |
 

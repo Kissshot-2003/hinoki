@@ -13,7 +13,8 @@ Security issues must **not** be reported in public issues — see [SECURITY.md](
 |---|---|
 | `src/` | The Rust crate: `model` (node tree), `display` (layout + display list), `renderer` (wgpu), `access` (AccessKit projection), `app` (high-level `App`), `build` (node builders), `python` (PyO3 bindings, `python` feature) |
 | `tests/rust_api.rs` | Integration tests that only use the public Rust API |
-| `hinoki_api.py`, `selftest.py`, `mcp_server.py`, `demo*.py` | Python-side builder, self-test script, MCP stdio server and demos |
+| `hinoki_api.py`, `mcp_server.py`, `demo*.py` | Python-side builder, MCP stdio server and demos |
+| `tests_py/`, `tools/screenshot_diff.py`, `pytest.ini` | pytest suite (incl. screenshot baselines and performance budget) and screenshot-diff CLI |
 | `examples/` | `native`, `counter`, `todo` (pure Rust) and `device_probe` |
 | `web/` | `wasm32-unknown-unknown` sample page and build scripts |
 | `.github/workflows/` | `ci.yml` (gates) and `release.yml` (tag-driven release) |
@@ -48,19 +49,35 @@ The Python module is the `hinoki` cdylib built with the `python` feature:
 ```powershell
 cargo build --release --features python
 Copy-Item target\release\hinoki.dll hinoki.pyd   # hinoki.so / hinoki.dylib on Linux / macOS
-python -m pip install pillow
-$env:HINOKI_HEADLESS_ONLY = "1"; python -u selftest.py   # omit the variable to also run window/IME/UIA checks
+python -m pip install pillow pytest
+$env:HINOKI_HEADLESS_ONLY = "1"; python -m pytest tests_py -q   # headless subset (what CI runs)
+python -m pytest tests_py -q                                    # full suite, incl. live window/Win32 IME/UIA tests
 ```
 
-`hinoki.__version__` is injected from `Cargo.toml` at compile time; never hard-code
-the version in Python files. `mcp_server.py` reads it from the module.
+- Tests live in `tests_py/` (pytest; `pytest.ini` sets `testpaths`). Real-window,
+  Win32 IME and UIA tests are marked `live` and skipped when `HINOKI_HEADLESS_ONLY`
+  is set; run them locally on Windows (`-m live`) when touching the renderer,
+  window layer, IME or accessibility code.
+- `tests_py/test_screenshots.py` renders the canonical screenshots into
+  `HINOKI_SHOT_DIR` (default: pytest temp dir) and compares them with the committed
+  baselines in the repository root (`screenshot.png`, `ime_preedit.png`,
+  `scroll_top.png`, `scroll_bottom.png`, `selection_initial.png`). Thresholds:
+  pixel delta > 16 counts as changed, at most 5% changed pixels and mean channel
+  delta <= 3. After an intentional visual change, render into a directory and run
+  `python tools/screenshot_diff.py . <dir> --update` to refresh the baselines.
+- `tests_py/test_perf.py` enforces the `App.bench_build` budget (prints
+  `[perf] ... ms/build`; budget = `MAX_MS_PER_BUILD` in that file). Tighten it only
+  with measurements from a CI run.
+- `hinoki.__version__` is injected from `Cargo.toml` at compile time; never
+  hard-code the version in Python files. `mcp_server.py` reads it from the module.
 
 ## Continuous integration
 
 Every push to `main` and every pull request runs `ci.yml`:
 
 - `windows` — fmt, clippy (both feature sets), unit + integration tests, examples,
-  headless todo flow, docs (both feature sets), Python extension build and self-test.
+  headless todo flow, docs (both feature sets), Python extension build, the headless
+  pytest suite (`tests_py/`), screenshot baseline diff and the performance budget.
 - `cross-platform-check` — `cargo check` + tests on Ubuntu and `macos-15-intel`
   (the arm64 `macos-latest` label is avoided on purpose; see the comment in `ci.yml`),
   plus the `wasm32-unknown-unknown` compile check on Ubuntu.

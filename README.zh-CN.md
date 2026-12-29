@@ -109,7 +109,7 @@ cd hinoki
 
 ```bat
 run.bat            :: 编译 + 拷贝 hinoki.pyd + 运行 demo.py
-run.bat selftest   :: 编译 + 运行 44 组自测
+run.bat selftest   :: 编译 + 运行 Python 测试套件（pytest，tests_py/）
 ```
 
 `run.bat` 会先尝试 `cargo build --release --features python --offline`，缓存缺失时自动联网重试，并自动识别自定义的 `CARGO_TARGET_DIR`。
@@ -149,8 +149,8 @@ hinoki = "0.2"                                        # 纯 Rust 库
 ### 验证安装
 
 ```bat
-python selftest.py                  :: 44 组框架自测
-python test_hinoki_regressions.py   :: 9 项回归测试
+python -m pip install pytest pillow  :: 安装测试依赖（一次）
+python -m pytest tests_py -q        :: Python 绑定测试套件（协议、控件、文本/IME、AX、渲染、截图、性能）
 python demo.py                      :: 打开演示窗口
 ```
 
@@ -1327,13 +1327,17 @@ app.set_system_fonts(False)                          # 跳过系统字体扫描�
 | `hinoki_api.py` | Python 声明式构造函数与组合控件 |
 | `demo.py` | 演示窗口：多行选区、中文 IME、滚动列表、弹簧动画 |
 | `demo_app.py` | 任务清单应用：主题、事件驱动 patch、虚拟化滚动、动画 |
-| `selftest.py` | 44 组自测（含真实 Win32 IME 门控、UIA provider 检测、MCP 往返、多窗口、RTL 等） |
+| `tests_py/` | Python 绑定的 pytest 套件：协议/AI 闭环、控件、文本/IME/RTL、布局/渲染像素、AccessKit、回归、截图基准、性能预算；真实窗口/Win32 IME/UIA 用例带 `live` 标记，在 `HINOKI_HEADLESS_ONLY=1` 时跳过 |
+| `tests_py/test_screenshots.py` | headless 重新生成 `screenshot.png`、`ime_preedit.png`、`scroll_top.png`、`scroll_bottom.png`、`selection_initial.png`，并与仓库中已提交的基准图对比（变化像素 >5% 或平均通道差 >3 即失败） |
+| `tests_py/test_perf.py` | `App.bench_build` 性能预算（打印 `[perf] … ms/build`）以及只读查询不重排布局的不变量测试 |
+| `tests_py/test_regressions.py` | 9 项回归测试（P0/P1 修复与窗口控件） |
+| `tools/screenshot_diff.py` | 重新生成的截图与基准图的对比/差异报告 CLI（有意改动视觉后用 `--update` 刷新基准） |
+| `tests/patch_props.rs`、`fuzz/` | proptest 属性测试（事务回滚、JSON 往返）与 `apply_patch_json` 的 cargo-fuzz 目标 |
 | `practicality_test.py` | headless 驱动 `demo_app` 全交互链路并截图 |
-| `test_hinoki_regressions.py` | 9 项回归测试（P0/P1 修复与窗口控件） |
 | `mcp_server.py` | MCP stdio 服务器 |
 | `web/` | wasm 运行时示例页 `index.html` / `app.js`、`build.ps1`、`serve.py` |
 | `run.bat` | 一键编译 + 安装 `hinoki.pyd` + 运行 demo / 自测 |
-| `.github/workflows/ci.yml` | CI：fmt + clippy（双 feature）+ 测试 + 示例 + 文档 + 自测 + 跨平台 + wasm check |
+| `.github/workflows/ci.yml` | CI：fmt + clippy（双 feature）+ 测试 + 示例 + 文档 + pytest（headless）+ 截图回归 + 性能预算 + 跨平台 + MSRV + cargo-deny + 覆盖率 + wasm check |
 
 ### 测试矩阵
 
@@ -1341,10 +1345,10 @@ app.set_system_fonts(False)                          # 跳过系统字体扫描�
 |---|---|
 | `cargo fmt --check` | 格式 |
 | `cargo clippy --all-targets -- -D warnings`（纯 Rust 与 `--features python`） | 静态检查 |
-| `cargo test`（release） | 34 单测 + 9 集成 + 5 doctest |
+| `cargo test`（release） | 单元测试、集成测试、proptest 属性测试与 doctest |
 | `cargo doc --no-deps` | 文档构建 |
-| `python selftest.py` | 44 组自测 |
-| `python test_hinoki_regressions.py` | 9 项回归 |
+| `python -m pytest tests_py -q`（CI headless：`HINOKI_HEADLESS_ONLY=1`） | Python 绑定：协议、控件、文本/IME/RTL、布局/渲染像素、AccessKit、回归、截图基准、性能预算 |
+| `python tools/screenshot_diff.py . build/shots` | 生成截图与已提交基准的回归报告 |
 | `cargo check --target wasm32-unknown-unknown --no-default-features` | 浏览器目标编译 |
 | `cargo package` | crates 打包完整性 |
 
