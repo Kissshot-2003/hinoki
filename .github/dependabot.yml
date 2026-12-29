@@ -9,8 +9,24 @@ updates:
     commit-message:
       prefix: "deps"
     groups:
-      cargo-dependencies:
+      # Only patch updates are grouped into one auto-reviewable PR.
+      # Breaking upgrades are deliberate migrations, not weekly PRs (see ignore below).
+      cargo-patch:
         patterns: ["*"]
+        update-types: ["patch"]
+    ignore:
+      # Semver-major bumps, and semver-minor bumps of 0.x crates, break the API
+      # (for example wgpu 30 -> 31, cosmic-text 0.12 -> 0.19, swash 0.1 -> 0.2,
+      # pyo3 0.29 -> 0.30). They need code migrations, so Dependabot must not
+      # open PRs for them. Remove an entry when its migration is scheduled.
+      - dependency-name: "wgpu"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "cosmic-text"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "swash"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "pyo3"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
