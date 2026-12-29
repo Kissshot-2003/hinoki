@@ -6,6 +6,19 @@
 > 同日稍后发布 **0.2.2**：`README.md` 改为英文主版本（GitHub 与 crates.io 展示），中文原版保留为 `README.zh-CN.md`。
 > 2026-12-29 发布 **0.2.3**：crates.io 描述更新为纯 Rust 优先定位，并同步 CI 加固与陈旧分支清理（详见下方 0.2.3 条目）。
 
+## Unreleased
+
+### 工程与发布基线
+
+- **版本号单一来源**：Python 模块 `hinoki` 新增 `__version__`（编译期取自 `Cargo.toml` 的 `CARGO_PKG_VERSION`），`mcp_server.py` 的 `serverInfo.version` 改为读取它，修复此前停留在 `0.2.1` 的漂移。
+- **MSRV**：`Cargo.toml` 声明 `rust-version = "1.90"`（`Cargo.lock` 中依赖的最高 MSRV 来自 `ordered-float 5.5.1`）；CI 新增 `msrv` job，用 1.90 执行 `cargo check --locked`（纯 Rust 与 `python` feature）。
+- **供应链与安全门禁**：新增 `deny.toml` 与 CI `supply-chain` job（cargo-deny：advisories / licenses / bans / sources）；新增 Dependabot 配置，每周分组更新 Cargo 与 GitHub Actions 依赖；所有 actions 固定到提交 SHA。
+- **覆盖率门禁**：CI 新增 `coverage` job（`cargo llvm-cov`，纯 Rust 测试，带行覆盖率下限棘轮）。
+- **CI 其它**：`workflow_dispatch` 可手动触发；纯 Rust 的 `cargo check` / 单测 / wasm 检查改用 `--locked`；Windows job 增加 `cargo doc --features python` 文档构建检查。
+- **发布自动化**：新增 `.github/workflows/release.yml`。推送 `vX.Y.Z` 标签后自动校验「标签 = `Cargo.toml` 版本 = CHANGELOG 条目」，通过 crates.io Trusted Publishing（OIDC 短期令牌，取代个人令牌手工发布）发布 crate，并创建带自动生成说明的 GitHub Release。首次使用前需在 crates.io 配置 Trusted Publisher（仓库 `Kissshot-2003/hinoki`、workflow `release.yml`、环境 `crates-io`），详见 `CONTRIBUTING.md`。
+- **仓库治理**：新增 `CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、Issue 表单（bug / feature）、PR 模板与 `CODEOWNERS`；`README.md` / `README.zh-CN.md` 增加 CI 状态徽章。
+- 仅仓库维护用的新文件（`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`deny.toml`）已加入 `Cargo.toml` 的 `exclude`，不会进入 crates.io 包。
+
 ## 0.2.3 — 2026-12-29
 
 ### 元数据与发布

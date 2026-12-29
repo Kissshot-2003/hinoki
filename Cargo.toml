@@ -2,9 +2,12 @@
 name = "hinoki"
 version = "0.2.3"
 edition = "2021"
+# Highest MSRV among the dependencies in Cargo.lock (ordered-float 5.5.1); CI verifies it.
+rust-version = "1.90"
 description = "Rust-native wgpu GUI core with a declarative node tree, AI semantic tree and AccessKit accessibility (Python bindings optional)"
 license = "MIT"
 repository = "https://github.com/Kissshot-2003/hinoki"
+documentation = "https://docs.rs/hinoki"
 readme = "README.md"
 keywords = ["gui", "wgpu", "accessibility", "ai-agents", "rendering"]
 categories = ["gui", "rendering", "accessibility"]
@@ -22,6 +25,10 @@ exclude = [
     "/demo_app.py",
     "/mcp_server.py",
     "/run.bat",
+    "/CODE_OF_CONDUCT.md",
+    "/CONTRIBUTING.md",
+    "/SECURITY.md",
+    "/deny.toml",
 ]
 
 [lib]

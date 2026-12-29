@@ -2,6 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
+[![CI](https://github.com/Kissshot-2003/hinoki/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kissshot-2003/hinoki/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/hinoki.svg)](https://crates.io/crates/hinoki)
 [![docs.rs](https://img.shields.io/docsrs/hinoki)](https://docs.rs/hinoki)
 [![license](https://img.shields.io/crates/l/hinoki.svg)](LICENSE)

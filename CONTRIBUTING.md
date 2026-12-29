@@ -1,0 +1,123 @@
+# Contributing to Hinoki
+
+Thanks for your interest in Hinoki! Bug reports, documentation fixes, tests and
+focused pull requests are all welcome. For anything larger than a small fix,
+please open an issue first so the design can be agreed on before you write code.
+
+By participating you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+Security issues must **not** be reported in public issues — see [SECURITY.md](SECURITY.md).
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `src/` | The Rust crate: `model` (node tree), `display` (layout + display list), `renderer` (wgpu), `access` (AccessKit projection), `app` (high-level `App`), `build` (node builders), `python` (PyO3 bindings, `python` feature) |
+| `tests/rust_api.rs` | Integration tests that only use the public Rust API |
+| `hinoki_api.py`, `selftest.py`, `mcp_server.py`, `demo*.py` | Python-side builder, self-test script, MCP stdio server and demos |
+| `examples/` | `native`, `counter`, `todo` (pure Rust) and `device_probe` |
+| `web/` | `wasm32-unknown-unknown` sample page and build scripts |
+| `.github/workflows/` | `ci.yml` (gates) and `release.yml` (tag-driven release) |
+
+## Prerequisites
+
+- **Rust**: the crate's MSRV is declared as `rust-version` in `Cargo.toml`
+  (currently **1.90**). Stable is recommended for development.
+- **Python 3.9+** (CI uses 3.12) and `pillow` only if you work on the Python bindings.
+- Desktop builds use `wgpu`; on Linux the X11/Wayland and Vulkan development
+  packages required by `winit`/`wgpu` must be installed.
+
+## Build and test
+
+| What | Command |
+|---|---|
+| Format check | `cargo fmt --check` |
+| Lint (pure Rust) | `cargo clippy --no-default-features --all-targets -- -D warnings` |
+| Lint (Python feature) | `cargo clippy --features python --all-targets -- -D warnings` |
+| Unit + integration tests | `cargo test --release --no-default-features` |
+| Examples | `cargo build --release --example native --example counter --example todo` |
+| Headless todo flow | `HINOKI_HEADLESS=1 cargo run --release --example todo` |
+| Docs | `cargo doc --no-deps --no-default-features` |
+| wasm compile check | `rustup target add wasm32-unknown-unknown && cargo check --target wasm32-unknown-unknown --no-default-features` |
+| Supply chain (advisories / licenses / bans / sources) | `cargo install cargo-deny && cargo deny check` |
+
+### Python bindings
+
+The Python module is the `hinoki` cdylib built with the `python` feature:
+
+```powershell
+cargo build --release --features python
+Copy-Item target\release\hinoki.dll hinoki.pyd   # hinoki.so / hinoki.dylib on Linux / macOS
+python -m pip install pillow
+$env:HINOKI_HEADLESS_ONLY = "1"; python -u selftest.py   # omit the variable to also run window/IME/UIA checks
+```
+
+`hinoki.__version__` is injected from `Cargo.toml` at compile time; never hard-code
+the version in Python files. `mcp_server.py` reads it from the module.
+
+## Continuous integration
+
+Every push to `main` and every pull request runs `ci.yml`:
+
+- `windows` — fmt, clippy (both feature sets), unit + integration tests, examples,
+  headless todo flow, docs (both feature sets), Python extension build and self-test.
+- `cross-platform-check` — `cargo check` + tests on Ubuntu and `macos-15-intel`
+  (the arm64 `macos-latest` label is avoided on purpose; see the comment in `ci.yml`),
+  plus the `wasm32-unknown-unknown` compile check on Ubuntu.
+- `msrv` — `cargo check --locked` with the `rust-version` toolchain, pure Rust and
+  `python` feature. Bump `rust-version` in `Cargo.toml` and the job together, and
+  say so in `CHANGELOG.md`.
+- `supply-chain` — `cargo-deny` with [`deny.toml`](deny.toml).
+- `coverage` — `cargo llvm-cov` over the pure-Rust test suite with a line-coverage
+  ratchet. Raise the threshold as coverage improves; never lower it to make a PR pass.
+
+All GitHub Actions are pinned to commit SHAs. Dependabot (`.github/dependabot.yml`)
+opens weekly grouped PRs for Cargo and Actions updates; let CI validate them.
+
+## Pull requests
+
+- Branch from `main` and keep the change focused; unrelated refactors belong in a
+  separate PR.
+- Fill in the pull-request template, including the semver/API impact section.
+- Add tests for behaviour changes. Bug fixes should come with a regression test.
+- Update `CHANGELOG.md` under `## Unreleased` for user-visible changes.
+- Do **not** bump the version or edit existing `CHANGELOG.md` release sections in a
+  feature/fix PR; releases are prepared separately.
+- Commits: short imperative subject, optionally prefixed with `feat:`, `fix:`,
+  `docs:`, `test:`, `ci:`, `chore:`.
+- CI must be green. The `main` branch is protected: linear history, no force pushes
+  or deletions, and the CI jobs above are required on pull requests.
+
+## Versioning and public API
+
+- Hinoki follows SemVer. While the major version is `0.x`, a **minor** bump may
+  contain breaking changes and a **patch** bump contains only fixes and additions.
+- The public API is everything reachable from the crate root (`hinoki::prelude`,
+  `App`, `Node` and its builders, `PatchRequest`/`PatchOp`, `WindowConfig`). Breaking
+  changes to these items must be listed in `CHANGELOG.md`.
+- `cargo semver-checks` installed locally is a good sanity check before a release PR.
+
+## Releasing (maintainers)
+
+Releases are driven by a version tag; the `Release` workflow does the rest.
+
+1. Make sure `main` is green, then prepare the release PR:
+   - rename `## Unreleased` in `CHANGELOG.md` to `## x.y.z — YYYY-MM-DD`;
+   - bump `version` in `Cargo.toml` (and `Cargo.lock`, e.g. via `cargo check`);
+   - update the "current version" lines in `README.md` and `README.zh-CN.md`.
+2. Merge the release PR and wait for CI on `main` to pass.
+3. Tag the release commit and push the tag:
+
+   ```bash
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+4. `.github/workflows/release.yml` then:
+   - verifies that the tag equals `v` + `Cargo.toml`'s `version` and that
+     `CHANGELOG.md` has a `## X.Y.Z ` section;
+   - publishes the crate with `cargo publish --locked` using **crates.io Trusted
+     Publishing** (OIDC, no long-lived crates.io token). One-time setup on
+     crates.io → *Trusted Publishing*: repository `Kissshot-2003/hinoki`, workflow
+     `release.yml`, environment `crates-io`;
+   - creates the GitHub Release with generated notes.
+5. Verify the crates.io page and the docs.rs build afterwards.

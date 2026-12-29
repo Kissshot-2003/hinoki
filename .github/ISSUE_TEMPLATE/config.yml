@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/Kissshot-2003/hinoki/security/advisories/new
+    about: Report vulnerabilities privately instead of opening a public issue.
+  - name: Usage questions and documentation
+    url: https://github.com/Kissshot-2003/hinoki/blob/main/README.md
+    about: Start with the README tutorial and FAQ before opening an issue.

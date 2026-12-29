@@ -539,5 +539,8 @@ impl App {
 #[pymodule]
 fn hinoki(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<App>()?;
+    // Single source of truth for the version: Cargo.toml (read at compile time).
+    // mcp_server.py and other Python-side tools read `hinoki.__version__`.
+    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

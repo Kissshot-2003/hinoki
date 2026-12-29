@@ -15,6 +15,10 @@ import sys
 
 import hinoki
 
+# The version is owned by Cargo.toml and exposed by the extension module
+# (`__version__` is injected from CARGO_PKG_VERSION), so it can never drift.
+HINOKI_VERSION = getattr(hinoki, "__version__", "0.0.0")
+
 
 TOOLS = [
     {
@@ -197,7 +201,7 @@ def main() -> int:
             result = {
                 "protocolVersion": params.get("protocolVersion", "2024-11-05"),
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "hinoki", "version": "0.2.1"},
+                "serverInfo": {"name": "hinoki", "version": HINOKI_VERSION},
             }
         elif method == "ping":
             result = {}
