@@ -1,8 +1,8 @@
 [package]
 name = "hinoki"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
-description = "Hinoki: Rust-native wgpu GUI core with Python declarative API and AI semantic tree"
+description = "Rust-native wgpu GUI core with a declarative node tree, AI semantic tree and AccessKit accessibility (Python bindings optional)"
 license = "MIT"
 repository = "https://github.com/Kissshot-2003/hinoki"
 readme = "README.md"

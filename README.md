@@ -6,7 +6,7 @@
 [![docs.rs](https://img.shields.io/docsrs/hinoki)](https://docs.rs/hinoki)
 [![license](https://img.shields.io/crates/l/hinoki.svg)](LICENSE)
 
-> Current version **0.2.2** (early prototype, pre-1.0, API may change; the earlier 0.1.0–0.1.2 releases have been yanked — see [`CHANGELOG.md`](CHANGELOG.md) for details).
+> Current version **0.2.3** (early prototype, pre-1.0, API may change; the earlier 0.1.0–0.1.2 releases have been yanked — see [`CHANGELOG.md`](CHANGELOG.md) for details).
 
 ![Hinoki demo](screenshot.png)
 
@@ -143,7 +143,7 @@ hinoki = "0.2"                                        # pure Rust library
 # hinoki = { version = "0.2", features = ["python"] }  # when building the Python extension
 ```
 
-(The current crates.io release is 0.2.2, with 0.1.x yanked. For local development a `path = "../hinoki"` dependency also works.)
+(The current crates.io release is 0.2.3, with 0.1.x yanked. For local development a `path = "../hinoki"` dependency also works.)
 
 ### Verify the Installation
 

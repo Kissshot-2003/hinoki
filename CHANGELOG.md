@@ -4,6 +4,22 @@
 > 并删除对应 Release/标签；同日完成一轮完善后发布 `v0.2.0`。0.2.0 之后又落地了窗口图标的矢量渲染、
 > Windows 硬件适配器默认优先与流式布局修复，于 2026-12-25 作为 **0.2.1** 发布到 crates.io（GitHub Release `v0.2.1`）。
 > 同日稍后发布 **0.2.2**：`README.md` 改为英文主版本（GitHub 与 crates.io 展示），中文原版保留为 `README.zh-CN.md`。
+> 2026-12-29 发布 **0.2.3**：crates.io 描述更新为纯 Rust 优先定位，并同步 CI 加固与陈旧分支清理（详见下方 0.2.3 条目）。
+
+## 0.2.3 — 2026-12-29
+
+### 元数据与发布
+
+- **crates.io 描述**：`Cargo.toml` 的 `description` 从旧的「Python declarative API」定位改为
+  `Rust-native wgpu GUI core with a declarative node tree, AI semantic tree and AccessKit accessibility (Python bindings optional)`，
+  与 README 的「纯 Rust 优先、Python 绑定可选」一致；crates.io 描述只在发布时从 `Cargo.toml` 读取、不可单独修改，因此以 0.2.3 补丁版本发布。
+- 同步更新 `README.md` / `README.zh-CN.md` 中的当前版本号。
+
+### CI 与仓库维护
+
+- **CI**：macOS 检查从 `macos-latest`（arm64 容量不足，run #28/#29 排队 15 分钟后被取消）改为同档免费的 `macos-15-intel`；
+  新增 `permissions: contents: read`、job 级 `timeout-minutes: 30` 与 PR 并发取消（run #30 起三平台全绿）。
+- **分支清理**：删除已完全落后的 `rust-library-api` 与陈旧的 `review/p0-hardening`；后者未合入的 4 个提交保留在标签 `archive/review-p0-hardening`。
 
 ## 0.2.2 — 2026-12-25
 

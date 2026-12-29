@@ -6,7 +6,7 @@
 [![docs.rs](https://img.shields.io/docsrs/hinoki)](https://docs.rs/hinoki)
 [![license](https://img.shields.io/crates/l/hinoki.svg)](LICENSE)
 
-> 当前版本 **0.2.2**（早期原型，pre-1.0，API 可能变动；此前的 0.1.0–0.1.2 已撤回，详见 [`CHANGELOG.md`](CHANGELOG.md)）。
+> 当前版本 **0.2.3**（早期原型，pre-1.0，API 可能变动；此前的 0.1.0–0.1.2 已撤回，详见 [`CHANGELOG.md`](CHANGELOG.md)）。
 
 ![Hinoki demo](screenshot.png)
 
@@ -143,7 +143,7 @@ hinoki = "0.2"                                        # 纯 Rust 库
 # hinoki = { version = "0.2", features = ["python"] }  # 构建 Python 扩展时
 ```
 
-（crates.io 上当前版本为 0.2.2，0.1.x 已撤回；本地开发也可用 `path = "../hinoki"` 依赖。）
+（crates.io 上当前版本为 0.2.3，0.1.x 已撤回；本地开发也可用 `path = "../hinoki"` 依赖。）
 
 ### 验证安装
 
