@@ -109,7 +109,10 @@ fn actions_events_and_atomic_patch_rollback() {
             ]}"#,
         )
         .unwrap_err();
-    assert!(err.contains("ghost"), "{err}");
+    match &err {
+        hinoki::Error::Patch(msg) => assert!(msg.contains("ghost"), "{msg}"),
+        other => panic!("expected Patch error, got {other}"),
+    }
     assert_eq!(app.dump_tree(true), before);
 }
 
