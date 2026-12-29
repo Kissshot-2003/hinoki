@@ -46,7 +46,7 @@ Hinoki 是一个用 Rust 编写的原生 GUI 框架原型：**wgpu 渲染核心 
 - **框架窗口层**：无边框窗口、`drag="window"` 拖动与双击最大化、6px 边缘缩放带、`WindowControls` 矢量图标按钮、画布内 `FileDialog` / `MessageDialog` / `Toast`。
 - **弹簧动画**：`animate(id, prop, to)` 可动画 `width/height/padding/gap/radius/font_size/scroll_y`。
 - **MCP 服务器**：`mcp_server.py` 以 stdio JSON-RPC 暴露 UI 读写、事件与截图工具，agent 可直接构建与操作界面。
-- **浏览器 wasm 运行时**：`wasm32-unknown-unknown` 目标已接入，`web/` 提供示例页与构建脚本（编译级验证）。
+- **浏览器 wasm 运行时**：`wasm32-unknown-unknown` 目标已接入，`web/` 提供示例页与构建脚本；CI 还会构建 wasm 包并在 headless Chromium 中运行端到端测试（`web/e2e.py`：画布像素、点击→补丁闭环、AccessKit 投影）。
 
 ### 谁适合阅读本教程
 
@@ -96,7 +96,7 @@ Hinoki 是一个用 Rust 编写的原生 GUI 框架原型：**wgpu 渲染核心 
 |---|---|---|
 | Rust | stable（含 `cargo`） | 渲染核心与绑定 |
 | Python | 3.9+（开发机 3.13 验证） | 仅 Python 绑定需要；纯 Rust 不需要 |
-| 平台 | Windows 实测 | Linux / macOS 在 CI 做 `check` + 单测；wasm 为编译级验证 |
+| 平台 | Windows 实测 | Linux / macOS 在 CI 做 `check`、单测与真实窗口冒烟；wasm 在 CI 构建并在 headless Chromium 中做端到端测试 |
 
 ### 获取源码
 
@@ -1225,7 +1225,9 @@ cd web; .\build.ps1
 python web/serve.py        # http://127.0.0.1:8000/
 ```
 
-`wasm32-unknown-unknown` 目标导出 `hinoki_start / set_tree / apply_patch / dispatch / edit_key / events / dump_tree / ax_tree`，`Gpu::new` 为异步（`wasm-bindgen-futures::spawn_local`），剪贴板使用 `navigator.clipboard` 异步镜像。**注意**：当前为编译级验证 + 示例页，浏览器端到端验证仍在待办列表。
+`wasm32-unknown-unknown` 目标导出 `hinoki_start / set_tree / apply_patch / dispatch / edit_key / events / dump_tree / ax_tree`，`Gpu::new` 为异步（`wasm-bindgen-futures::spawn_local`），剪贴板使用 `navigator.clipboard` 异步镜像。`web/app.js` 还暴露了一个小型 `window.hinokiTest` 自动化钩子（`dumpTree / axTree / events / applyPatch / setTree`）。
+
+CI 会构建 wasm 包（`cargo build --target wasm32-unknown-unknown` + `wasm-bindgen --target web`），并由 `web/e2e.py` 在 headless Chromium（WebGPU on SwiftShader）中驱动示例页：校验画布确实渲染出像素、鼠标点击 “+1” 按钮经动画帧轮询产生 `set_label` 补丁、直接 `applyPatch` 更新语义树，以及 AccessKit 投影包含预期节点。
 
 ### 性能设计要点
 
@@ -1349,6 +1351,8 @@ app.set_system_fonts(False)                          # 跳过系统字体扫描�
 | `cargo doc --no-deps` | 文档构建 |
 | `python -m pytest tests_py -q`（CI headless：`HINOKI_HEADLESS_ONLY=1`） | Python 绑定：协议、控件、文本/IME/RTL、布局/渲染像素、AccessKit、回归、截图基准、性能预算 |
 | `python tools/screenshot_diff.py . build/shots` | 生成截图与已提交基准的回归报告 |
+| `python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s` | 真实窗口冒烟（GPU 适配器、首帧、补丁后重绘、干净退出）；CI 在 Linux（Xvfb）与 macOS 上运行 |
+| `python web/e2e.py` | 浏览器 wasm 端到端（headless Chromium/WebGPU）：画布像素、点击→补丁闭环、直接补丁、AccessKit 投影 |
 | `cargo check --target wasm32-unknown-unknown --no-default-features` | 浏览器目标编译 |
 | `cargo package` | crates 打包完整性 |
 | `maturin build --release --locked --out dist` | Python wheel（编译好的 `hinoki` + `hinoki_api.py` + `mcp_server.py` + `hinoki-mcp`），CI 在 Windows/Linux/macOS 三平台构建 |
@@ -1432,7 +1436,7 @@ CARGO_BUILD_JOBS=1 cargo rustc --release --lib --features python -- -C codegen-u
 
 ## 后续路线
 
-- 真实浏览器端到端验证（需 wasm-bindgen CLI 与 WebGPU/WebGL 适配器；当前为编译级验证 + 示例页）
+- 超出 CI 现有 headless Chromium + SwiftShader WebGPU 范围（`web/e2e.py`）的真实浏览器/GPU 验证，例如 WebGL 回退与 Windows/macOS 浏览器真实 GPU
 - 虚拟化列表 / 表格控件与数据绑定层
 - 富文本编辑（当前富文本为只读展示）
 - 接入真实微软拼音人工实测（自动化注入受 IMM 上下文限制，已用合成 preedit/commit 覆盖逻辑）

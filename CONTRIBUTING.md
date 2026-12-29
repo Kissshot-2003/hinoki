@@ -58,6 +58,13 @@ python -m pytest tests_py -q                                    # full suite, in
   Win32 IME and UIA tests are marked `live` and skipped when `HINOKI_HEADLESS_ONLY`
   is set; run them locally on Windows (`-m live`) when touching the renderer,
   window layer, IME or accessibility code.
+- The cross-platform real-window smoke is
+  `test_live_window_smoke_draws_and_reacts` in `tests_py/test_live_window.py`
+  (GPU adapter reported, first frame drawn, redraw after two patches, clean stop,
+  tolerant of extra frames). CI's `window-smoke` job runs it under Xvfb + Mesa
+  software rendering on Linux (`LIBGL_ALWAYS_SOFTWARE=1`) and natively (Metal) on
+  macOS Intel; locally on Linux:
+  `xvfb-run -a python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s`.
 - `tests_py/test_screenshots.py` renders the canonical screenshots into
   `HINOKI_SHOT_DIR` (default: pytest temp dir) and compares them with the committed
   baselines in the repository root (`screenshot.png`, `ime_preedit.png`,
@@ -110,6 +117,32 @@ Every push to `main` and every pull request runs `ci.yml`:
 - `wheel` — builds the Python wheel with maturin on Windows, Ubuntu and macOS
   (Intel), smoke-tests the installed wheel outside the source tree and uploads it
   as a build artifact.
+- `window-smoke` — real window through the GPU path on Ubuntu (Xvfb + Mesa software
+  GL/Vulkan) and `macos-15-intel` (Metal), running the tolerant live smoke test.
+- `wasm-e2e` — builds the wasm bundle (`wasm32-unknown-unknown` + wasm-bindgen CLI
+  0.2.130) and runs `web/e2e.py` in headless Chromium with WebGPU on SwiftShader
+  (renders pixels, mouse click → patch loop, direct patch, AccessKit projection).
+
+### Browser (wasm) end-to-end
+
+`web/e2e.py` serves `web/` locally and drives `index.html` with Playwright's
+headless Chromium. `web/app.js` exposes `window.hinokiTest` (`dumpTree`, `axTree`,
+`events`, `applyPatch`, `setTree`) for the test. To run it locally on Linux:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130      # or download the release binary
+cargo build --release --locked --target wasm32-unknown-unknown --no-default-features
+wasm-bindgen target/wasm32-unknown-unknown/release/hinoki.wasm \
+    --target web --out-dir web/pkg --out-name hinoki
+python -m pip install pillow playwright && python -m playwright install --with-deps chromium
+python web/e2e.py
+```
+
+On failure the script writes `web/e2e-screenshot.png` and `web/e2e-log.txt` (CI
+uploads both). The browser demo needs WebGPU; headless Chromium uses SwiftShader
+with `--enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan
+--use-vulkan=swiftshader --disable-vulkan-surface --enable-unsafe-swiftshader`.
 
 All GitHub Actions are pinned to commit SHAs. Dependabot (`.github/dependabot.yml`)
 opens weekly grouped PRs for Cargo and Actions updates; let CI validate them.

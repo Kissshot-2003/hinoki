@@ -13,3 +13,5 @@ bench.png
 todo_headless*.png
 
 web/pkg/
+web/e2e-screenshot.png
+web/e2e-log.txt

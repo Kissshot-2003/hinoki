@@ -54,7 +54,15 @@
 
 - 新增 `pyproject.toml`（`build-backend = "maturin"`，`requires = ["maturin>=1.7,<2.0"]`）：版本动态取自 `Cargo.toml`；`[tool.maturin]` 启用 `python` feature、`module-name = "hinoki"`、顶层扩展布局（`extension-layout = "top-level"`），并把仓库根部的 `hinoki_api.py`、`mcp_server.py` 以顶层模块打进 wheel/sdist；注册控制台脚本 `hinoki-mcp = mcp_server:main`；`requires-python = ">=3.9"`，无额外运行时依赖（仅测试/示例需要 Pillow）。
 - CI 新增 `wheel` job（`windows-latest`、`ubuntu-latest`、`macos-15-intel` 矩阵；`PyO3/maturin-action@v1.51.0` 固定 SHA，`maturin v1.17.3`）：执行 `maturin build --release --locked --out dist`（Linux 使用原生 wheel，不启用 manylinux 容器），随后在源码树之外 `pip install dist/*.whl` 做冒烟测试——`hinoki.__version__` 与 metadata 版本一致、`hinoki` / `hinoki_api` / `mcp_server` 均从 `site-packages` 导入、`hinoki-mcp` 入口点已注册、建树/补丁/dump/`render_png` 正常；wheel 以 `wheel-<os>` 工件上传。
-- 文档：`CONTRIBUTING.md` 增加「Python wheel（maturin）」章节与本地构建命令，`README.md` / `README.zh-CN.md` 测试矩阵补充 `maturin build` 一行。PyPI 发布尚未接入（后续可配置 PyPI Trusted Publishing 与 tag 触发）。`Cargo.toml` 的 `exclude` 更新（排除 `tests_py/`、`tools/`、`pytest.ini`，移除已删除的 `selftest.py`）；`README.md` / `README.zh-CN.md` 的安装验证、项目结构、测试矩阵与 `CONTRIBUTING.md` 的 Python 测试说明同步更新。
+- 文档：`CONTRIBUTING.md` 增加「Python wheel（maturin）」章节与本地构建命令，`README.md` / `README.zh-CN.md` 测试矩阵补充 `maturin build` 一行。PyPI 发布尚未接入（后续可配置 PyPI Trusted Publishing 与 tag 触发）。
+
+### 真实窗口冒烟与 wasm 端到端（P1-5）
+
+- **真实窗口冒烟**：`tests_py/test_live_window.py` 新增 `test_live_window_smoke_draws_and_reacts`（带 `live` 标记）：等待 GPU 适配器就绪、记录 `adapter_info()`、首帧绘制（`draw_count ≥ 1`、`prim_count > 20`）、两次补丁各触发新帧、`stop()` 后干净退出；对额外帧宽容，适合 Xvfb/软件渲染环境。
+- CI 新增 `window-smoke` job（`ubuntu-latest` + `macos-15-intel` 矩阵，`HINOKI_DEBUG=1`）：Linux 安装 `xvfb`、Mesa DRI/EGL/GLES、`mesa-vulkan-drivers`（lavapipe）并以 `LIBGL_ALWAYS_SOFTWARE=1` 在 `xvfb-run` 下运行；macOS 直接用 Metal 运行。构建 Python 扩展后仅执行该 smoke 用例并打印 `[window-smoke] adapter: … | prims: … | draws: a -> b -> c`。
+- **浏览器 wasm 端到端**：`web/app.js` 暴露 `window.hinokiTest`（`dumpTree / axTree / events / applyPatch / setTree`，均包装现有的 wasm 导出）供自动化测试使用；新增 `web/e2e.py`（Playwright + 无头 Chromium，WebGPU on SwiftShader）：校验页面启动且 canvas 尺寸有效、截图像素中确实画出蓝色的 “+1” 按钮、用鼠标点击 “+1” 按钮经 `requestAnimationFrame` 轮询产生 `set_label` 补丁更新 `count` 标签、直接 `applyPatch` 将 `title` 改为 `wasm e2e ok`、`axTree()` 含预期节点；失败时写出 `web/e2e-screenshot.png` 与 `web/e2e-log.txt`。
+- CI 新增 `wasm-e2e` job（`ubuntu-latest`）：安装 `wasm32-unknown-unknown` 目标与 `wasm-bindgen` CLI 0.2.130 官方 Linux 预编译包，`cargo build --release --locked --target wasm32-unknown-unknown --no-default-features` + `wasm-bindgen --target web --out-dir web/pkg`，安装 Playwright Chromium 后运行 `python -u web/e2e.py`，失败时上传日志与截图工件。
+- 文档：`README.md` / `README.zh-CN.md` 的功能列表、平台说明、浏览器 wasm 章节、路线图与测试矩阵更新（wasm 从「编译级验证」改为「构建 + headless Chromium 端到端」）；`CONTRIBUTING.md` 增加 `window-smoke` / `wasm-e2e` job 说明与「Browser (wasm) end-to-end」本地运行步骤；`.gitignore` 忽略 e2e 产物；`Cargo.toml` 排除 `/web/e2e.py`。`Cargo.toml` 的 `exclude` 更新（排除 `tests_py/`、`tools/`、`pytest.ini`，移除已删除的 `selftest.py`）；`README.md` / `README.zh-CN.md` 的安装验证、项目结构、测试矩阵与 `CONTRIBUTING.md` 的 Python 测试说明同步更新。
 
 ## 0.2.3 — 2026-12-29
 

@@ -30,6 +30,34 @@ def _wait_until(predicate, timeout=4.0, interval=0.05):
     return predicate()
 
 
+def test_live_window_smoke_draws_and_reacts():
+    """Cross-platform real-window smoke (also run under Xvfb on Linux CI):
+    create a real window through the GPU path, report the adapter, wait for
+    rendered frames, patch the tree and wait for another frame, then stop."""
+    app = new_app()
+    assert app.adapter_info() == "", "adapter_info must be empty before start"
+    app.start()
+    try:
+        assert _wait_until(lambda: app.adapter_info() != "", 8.0), "window never initialized a GPU adapter"
+        adapter = app.adapter_info()
+        assert _wait_until(lambda: app.draw_count() >= 1, 20.0), f"window never drew a frame ({adapter})"
+        first = app.draw_count()
+        prims = app.prim_count()
+        assert prims > 20, f"GPU instanced pass produced too few prims: {prims} ({adapter})"
+
+        app.apply_patch(patch("smoke-1", {"op": "set_label", "id": "title", "label": "smoke ok"}))
+        assert _wait_until(lambda: app.draw_count() > first, 15.0), "no redraw after patch"
+        second = app.draw_count()
+
+        app.apply_patch(patch("smoke-2", {"op": "set_label", "id": "subtitle", "label": "second"}))
+        assert _wait_until(lambda: app.draw_count() > second, 15.0), "no redraw after second patch"
+        third = app.draw_count()
+        print(f"[window-smoke] adapter: {adapter} | prims: {prims} | draws: {first} -> {second} -> {third}")
+    finally:
+        app.stop()
+    assert _wait_until(lambda: not app.is_running(), 8.0), "window did not stop"
+
+
 def test_live_window_dirty_frame_gating():
     app = new_app()
     app.start()

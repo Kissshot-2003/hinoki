@@ -32,6 +32,7 @@ exclude = [
     "/SECURITY.md",
     "/deny.toml",
     "/fuzz",
+    "/web/e2e.py",
 ]
 
 [lib]

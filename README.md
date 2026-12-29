@@ -46,7 +46,7 @@ The framework offers two equivalent APIs:
 - **Framework window layer**: frameless windows, `drag="window"` dragging and double-click maximize, 6px edge resize bands, `WindowControls` vector icon buttons, and in-canvas `FileDialog` / `MessageDialog` / `Toast`.
 - **Spring animations**: `animate(id, prop, to)` can animate `width/height/padding/gap/radius/font_size/scroll_y`.
 - **MCP server**: `mcp_server.py` exposes UI read/write, events, and screenshot tools over stdio JSON-RPC, so agents can build and operate the interface directly.
-- **Browser wasm runtime**: the `wasm32-unknown-unknown` target is wired up, and `web/` provides a sample page plus build scripts (compile-level verification).
+- **Browser wasm runtime**: the `wasm32-unknown-unknown` target is wired up, and `web/` provides a sample page plus build scripts; CI also builds the bundle and runs a headless-Chromium end-to-end test (`web/e2e.py`: canvas pixels, click→patch loop, AccessKit projection).
 
 ### Who Should Read This Tutorial
 
@@ -96,7 +96,7 @@ Goal: get Hinoki running on your machine and confirm the self-tests pass.
 |---|---|---|
 | Rust | stable (with `cargo`) | Rendering core and bindings |
 | Python | 3.9+ (verified on 3.13 on the dev machine) | Only needed for Python bindings; pure Rust does not need it |
-| Platform | Tested on Windows | Linux / macOS run `check` + unit tests in CI; wasm is compile-level verification |
+| Platform | Tested on Windows | Linux / macOS run `check`, tests and a real-window smoke test in CI; wasm is built and end-to-end tested in headless Chromium in CI |
 
 ### Getting the Source
 
@@ -1226,7 +1226,9 @@ cd web; .\build.ps1
 python web/serve.py        # http://127.0.0.1:8000/
 ```
 
-The `wasm32-unknown-unknown` target exports `hinoki_start / set_tree / apply_patch / dispatch / edit_key / events / dump_tree / ax_tree`; `Gpu::new` is async (`wasm-bindgen-futures::spawn_local`), and the clipboard uses an async mirror through `navigator.clipboard`. **Note**: Currently this is compile-level verification plus a sample page; end-to-end browser verification is still on the todo list.
+The `wasm32-unknown-unknown` target exports `hinoki_start / set_tree / apply_patch / dispatch / edit_key / events / dump_tree / ax_tree`; `Gpu::new` is async (`wasm-bindgen-futures::spawn_local`), and the clipboard uses an async mirror through `navigator.clipboard`. `web/app.js` also installs a small `window.hinokiTest` hook object (`dumpTree / axTree / events / applyPatch / setTree`) for automation.
+
+CI builds the bundle (`cargo build --target wasm32-unknown-unknown` + `wasm-bindgen --target web`) and `web/e2e.py` drives the page in headless Chromium with WebGPU on SwiftShader: it checks that the canvas renders pixels, that a mouse click on the "+1" button flows through the animation-frame pump into a `set_label` patch, that a direct `applyPatch` updates the semantic tree, and that the AccessKit projection contains the expected nodes.
 
 ### Performance Design Highlights
 
@@ -1350,6 +1352,8 @@ Goal: for table lookups only — no need to read straight through.
 | `cargo doc --no-deps` | Documentation build |
 | `python -m pytest tests_py -q` (headless CI: `HINOKI_HEADLESS_ONLY=1`) | Python bindings: protocol, widgets, text/IME/RTL, layout/render pixels, AccessKit, regressions, screenshot baselines, perf budget |
 | `python tools/screenshot_diff.py . build/shots` | Screenshot regression report against the committed baselines |
+| `python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s` | Real-window smoke (GPU adapter, first frame, redraw after patch, clean stop); CI runs it under Xvfb on Linux and on macOS |
+| `python web/e2e.py` | Browser wasm end-to-end in headless Chromium (WebGPU/SwiftShader): canvas pixels, click→patch loop, direct patch, AccessKit projection |
 | `cargo check --target wasm32-unknown-unknown --no-default-features` | Browser target compilation |
 | `cargo package` | crates packaging integrity |
 | `maturin build --release --locked --out dist` | Python wheel (compiled `hinoki` + `hinoki_api.py` + `mcp_server.py` + `hinoki-mcp`), built on Windows/Linux/macOS in CI |
@@ -1433,7 +1437,7 @@ See "Browser wasm" in Chapter 12: install the `wasm32-unknown-unknown` target an
 
 ## Roadmap
 
-- Real end-to-end browser verification (requires wasm-bindgen CLI and a WebGPU/WebGL adapter; currently compile-level verification plus a sample page)
+- Real browser/GPU verification beyond CI's headless Chromium + SwiftShader WebGPU run (`web/e2e.py`), e.g. WebGL fallback and real GPUs on Windows/macOS browsers
 - Virtualized list / table widgets and a data-binding layer
 - Rich-text editing (rich text is currently read-only display)
 - Real manual testing with Microsoft Pinyin (automated injection is limited by IMM context; synthetic preedit/commit covers the logic)

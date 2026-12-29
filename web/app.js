@@ -2,7 +2,8 @@
 // Build first:  ./web/build.ps1   (cargo build --target wasm32-unknown-unknown + wasm-bindgen)
 // Serve:        python web/serve.py   then open http://127.0.0.1:8000/
 import init, {
-  hinoki_start, hinoki_apply_patch, hinoki_events, hinoki_dump_tree,
+  hinoki_start, hinoki_set_tree, hinoki_apply_patch, hinoki_events, hinoki_dump_tree,
+  hinoki_ax_tree,
 } from "./pkg/hinoki.js";
 
 const status = (msg) => { document.getElementById("status").textContent = msg; };
@@ -63,6 +64,15 @@ async function main() {
     await init();
     await hinoki_start(JSON.stringify(tree));
     if (!started) { started = true; requestAnimationFrame(pump); }
+    // Small automation hooks for the browser end-to-end test (web/e2e.py).
+    // They wrap the same wasm exports the page itself uses.
+    window.hinokiTest = {
+      dumpTree: (compact = true) => JSON.parse(hinoki_dump_tree(compact)),
+      axTree: () => JSON.parse(hinoki_ax_tree()),
+      events: () => JSON.parse(hinoki_events()),
+      applyPatch: (req) => hinoki_apply_patch(typeof req === "string" ? req : JSON.stringify(req)),
+      setTree: (tree) => hinoki_set_tree(typeof tree === "string" ? tree : JSON.stringify(tree)),
+    };
   } catch (err) {
     console.error(err);
     status(`启动失败：${err}`);
