@@ -1,0 +1,24 @@
+[package]
+name = "hinoki-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+
+[dependencies.hinoki]
+path = ".."
+
+[[bin]]
+name = "apply_patch_json"
+path = "fuzz_targets/apply_patch_json.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = 1

@@ -33,7 +33,8 @@ Security issues must **not** be reported in public issues — see [SECURITY.md](
 | Format check | `cargo fmt --check` |
 | Lint (pure Rust) | `cargo clippy --no-default-features --all-targets -- -D warnings` |
 | Lint (Python feature) | `cargo clippy --features python --all-targets -- -D warnings` |
-| Unit + integration tests | `cargo test --release --no-default-features` |
+| Unit + integration tests (incl. proptest properties) | `cargo test --release --no-default-features` |
+| Fuzz the JSON patch entry point (nightly, optional) | `cargo install cargo-fuzz && cargo +nightly fuzz run apply_patch_json` (from the repo root; seeds live in `fuzz/corpus/`, crashes in `fuzz/artifacts/`) |
 | Examples | `cargo build --release --example native --example counter --example todo` |
 | Headless todo flow | `HINOKI_HEADLESS=1 cargo run --release --example todo` |
 | Docs | `cargo doc --no-deps --no-default-features` |

@@ -33,6 +33,15 @@
 - 迁移：把 `Result<T, String>` 类型标注改为 `Result<T, hinoki::Error>`；需要字符串时用 `err.to_string()`。
 - 新增集成测试 `fallible_methods_return_structured_errors`，覆盖 `Patch`（含事务回滚）/ `Json` / `InvalidInput` / `Io` 四类错误与 `source()` 链。
 
+### 健壮性测试
+
+- 新增 dev-dependency `proptest`（仅测试构建使用，不进入发布包）与 `tests/patch_props.rs` 属性测试（仅用公开 API）：
+  - `rejected_patch_rolls_back_the_tree`：随机树 × 随机操作序列，失败的补丁必须让树逐字节保持不变，成功的补丁必须仍可序列化与 `dump_tree`；
+  - `patch_json_matches_typed_patch`：同一 `PatchRequest` 走类型化 API 与 JSON API 的结果（Ok/Err 与最终树）必须一致；
+  - `arbitrary_json_is_rejected_safely`：任意字符串输入 `apply_patch_json` 不 panic，拒绝时不改动树；
+  - `node_json_roundtrip`：随机 `Node` 树的 JSON 往返不变。
+- 新增 `fuzz/`（cargo-fuzz）fuzz 目标 `apply_patch_json`，对 AI/MCP 输入的 JSON 补丁路径做覆盖率引导模糊测试：`cargo +nightly fuzz run apply_patch_json`；`fuzz/` 已从发布包排除。
+
 ## 0.2.3 — 2026-12-29
 
 ### 元数据与发布
