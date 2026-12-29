@@ -293,7 +293,6 @@ fn decode_png_rgba(path: &str) -> Option<(Vec<u8>, u32, u32)> {
 
 pub struct DisplayList {
     pub prims: Vec<Prim>,
-    pub bg: [f32; 4],
 }
 
 /// Everything that influences shaped output. f32s are keyed by bit pattern.
@@ -1137,12 +1136,11 @@ fn push_decoration(
 /// Picks the glyph edge closest to `byte_off` by byte distance instead of assuming
 /// logical order == visual order, so RTL runs place the caret correctly.
 /// One caret position on the visual grid: x relative to the text origin, top of
-/// its visual line, line index, and global byte offset into the shaped text.
+/// its visual line, and global byte offset into the shaped text.
 #[derive(Clone, Copy, Debug)]
 pub struct CaretStop {
     pub x: f32,
     pub line_top: f32,
-    pub line: usize,
     pub byte: usize,
 }
 
@@ -1177,7 +1175,6 @@ pub fn caret_stops(buffer: &Buffer, text: &str) -> Vec<CaretStop> {
                 CaretStop {
                     x: 0.0,
                     line_top: run.line_top,
-                    line: run.line_i,
                     byte: base,
                 },
                 &mut out,
@@ -1194,26 +1191,22 @@ pub fn caret_stops(buffer: &Buffer, text: &str) -> Vec<CaretStop> {
                 line_stops.push(CaretStop {
                     x: g.x,
                     line_top: run.line_top,
-                    line: run.line_i,
                     byte: end,
                 });
                 line_stops.push(CaretStop {
                     x: g.x + g.w,
                     line_top: run.line_top,
-                    line: run.line_i,
                     byte: start,
                 });
             } else {
                 line_stops.push(CaretStop {
                     x: g.x,
                     line_top: run.line_top,
-                    line: run.line_i,
                     byte: start,
                 });
                 line_stops.push(CaretStop {
                     x: g.x + g.w,
                     line_top: run.line_top,
-                    line: run.line_i,
                     byte: end,
                 });
             }
@@ -1918,7 +1911,7 @@ pub fn build_display_list(
     pointer: Option<(f32, f32)>,
 ) -> DisplayList {
     let mut prims = Vec::with_capacity(128);
-    let bg = build_display_list_into(
+    let _bg = build_display_list_into(
         root,
         w,
         h,
@@ -1934,7 +1927,7 @@ pub fn build_display_list(
         pointer,
         &mut prims,
     );
-    DisplayList { prims, bg }
+    DisplayList { prims }
 }
 
 /// Layout + prim emission into a caller-owned buffer (reused across frames).
@@ -2496,10 +2489,7 @@ mod tests {
             uv: color.uv(ax, ay, w, h),
         };
         let bg = Prim::quad(0.0, 0.0, 1.0, 1.0, 0.0, [0.2, 0.2, 0.2, 1.0]);
-        let dl = DisplayList {
-            prims: vec![bg, p],
-            bg: [0.2, 0.2, 0.2, 1.0],
-        };
+        let dl = DisplayList { prims: vec![bg, p] };
         let px = rasterize_display_list(&dl, 1, 1, &Atlas::new(), &color);
         // bg 0.2 = 51; out = 255*c + 51*(1-c) -> r=255, g=153, b=51
         assert_eq!(&px[0..3], &[255, 153, 51]);

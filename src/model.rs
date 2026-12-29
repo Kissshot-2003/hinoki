@@ -1429,6 +1429,8 @@ impl Default for Node {
 }
 
 /// Semantic diff between two trees. Output ops can be fed straight into `apply_patch`.
+/// Only the Python `diff_tree` binding calls this; pure-Rust builds don't.
+#[cfg_attr(not(feature = "python"), allow(dead_code))]
 pub fn diff_nodes(old: &Node, new: &Node) -> Vec<Value> {
     let mut ops = Vec::new();
     if old.label != new.label {

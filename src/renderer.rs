@@ -380,6 +380,8 @@ pub struct AppState {
     pub(crate) viewport: RwLock<(u32, u32)>,
     pub(crate) dirty: AtomicBool,
     pub(crate) focus: Mutex<Option<String>>,
+    /// Last tree seen by the Python `diff_tree` helper (unused without the `python` feature).
+    #[cfg_attr(not(feature = "python"), allow(dead_code))]
     pub(crate) snapshot: Mutex<Option<Node>>,
     pub(crate) trace: Mutex<Option<File>>,
     pub(crate) draw_count: AtomicU64,
