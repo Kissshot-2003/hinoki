@@ -147,5 +147,6 @@ jobs:
           tool: cargo-llvm-cov
 
       - name: Coverage (pure Rust unit + integration tests)
-        # The threshold is a ratchet: raise it as coverage improves, never lower it.
-        run: cargo llvm-cov --locked --no-default-features --release --fail-under-lines 30 --summary-only
+        # Ratchet: the baseline is ~58% line coverage, the gate sits at 55%.
+        # Raise it as coverage improves; never lower it just to make a PR pass.
+        run: cargo llvm-cov --locked --no-default-features --release --fail-under-lines 55 --summary-only
