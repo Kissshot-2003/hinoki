@@ -6,8 +6,11 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Arc, Mutex, OnceLock, RwLock,
     },
-    time::{SystemTime, UNIX_EPOCH},
 };
+
+// web-time re-exports std::time on native targets; on wasm32 it provides
+// working Instant/SystemTime (the std ones panic at runtime in browsers).
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use accesskit::{Action, ActionData};
 use accesskit_winit::{Event as AxEvent, WindowEvent as AxWindowEvent};
@@ -2531,9 +2534,9 @@ struct WindowUnit {
     modifiers: ModifiersState,
     drag_select: Option<(String, usize)>,
     drag_scroll: Option<String>,
-    last_tick: std::time::Instant,
+    last_tick: Instant,
     /// (time, x, y, click count) for double/triple click detection.
-    last_click: Option<(std::time::Instant, f32, f32, u8)>,
+    last_click: Option<(Instant, f32, f32, u8)>,
     /// wasm: `Gpu::new` is still awaiting the browser adapter/device.
     gpu_pending: bool,
     /// Paths from a drop batch (winit emits one `DroppedFile` per path);
@@ -2555,7 +2558,7 @@ impl WindowUnit {
             modifiers: ModifiersState::empty(),
             drag_select: None,
             drag_scroll: None,
-            last_tick: std::time::Instant::now(),
+            last_tick: Instant::now(),
             last_click: None,
             gpu_pending: false,
             dropped: Vec::new(),
@@ -2657,7 +2660,7 @@ impl WindowUnit {
             WindowEvent::RedrawRequested => {
                 // Advance springs on the frame clock; keep requesting frames until settled.
                 let dt = self.last_tick.elapsed().as_secs_f32();
-                self.last_tick = std::time::Instant::now();
+                self.last_tick = Instant::now();
                 if tick_animations(&self.state, dt) > 0 {
                     gpu.window.request_redraw();
                 }
@@ -2840,7 +2843,7 @@ impl WindowUnit {
                 let (px, py) = self.last_cursor;
                 let scale = gpu.window.scale_factor() as f32;
                 // Double/triple click detection (500 ms, 4 px radius).
-                let now = std::time::Instant::now();
+                let now = Instant::now();
                 let click_count = match self.last_click {
                     Some((t, lx, ly, c))
                         if now.duration_since(t).as_millis() < 500
@@ -3461,7 +3464,18 @@ fn run_multi_loop() {
 }
 
 /// Blocking convenience for pure-Rust apps: open a window and wait until it closes.
+///
+/// On macOS (AppKit) the winit event loop may only be created on the process
+/// main thread, so there the loop is driven directly on the calling thread
+/// instead of the worker thread used on Windows/Linux.
 pub fn run_loop(state: Arc<AppState>) {
+    if cfg!(target_os = "macos") {
+        pending_queue().lock().unwrap().push(state);
+        if LOOP_STATE.swap(1, Ordering::SeqCst) == 0 {
+            run_multi_loop();
+        }
+        return;
+    }
     start_window(state.clone());
     while state.running.load(Ordering::SeqCst) {
         std::thread::sleep(std::time::Duration::from_millis(50));

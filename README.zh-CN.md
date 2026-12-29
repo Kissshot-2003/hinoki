@@ -1351,7 +1351,7 @@ app.set_system_fonts(False)                          # 跳过系统字体扫描�
 | `cargo doc --no-deps` | 文档构建 |
 | `python -m pytest tests_py -q`（CI headless：`HINOKI_HEADLESS_ONLY=1`） | Python 绑定：协议、控件、文本/IME/RTL、布局/渲染像素、AccessKit、回归、截图基准、性能预算 |
 | `python tools/screenshot_diff.py . build/shots` | 生成截图与已提交基准的回归报告 |
-| `python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s` | 真实窗口冒烟（GPU 适配器、首帧、补丁后重绘、干净退出）；CI 在 Linux（Xvfb）与 macOS 上运行 |
+| `python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s` | 真实窗口冒烟（GPU 适配器、首帧、补丁后重绘、干净退出）；CI 在 Linux（Xvfb）运行，macOS 运行 `cargo run --release --example window_smoke`（主线程 `App::run()`） |
 | `python web/e2e.py` | 浏览器 wasm 端到端（headless Chromium/WebGPU）：画布像素、点击→补丁闭环、直接补丁、AccessKit 投影 |
 | `cargo check --target wasm32-unknown-unknown --no-default-features` | 浏览器目标编译 |
 | `cargo package` | crates 打包完整性 |

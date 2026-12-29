@@ -62,9 +62,15 @@ python -m pytest tests_py -q                                    # full suite, in
   `test_live_window_smoke_draws_and_reacts` in `tests_py/test_live_window.py`
   (GPU adapter reported, first frame drawn, redraw after two patches, clean stop,
   tolerant of extra frames). CI's `window-smoke` job runs it under Xvfb + Mesa
-  software rendering on Linux (`LIBGL_ALWAYS_SOFTWARE=1`) and natively (Metal) on
-  macOS Intel; locally on Linux:
+  software rendering on Linux (`LIBGL_ALWAYS_SOFTWARE=1`, after installing the
+  maturin-built wheel); locally on Linux:
   `xvfb-run -a python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s`.
+- **macOS note**: AppKit only allows the winit event loop on the process main
+  thread, so `App::start()` (worker-thread loop) is not supported on macOS. Use
+  the blocking `App::run()` from `main` there. The `window-smoke` macOS leg
+  therefore runs `cargo run --release --locked --example window_smoke`, which
+  drives `App::run()` on the main thread while a helper thread applies patches
+  and calls `stop()` once frames and redraws are observed.
 - `tests_py/test_screenshots.py` renders the canonical screenshots into
   `HINOKI_SHOT_DIR` (default: pytest temp dir) and compares them with the committed
   baselines in the repository root (`screenshot.png`, `ime_preedit.png`,

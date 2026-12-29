@@ -264,10 +264,11 @@ jobs:
             libvulkan1 mesa-vulkan-drivers libx11-xcb1 libxkbcommon-x11-0 \
             libxcursor1 libxi6 libxrandr2 libxinerama1 libwayland-client0
 
-      # Build and install the package with maturin: on macOS a plain
-      # `cargo build --features python` fails to link the extension module
-      # (PyO3 symbols need `-undefined dynamic_lookup`, which maturin passes).
+      # Linux: build + install the Python package with maturin and run the
+      # pytest live smoke (`App.start()` runs the event loop on a worker thread,
+      # which works on X11/Windows).
       - name: Build wheel with maturin
+        if: runner.os == 'Linux'
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           command: build
@@ -276,6 +277,7 @@ jobs:
           manylinux: "off"
 
       - name: Install built wheel and test dependencies
+        if: runner.os == 'Linux'
         shell: bash
         run: python -m pip install --disable-pip-version-check --force-reinstall dist/*.whl pillow pytest
 
@@ -285,9 +287,12 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: xvfb-run -a -s "-screen 0 1280x1024x24" python -m pytest tests_py/test_live_window.py -q -s -k live_window_smoke
 
-      - name: Real-window smoke (macOS, Metal)
+      # macOS: AppKit only allows the winit event loop on the process main
+      # thread, so `App.start()` (worker-thread loop) is unsupported there.
+      # The Rust example drives `App.run()` on the main thread instead.
+      - name: Real-window smoke (macOS, Metal, main-thread event loop)
         if: runner.os == 'macOS'
-        run: python -m pytest tests_py/test_live_window.py -q -s -k live_window_smoke
+        run: cargo run --release --locked --example window_smoke
 
   wasm-e2e:
     # Real browser end-to-end test of the wasm runtime (web/ demo): builds the

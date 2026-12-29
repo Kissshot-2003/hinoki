@@ -517,6 +517,10 @@ impl App {
 
     /// Open the window and return immediately (the event loop runs on its own
     /// thread). Multiple `App`s in one process share the winit event loop.
+    ///
+    /// Not supported on macOS: AppKit only allows the winit event loop on the
+    /// process main thread, so call [`App::run`] from `main` there instead (see
+    /// `examples/window_smoke.rs`).
     pub fn start(&self) {
         self.state.running.store(true, Ordering::SeqCst);
         renderer::start_window(self.state.clone());

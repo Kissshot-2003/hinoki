@@ -1352,7 +1352,7 @@ Goal: for table lookups only — no need to read straight through.
 | `cargo doc --no-deps` | Documentation build |
 | `python -m pytest tests_py -q` (headless CI: `HINOKI_HEADLESS_ONLY=1`) | Python bindings: protocol, widgets, text/IME/RTL, layout/render pixels, AccessKit, regressions, screenshot baselines, perf budget |
 | `python tools/screenshot_diff.py . build/shots` | Screenshot regression report against the committed baselines |
-| `python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s` | Real-window smoke (GPU adapter, first frame, redraw after patch, clean stop); CI runs it under Xvfb on Linux and on macOS |
+| `python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s` | Real-window smoke (GPU adapter, first frame, redraw after patch, clean stop); CI runs it under Xvfb on Linux, and `cargo run --release --example window_smoke` on macOS (main-thread `App::run()`) |
 | `python web/e2e.py` | Browser wasm end-to-end in headless Chromium (WebGPU/SwiftShader): canvas pixels, click→patch loop, direct patch, AccessKit projection |
 | `cargo check --target wasm32-unknown-unknown --no-default-features` | Browser target compilation |
 | `cargo package` | crates packaging integrity |

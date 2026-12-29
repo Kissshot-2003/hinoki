@@ -61,6 +61,10 @@ png = "0.18.1"
 accesskit = { version = "0.25.2", features = ["serde"] }
 accesskit_winit = { version = "0.34.2", default-features = false, features = ["rwh_06"] }
 unicode-segmentation = "1.14.0"
+# std::time::Instant/SystemTime panic on wasm32-unknown-unknown; web-time is a
+# drop-in replacement (Performance.now()/Date.now()) that re-exports std::time
+# on every other target.
+web-time = "1.1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 arboard = "3.7.0"
