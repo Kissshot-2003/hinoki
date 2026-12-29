@@ -1351,6 +1351,7 @@ app.set_system_fonts(False)                          # 跳过系统字体扫描�
 | `python tools/screenshot_diff.py . build/shots` | 生成截图与已提交基准的回归报告 |
 | `cargo check --target wasm32-unknown-unknown --no-default-features` | 浏览器目标编译 |
 | `cargo package` | crates 打包完整性 |
+| `maturin build --release --locked --out dist` | Python wheel（编译好的 `hinoki` + `hinoki_api.py` + `mcp_server.py` + `hinoki-mcp`），CI 在 Windows/Linux/macOS 三平台构建 |
 
 ### 发布校验
 

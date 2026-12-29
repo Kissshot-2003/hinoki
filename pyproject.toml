@@ -1,0 +1,47 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "hinoki"
+description = "Rust-native wgpu GUI core with a declarative node tree, AI semantic tree and AccessKit accessibility (Python bindings)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Kissshot-2003" }]
+keywords = ["gui", "wgpu", "accessibility", "ai-agents", "rendering"]
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Topic :: Software Development :: User Interfaces",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+]
+# The version is read from Cargo.toml (single source of truth, also used by
+# hinoki.__version__ and mcp_server.py).
+dynamic = ["version"]
+
+[project.scripts]
+hinoki-mcp = "mcp_server:main"
+
+[project.urls]
+Homepage = "https://github.com/Kissshot-2003/hinoki"
+Repository = "https://github.com/Kissshot-2003/hinoki"
+Changelog = "https://github.com/Kissshot-2003/hinoki/blob/main/CHANGELOG.md"
+
+[tool.maturin]
+bindings = "pyo3"
+# The crate is pure Rust by default; the Python extension is the `python` feature.
+features = ["python"]
+module-name = "hinoki"
+extension-layout = "top-level"
+# hinoki_api.py and mcp_server.py stay at the repository root (so the tests and
+# demos work from a source checkout) and are added to the wheel/sdist at the
+# same top-level location, next to the compiled extension module.
+include = [
+    { path = "hinoki_api.py", format = ["sdist", "wheel"] },
+    { path = "mcp_server.py", format = ["sdist", "wheel"] },
+]

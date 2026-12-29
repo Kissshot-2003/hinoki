@@ -71,6 +71,26 @@ python -m pytest tests_py -q                                    # full suite, in
 - `hinoki.__version__` is injected from `Cargo.toml` at compile time; never
   hard-code the version in Python files. `mcp_server.py` reads it from the module.
 
+### Python wheel (maturin)
+
+`pyproject.toml` configures maturin to build an installable wheel containing the
+compiled `hinoki` extension module (abi3, CPython >= 3.9), `hinoki_api.py` and
+`mcp_server.py` at the wheel root, and the `hinoki-mcp` console script. The wheel
+version is read from `Cargo.toml` (single source of truth).
+
+```bash
+python -m pip install maturin
+maturin build --release --locked --out dist
+python -m pip install --force-reinstall dist/hinoki-*.whl
+python -c "import hinoki, hinoki_api, mcp_server; print(hinoki.__version__)"
+```
+
+CI's `wheel` job builds a wheel on Windows, Ubuntu and macOS (Intel), installs it
+outside the source tree and smoke-tests the installed package (metadata version
+matches `hinoki.__version__`, modules and console script resolve from
+`site-packages`, tree/patch/dump/`render_png` work); the wheels are uploaded as
+build artifacts. Publishing to PyPI is not configured yet.
+
 ## Continuous integration
 
 Every push to `main` and every pull request runs `ci.yml`:
@@ -87,6 +107,9 @@ Every push to `main` and every pull request runs `ci.yml`:
 - `supply-chain` — `cargo-deny` with [`deny.toml`](deny.toml).
 - `coverage` — `cargo llvm-cov` over the pure-Rust test suite with a line-coverage
   ratchet. Raise the threshold as coverage improves; never lower it to make a PR pass.
+- `wheel` — builds the Python wheel with maturin on Windows, Ubuntu and macOS
+  (Intel), smoke-tests the installed wheel outside the source tree and uploads it
+  as a build artifact.
 
 All GitHub Actions are pinned to commit SHAs. Dependabot (`.github/dependabot.yml`)
 opens weekly grouped PRs for Cargo and Actions updates; let CI validate them.

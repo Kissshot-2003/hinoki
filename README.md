@@ -1352,6 +1352,7 @@ Goal: for table lookups only — no need to read straight through.
 | `python tools/screenshot_diff.py . build/shots` | Screenshot regression report against the committed baselines |
 | `cargo check --target wasm32-unknown-unknown --no-default-features` | Browser target compilation |
 | `cargo package` | crates packaging integrity |
+| `maturin build --release --locked --out dist` | Python wheel (compiled `hinoki` + `hinoki_api.py` + `mcp_server.py` + `hinoki-mcp`), built on Windows/Linux/macOS in CI |
 
 ### Release Checklist
 
