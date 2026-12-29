@@ -8,8 +8,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import hinoki
 from hinoki_api import col, patch
-from hinoki_helpers import PATCH_T1, PATCH_T2, PATCH_T5, apply_t1, apply_t2, new_app
+from hinoki_helpers import (
+    PATCH_T1, PATCH_T2, PATCH_T5, apply_t1, apply_t2, build_ui, new_app,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -82,8 +85,11 @@ def test_controls_disabled_guard_scripted_events_and_queue_cap():
 
 def test_trace_replay_is_deterministic(tmp_path):
     trace = tmp_path / "trace.jsonl"
-    app = new_app()
+    # Start the trace *before* the first set_tree so the log contains the initial
+    # tree (replaying onto any fresh App must converge to the same tree).
+    app = hinoki.App()
     app.start_trace(str(trace))
+    app.set_tree(build_ui().to_json())
     app.apply_patch(PATCH_T1)
     app.apply_patch(PATCH_T2)
     app.apply_patch(PATCH_T5)

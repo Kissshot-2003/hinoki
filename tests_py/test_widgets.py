@@ -7,7 +7,7 @@ import hinoki
 from hinoki_api import (
     Collapsing, Dropdown, Stepper, TabList, Tabs, Theme, Toast, alert, avatar, badge,
     breadcrumb, button, checkbox, col, divider, find_node, grid, hex_color, input as inp,
-    link, menu, password, patch, progress, radio, scroll, slider, span, sparkline, switch,
+    link, menu, password, patch, progress, radio, row, scroll, slider, span, sparkline, switch,
     table, tag, text, textarea, toolbar,
 )
 from hinoki_helpers import ax_nodes, flatten, semantic

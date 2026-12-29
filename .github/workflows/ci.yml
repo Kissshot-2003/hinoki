@@ -72,8 +72,10 @@ jobs:
           Copy-Item target/release/hinoki.dll hinoki.pyd
           New-Item -ItemType Directory -Force -Path build\shots | Out-Null
           python -m pip install --disable-pip-version-check pillow pytest
-          python -m pytest tests_py -q
-          python tools/screenshot_diff.py . build\shots --diff-dir screenshot-diff
+          python -m pytest tests_py -q -s
+
+      - name: Screenshot regression report (baseline vs regenerated)
+        run: python tools/screenshot_diff.py . build\shots --diff-dir screenshot-diff
 
       - name: Upload screenshot diffs on failure
         if: failure()
