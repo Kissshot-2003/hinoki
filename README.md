@@ -1228,7 +1228,7 @@ python web/serve.py        # http://127.0.0.1:8000/
 
 The `wasm32-unknown-unknown` target exports `hinoki_start / set_tree / apply_patch / dispatch / edit_key / events / dump_tree / ax_tree`; `Gpu::new` is async (`wasm-bindgen-futures::spawn_local`), and the clipboard uses an async mirror through `navigator.clipboard`. `web/app.js` also installs a small `window.hinokiTest` hook object (`dumpTree / axTree / events / applyPatch / setTree`) for automation. Browsers have no system font directory: the page loads `web/fonts/Roboto-Regular.ttf` (Apache-2.0) and registers it through the `hinoki_load_font` wasm export before starting (register a CJK font the same way to render Chinese glyphs).
 
-CI builds the bundle (`cargo build --target wasm32-unknown-unknown` + `wasm-bindgen --target web`) and `web/e2e.py` drives the page in headless Chromium with WebGPU on SwiftShader: it checks that the canvas renders pixels, that a mouse click on the "+1" button flows through the animation-frame pump into a `set_label` patch, that a direct `applyPatch` updates the semantic tree, and that the AccessKit projection contains the expected nodes.
+CI builds the bundle (`cargo build --target wasm32-unknown-unknown` + `wasm-bindgen --target web`) and `web/e2e.py` drives the page in headless Chromium with WebGPU on SwiftShader: it checks that the WebGPU backend draws frames (`hinoki_stats()`: draws ≥ 1, prims > 20; a canvas snapshot is pixel-checked when headless Chromium provides one), that a mouse click on the "+1" button flows through the animation-frame pump into a `set_label` patch, that a direct `applyPatch` updates the semantic tree, and that the AccessKit projection contains the expected nodes.
 
 ### Performance Design Highlights
 
