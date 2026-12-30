@@ -58,12 +58,18 @@ fn main() {
 
 A complete interactive app is in [`examples/todo.rs`](https://github.com/Kissshot-2003/hinoki/blob/main/examples/todo.rs) (`cargo run --release --example todo`); `examples/counter.rs`, `examples/native.rs` and `examples/window_smoke.rs` cover the minimal, low-level and real-window paths.
 
-**Python bindings** (CI builds an sdist and wheels for Windows x64, Linux x86_64/aarch64 on `manylinux_2_28`, and macOS x86_64/arm64; they are attached to each GitHub Release. Not published to PyPI yet, so until then build from source with maturin):
+**Python bindings** (PyPI distribution [`hinoki-gui`](https://pypi.org/project/hinoki-gui/), import name `hinoki`; release tags publish it with Trusted Publishing and CI also attaches the sdist and wheels — Windows x64, Linux x86_64/aarch64 on `manylinux_2_28`, macOS x86_64/arm64 — to every GitHub Release):
+
+```bash
+pip install hinoki-gui
+```
+
+Or build from source with maturin:
 
 ```bash
 python -m pip install maturin
 maturin build --release --locked --out dist
-python -m pip install dist/hinoki-*.whl
+python -m pip install dist/hinoki_gui-*.whl
 ```
 
 ```python
@@ -113,7 +119,7 @@ Every push to `main` and every pull request runs the CI suite on GitHub Actions:
 
 Hinoki is pre-1.0: minor releases may contain breaking changes, patch releases do not. The stable public API is what the crate root and `prelude` export (`App`, `Node` and its builders, `PatchRequest`/`PatchOp`/`TextSpan`, `WindowConfig`/`WindowIcon`, `Error`, color helpers, and the low-level `AppState`/`run_loop`/`default_tree` hooks).
 
-Not there yet: rich-text editing, a data-binding layer, virtualized table widgets, a PyPI release, and real-device manual IME testing (synthetic preedit/commit is covered).
+Not there yet: rich-text editing, a data-binding layer, virtualized table widgets, and real-device manual IME testing (synthetic preedit/commit is covered).
 
 ## License
 

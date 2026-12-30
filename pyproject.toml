@@ -3,7 +3,9 @@ requires = ["maturin>=1.7,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "hinoki"
+# PyPI distribution name (the import module stays `hinoki`; `hinoki` on PyPI is
+# an unrelated project).
+name = "hinoki-gui"
 description = "Rust-native wgpu GUI core with a declarative node tree, AI semantic tree and AccessKit accessibility (Python bindings)"
 readme = "README.md"
 requires-python = ">=3.9"

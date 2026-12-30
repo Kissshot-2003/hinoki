@@ -11,6 +11,11 @@ on:
         description: "Existing release tag (vX.Y.Z) whose GitHub Release gets the sdist + wheels"
         required: true
         type: string
+      ref:
+        description: "Optional git ref to build from (defaults to the tag; e.g. main for the renamed 0.3.0 package)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -19,7 +24,7 @@ jobs:
   wheels:
     uses: ./.github/workflows/wheels.yml
     with:
-      ref: refs/tags/${{ inputs.tag }}
+      ref: ${{ inputs.ref || format('refs/tags/{0}', inputs.tag) }}
 
   attach:
     name: Upload sdist and wheels to the GitHub Release

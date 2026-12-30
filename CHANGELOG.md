@@ -15,8 +15,10 @@
 - **CI**：`ci.yml` 的 `wheel` job 改为调用该可复用工作流（artifact 名 `wheels-<platform>`）；其余 job 不变。
 - **Release**：`release.yml` 在发布 crate 后调用 `wheels.yml` 构建 sdist + wheel，并在创建 GitHub Release 时作为附件上传（`actions/download-artifact` 固定到 v8.0.2 提交 SHA）；需要等校验、crate 发布和 wheel 构建全部成功才创建 Release。
 - **手动补传**：新增 `.github/workflows/dist.yml`（`workflow_dispatch`，输入已存在的 tag），基于该 tag 重建 sdist + wheel 并 `gh release upload --clobber` 到对应 GitHub Release，用于给旧 release（例如 `v0.3.0`）补传或替换附件。
-- **PyPI**：`hinoki` 名称已被 PyPI 上的其他项目占用，本轮未接入发布；import 模块名保持 `hinoki`，发行包名称待从空闲候选（`hinoki-rs` / `hinoki-gui` / `hinoki-native` / `pyhinoki`）中确定，并需在 PyPI 配置 Trusted Publisher（workflow `release.yml`、environment `pypi`）。
-- **文档**：README（中英）更新 Python 安装说明、平台验证矩阵与「尚未完成」清单；`CONTRIBUTING.md` 更新 wheel 构建说明、CI 列表、发布步骤与 `Distribution` 工作流用法；同时把 README 里写死的 CI job 数量改为不计数描述。
+- **PyPI 发行包名**：PyPI 上的 `hinoki` 已被其他项目占用，发行包改名为 **`hinoki-gui`**（`pyproject.toml` 的 `[project].name`；import 模块名保持 `hinoki`，`[tool.maturin] module-name = "hinoki"` 不变）。wheel/sdist 文件名归一化为 `hinoki_gui-*`，wheel `METADATA` 与 sdist `PKG-INFO` 的 `Name` 为 `hinoki-gui`；`wheels.yml` 的宿主冒烟、交叉编译检查与 sdist 检查全部改为按新发行包名校验。
+- **PyPI Trusted Publishing**：`release.yml` 新增 `publish-pypi` job（environment `pypi`、`id-token: write`，固定 `pypa/gh-action-pypi-publish` v1.14.3 提交 SHA），在 `wheels` 构建完成后校验 5 个 wheel 与 sdist 的名称/元数据/版本与 tag 一致，再上传 PyPI；`github-release` 改为依赖 `publish-crate`、`publish-pypi` 与 `wheels` 全部成功后才创建。`release.yml` 同时支持 `workflow_dispatch`（输入 `tag` 与可选 `ref`），用于只对已有版本执行「校验 → 构建 → 发布 PyPI」（不重复发布 crate、不重建 GitHub Release），便于首次接入或重试（例如从 `main` 发布改名后的 0.3.0 包）。
+- **仓库环境**：新增 `pypi` deployment environment（与 `crates-io` 并列）；PyPI 侧需一次性配置 Trusted Publisher：项目 `hinoki-gui`、Owner `Kissshot-2003`、仓库 `hinoki`、workflow `release.yml`、environment `pypi`。
+- **文档**：README（中英）Python 安装改为 `pip install hinoki-gui`（保留 maturin 源码构建），更新平台矩阵与「尚未完成」清单；`CONTRIBUTING.md` 更新包名/构建命令、PyPI Trusted Publishing 说明、CI 列表、发布步骤、手动补传（`dist.yml` 支持可选 `ref`）与 PyPI-only 重跑方式；同时把 README 里写死的 CI job 数量改为不计数描述。
 
 ## 0.3.0 — 2026-12-30
 

@@ -58,12 +58,18 @@ fn main() {
 
 完整交互应用见 [`examples/todo.rs`](https://github.com/Kissshot-2003/hinoki/blob/main/examples/todo.rs)（`cargo run --release --example todo`）；`examples/counter.rs`、`examples/native.rs`、`examples/window_smoke.rs` 分别覆盖最小应用、低层入口与真实窗口冒烟。
 
-**Python 绑定**（CI 会构建 sdist 与 wheel：Windows x64、Linux x86_64/aarch64 的 `manylinux_2_28`、macOS x86_64/arm64，随每个 GitHub Release 附上。尚未发布到 PyPI，因此目前需用 maturin 从源码构建）：
+**Python 绑定**（PyPI 发行包 [`hinoki-gui`](https://pypi.org/project/hinoki-gui/)，import 模块名仍为 `hinoki`；发布 tag 会通过 Trusted Publishing 上传 PyPI，CI 同时构建 sdist 与 wheel——Windows x64、Linux x86_64/aarch64 `manylinux_2_28`、macOS x86_64/arm64——并附在每个 GitHub Release 上）：
+
+```bash
+pip install hinoki-gui
+```
+
+或用 maturin 从源码构建：
 
 ```bash
 python -m pip install maturin
 maturin build --release --locked --out dist
-python -m pip install dist/hinoki-*.whl
+python -m pip install dist/hinoki_gui-*.whl
 ```
 
 ```python
@@ -113,7 +119,7 @@ Windows 上 `run.bat` 会构建扩展并运行 demo；`run.bat selftest` 运行 
 
 Hinoki 仍处于 pre-1.0：次版本可能包含破坏性改动，补丁版本不会。稳定公共 API 是 crate 根与 `prelude` 导出的内容（`App`、`Node` 及其构造器、`PatchRequest`/`PatchOp`/`TextSpan`、`WindowConfig`/`WindowIcon`、`Error`、颜色助手，以及低层 `AppState`/`run_loop`/`default_tree` 入口）。
 
-尚未完成：富文本编辑、数据绑定层、虚拟化表格控件、PyPI 发布，以及真实输入法的人工测试（已有合成 preedit/commit 覆盖逻辑）。
+尚未完成：富文本编辑、数据绑定层、虚拟化表格控件，以及真实输入法的人工测试（已有合成 preedit/commit 覆盖逻辑）。
 
 ## 许可证
 

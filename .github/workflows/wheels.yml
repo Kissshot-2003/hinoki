@@ -9,9 +9,9 @@ name: Wheels
 # Python helpers, metadata). Called by ci.yml (every push/PR) and release.yml
 # (GitHub Release assets) and dist.yml (manual re-upload for an existing tag).
 #
-# The PyPI distribution name cannot be `hinoki` (already taken on PyPI); the
-# importable module stays `hinoki` and the wheel/distribution name is still
-# `hinoki` until a publishing name is chosen - see CONTRIBUTING.md.
+# The PyPI distribution is named `hinoki-gui` (wheel/sdist files use the
+# normalized `hinoki_gui`); the importable module stays `hinoki`. PyPI
+# publishing lives in release.yml (Trusted Publishing, environment `pypi`).
 on:
   workflow_call:
     inputs:
@@ -107,8 +107,9 @@ jobs:
           import hinoki, hinoki_api, mcp_server
           from hinoki_api import button, col, patch
 
-          version = importlib.metadata.version("hinoki")
+          version = importlib.metadata.version("hinoki-gui")
           assert hinoki.__version__ == version, (hinoki.__version__, version)
+          assert importlib.metadata.metadata("hinoki-gui")["Name"] == "hinoki-gui"
           for mod in (hinoki, hinoki_api, mcp_server):
               print(mod.__name__, "->", mod.__file__)
               assert "site-packages" in mod.__file__, f"{mod.__name__} not imported from the wheel: {mod.__file__}"
@@ -122,7 +123,7 @@ jobs:
           out = os.path.join(tempfile.mkdtemp(), "wheel_smoke.png")
           app.render_png(out, 160, 90)
           assert os.path.getsize(out) > 1000
-          print("wheel smoke ok: hinoki", version)
+          print("wheel smoke ok: hinoki-gui", version)
           PY
 
       - name: Inspect cross-compiled wheel
@@ -140,7 +141,7 @@ jobs:
           assert len(wheels) == 1, wheels
           name = os.path.basename(wheels[0])
           expect = os.environ["EXPECT_WHEEL_TAG"]
-          assert name.startswith(f"hinoki-{version}-") and name.endswith(".whl"), name
+          assert name.startswith(f"hinoki_gui-{version}-") and name.endswith(".whl"), name
           assert expect in name, (name, expect)
           with zipfile.ZipFile(wheels[0]) as z:
               entries = z.namelist()
@@ -149,7 +150,7 @@ jobs:
                   assert need in entries, (need, entries)
               meta = next(e for e in entries if e.endswith(".dist-info/METADATA"))
               text = z.read(meta).decode("utf-8")
-              assert "Name: hinoki" in text and f"Version: {version}" in text, text[:400]
+              assert "Name: hinoki-gui" in text and f"Version: {version}" in text, text[:400]
           print("cross wheel ok:", name)
           PY
 
@@ -164,13 +165,19 @@ jobs:
           version = re.search(r'^version = "([^"]+)"', cargo, re.M).group(1)
           sdists = glob.glob("dist/*.tar.gz")
           assert len(sdists) == 1, sdists
-          prefix = os.path.basename(sdists[0])[: -len(".tar.gz")] + "/"
-          assert prefix == f"hinoki-{version}/", (prefix, version)
+          base = os.path.basename(sdists[0])
+          assert base.startswith(f"hinoki_gui-{version}") or base.startswith(f"hinoki-gui-{version}"), base
+          assert base.endswith(".tar.gz"), base
           with tarfile.open(sdists[0]) as t:
-              names = set(t.getnames())
-          for need in ("Cargo.toml", "Cargo.lock", "pyproject.toml", "src/lib.rs", "hinoki_api.py", "mcp_server.py"):
-              assert prefix + need in names, (need, sorted(names)[:20])
-          print("sdist ok:", os.path.basename(sdists[0]), len(names), "entries")
+              names = t.getnames()
+          tops = {n.split("/")[0] for n in names}
+          assert len(tops) == 1, tops
+          prefix = next(iter(tops)) + "/"
+          assert prefix == base[: -len(".tar.gz")] + "/", (prefix, base)
+          relative = {n[len(prefix):] for n in names if n.startswith(prefix)}
+          missing = {"Cargo.toml", "Cargo.lock", "pyproject.toml", "src/lib.rs", "hinoki_api.py", "mcp_server.py"} - relative
+          assert not missing, (sorted(missing), sorted(relative)[:20])
+          print("sdist ok:", base, len(names), "entries")
           PY
 
       - name: List built artifacts

@@ -105,37 +105,46 @@ python -m pytest tests_py -q                                    # full suite, in
 - `hinoki.__version__` is injected from `Cargo.toml` at compile time; never
   hard-code the version in Python files. `mcp_server.py` reads it from the module.
 
-### Python wheel (maturin)
+### Python package (maturin, published as `hinoki-gui`)
 
 `pyproject.toml` configures maturin to build an installable wheel containing the
 compiled `hinoki` extension module (abi3, CPython >= 3.9), `hinoki_api.py` and
 `mcp_server.py` at the wheel root, and the `hinoki-mcp` console script. The wheel
-version is read from `Cargo.toml` (single source of truth).
+version is read from `Cargo.toml` (single source of truth). The PyPI distribution
+name is **`hinoki-gui`** (`pip install hinoki-gui`, then `import hinoki`); `hinoki`
+on PyPI is an unrelated project, so normalized artifact names are
+`hinoki_gui-<version>-...whl` and `hinoki_gui-<version>.tar.gz`.
 
 ```bash
 python -m pip install maturin
 maturin build --release --locked --out dist
-python -m pip install --force-reinstall dist/hinoki-*.whl
+python -m pip install --force-reinstall dist/hinoki_gui-*.whl
 python -c "import hinoki, hinoki_api, mcp_server; print(hinoki.__version__)"
 ```
 
 The reusable `.github/workflows/wheels.yml` workflow builds the sdist and wheels
 for Windows x64, Linux x86_64 + aarch64 (`manylinux_2_28`) and macOS x86_64 +
 arm64 (cross-compiled on `macos-15-intel`). Host-architecture wheels are installed
-outside the source tree and smoke-tested (metadata version matches
-`hinoki.__version__`, modules and console script resolve from `site-packages`,
-tree/patch/dump/`render_png` work); cross-compiled wheels are inspected (platform
-tag, `hinoki.abi3.so` extension, `hinoki_api.py`/`mcp_server.py`, `METADATA`) and
-the sdist is checked for the files needed to build from source. Each CI run
-uploads the artifacts as `wheels-<platform>`.
+outside the source tree and smoke-tested (metadata name `hinoki-gui`, version
+matches `hinoki.__version__`, modules and console script resolve from
+`site-packages`, tree/patch/dump/`render_png` work); cross-compiled wheels are
+inspected (platform tag, `hinoki.abi3.so` extension, `hinoki_api.py`/`mcp_server.py`,
+`METADATA`) and the sdist is checked for the files needed to build from source.
+Each CI run uploads the artifacts as `wheels-<platform>`.
 
-Publishing to PyPI is not configured yet: the `hinoki` distribution name is
-already taken on PyPI (the import module stays `hinoki`). Candidate free names
-are `hinoki-rs`, `hinoki-gui`, `hinoki-native` and `pyhinoki`; once a name is
-chosen, set its `project.name` in `pyproject.toml` (and the metadata assertions in
-`wheels.yml`), then add a `publish-pypi` job to `release.yml` using PyPI Trusted
-Publishing (repository `Kissshot-2003/hinoki`, workflow `release.yml`,
-environment `pypi`).
+#### PyPI Trusted Publishing
+
+`release.yml` publishes the sdist and wheels to PyPI in the `publish-pypi` job
+(environment `pypi`, `id-token: write`, `pypa/gh-action-pypi-publish` pinned to
+v1.14.3) after verifying artifact names and metadata against the tag. One-time
+setup on PyPI: add a Trusted Publisher (or a pending publisher for the
+not-yet-existing project) with project name `hinoki-gui`, owner `Kissshot-2003`,
+repository `hinoki`, workflow `release.yml` and environment `pypi`; the GitHub
+`pypi` environment already exists. To publish a version that is already on
+crates.io without re-releasing it, run the Release workflow manually with `tag`
+(required, e.g. `v0.3.0`) and optionally `ref` (build ref, defaults to the tag;
+use `main` for the renamed 0.3.0 package): only verify → wheels → publish-pypi
+execute, crates.io and the GitHub Release are skipped.
 
 ## Continuous integration
 
@@ -254,11 +263,19 @@ Releases are driven by a version tag; the `Release` workflow does the rest.
      crates.io → *Trusted Publishing*: repository `Kissshot-2003/hinoki`, workflow
      `release.yml`, environment `crates-io`;
    - builds the sdist and wheels with the reusable `wheels.yml` workflow;
+   - publishes the sdist and wheels to PyPI as `hinoki-gui` with **PyPI Trusted
+     Publishing** (job `publish-pypi`, environment `pypi`; one-time setup on
+     PyPI: project `hinoki-gui`, owner `Kissshot-2003`, repository `hinoki`,
+     workflow `release.yml`, environment `pypi`);
    - creates the GitHub Release with generated notes and attaches the sdist and
      wheels as release assets.
-5. Verify the crates.io page, the docs.rs build and the GitHub Release assets
-   afterwards.
+5. Verify the crates.io page, the PyPI page, the docs.rs build and the GitHub
+   Release assets afterwards.
 6. To attach the sdist/wheels to an older release or replace a broken artifact,
    run the **Distribution** workflow manually with the existing tag (`gh workflow
-   run dist.yml -f tag=vX.Y.Z`, or Actions → Distribution → Run workflow); it
-   rebuilds from that tag with `wheels.yml` and uploads with `--clobber`.
+   run dist.yml -f tag=vX.Y.Z [-f ref=main]`, or Actions → Distribution → Run
+   workflow); it rebuilds with `wheels.yml` and uploads with `--clobber`.
+7. To publish a version to PyPI without touching crates.io or the GitHub Release
+   (first upload, or a retry after fixing the PyPI publisher), dispatch the
+   **Release** workflow manually with `tag=vX.Y.Z` and optionally `ref=<build-ref>`;
+   only verify → wheels → publish-pypi run.
