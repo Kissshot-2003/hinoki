@@ -3,7 +3,7 @@
 // Serve:        python web/serve.py   then open http://127.0.0.1:8000/
 import init, {
   hinoki_start, hinoki_set_tree, hinoki_load_font, hinoki_apply_patch, hinoki_events,
-  hinoki_dump_tree, hinoki_ax_tree,
+  hinoki_dump_tree, hinoki_ax_tree, hinoki_stats,
 } from "./pkg/hinoki.js";
 
 const status = (msg) => { document.getElementById("status").textContent = msg; };
@@ -79,6 +79,7 @@ async function main() {
     window.hinokiTest = {
       dumpTree: (compact = true) => JSON.parse(hinoki_dump_tree(compact)),
       axTree: () => JSON.parse(hinoki_ax_tree()),
+      stats: () => JSON.parse(hinoki_stats()),
       events: () => JSON.parse(hinoki_events()),
       applyPatch: (req) => hinoki_apply_patch(typeof req === "string" ? req : JSON.stringify(req)),
       setTree: (tree) => hinoki_set_tree(typeof tree === "string" ? tree : JSON.stringify(tree)),

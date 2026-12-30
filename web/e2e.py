@@ -133,6 +133,7 @@ def main():
                     }"""
                 )
                 logs.append("[info] " + json.dumps(info, ensure_ascii=False))
+                logs.append("[stats:start] " + json.dumps(page.evaluate("() => window.hinokiTest.stats()")))
                 assert info["w"] > 0 and info["h"] > 0, info
                 for node_id in ("root", "title", "inc", "reset", "count"):
                     assert node_id in info["ids"], (node_id, info["ids"], logs)
@@ -140,6 +141,7 @@ def main():
                 # Let the GPU draw a few frames, then check the page screenshot:
                 # the blue "+1" button must have been painted by the wasm renderer.
                 page.wait_for_timeout(1500)
+                logs.append("[stats:before-shot] " + json.dumps(page.evaluate("() => window.hinokiTest.stats()")))
                 page.screenshot(path=SHOT_PATH)
                 if Image is not None:
                     im = Image.open(SHOT_PATH).convert("RGB")

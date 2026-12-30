@@ -200,4 +200,19 @@ mod web {
     pub fn hinoki_ax_tree() -> String {
         serde_json::to_string_pretty(&crate::access::ax_tree_json(&state())).unwrap_or_default()
     }
+
+    /// Runtime diagnostics for automation: draws, primitives, layouts, whether
+    /// the app is running, and the GPU adapter description.
+    #[wasm_bindgen]
+    pub fn hinoki_stats() -> String {
+        let st = state();
+        serde_json::json!({
+            "draws": st.draw_count.load(Ordering::SeqCst),
+            "prims": st.prim_count.load(Ordering::SeqCst),
+            "layouts": st.layout_count.load(Ordering::SeqCst),
+            "running": st.running.load(Ordering::SeqCst),
+            "adapter": st.gpu_info.lock().unwrap().clone(),
+        })
+        .to_string()
+    }
 }
