@@ -320,12 +320,12 @@ impl App {
             .map_err(PyValueError::new_err)
     }
 
-    /// The AccessKit (UIA) projection of the same semantic tree.
+    /// The AccessKit (UIA / AT-SPI / NSAccessibility) projection of the same semantic tree.
     fn ax_tree(&self) -> String {
         serde_json::to_string_pretty(&crate::access::ax_tree_json(&self.state)).unwrap()
     }
 
-    /// Drive the exact same `ActionRequest` path as a Windows UIA / screen-reader client.
+    /// Drive the exact same `ActionRequest` path as a screen reader / AT client.
     #[pyo3(signature = (action, id, value = None))]
     fn simulate_ax_action(&self, action: &str, id: &str, value: Option<String>) -> PyResult<()> {
         crate::access::simulate_action(&self.state, action, id, value)

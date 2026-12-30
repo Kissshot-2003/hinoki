@@ -259,8 +259,9 @@ impl App {
         })
     }
 
-    /// Drive the same `ActionRequest` path a Windows UIA / screen-reader client
-    /// uses (`click`, `focus`, `set_value`, `set_text_selection`, …).
+    /// Drive the same `ActionRequest` path an assistive-technology client
+    /// (UIA / AT-SPI / NSAccessibility) uses (`click`, `focus`, `set_value`,
+    /// `set_text_selection`, …).
     pub fn simulate_ax_action(
         &self,
         action: &str,
@@ -681,7 +682,7 @@ impl App {
         self.state.gpu_info.lock().unwrap().clone()
     }
 
-    /// Whether a screen reader / UIA client has activated the AccessKit tree.
+    /// Whether an assistive-technology client has activated the AccessKit tree.
     pub fn ax_active(&self) -> bool {
         self.state.ax_active.load(Ordering::SeqCst)
     }

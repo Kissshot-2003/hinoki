@@ -12,7 +12,7 @@
 ![Hinoki demo](../screenshot.png)
 
 Hinoki 是一个用 Rust 编写的原生 GUI 框架原型：**wgpu 渲染核心 + 声明式节点树 + Python 绑定**。
-它遵循「**UI 即数据**」的设计原则——应用只维护一棵 `Node` 树，框架把同一棵树同时投影为三种消费者可读的形式，让屏幕渲染、辅助技术（AccessKit / UIA）与 AI 工具操作的是同一份真相。
+它遵循「**UI 即数据**」的设计原则——应用只维护一棵 `Node` 树，框架把同一棵树同时投影为三种消费者可读的形式，让屏幕渲染、辅助技术（AccessKit：Windows 上为 UIA、Linux 上为 AT-SPI、macOS 上为 NSAccessibility）与 AI 工具操作的是同一份真相。
 
 ---
 
@@ -26,7 +26,7 @@ Hinoki 是一个用 Rust 编写的原生 GUI 框架原型：**wgpu 渲染核心 
 |---|---|---|
 | GPU 渲染 | 同源 DisplayList（单 pass WGSL SDF uber-quad） | 屏幕上的像素 |
 | 语义树 | `dump_tree` / `inspect` / `diff_tree` | 程序与 AI agent |
-| 无障碍树 | `ax_tree` / AccessKit → Windows UIA | 读屏器、键盘辅助技术 |
+| 无障碍树 | `ax_tree` / AccessKit → UIA（Windows）、AT-SPI（Linux）、NSAccessibility（macOS） | 读屏器、键盘辅助技术 |
 
 框架提供两套对等的 API：
 
@@ -976,7 +976,7 @@ msg.show(app, title="删除确认", message="删除后不可恢复，是否继�
 | `dump_tree(compact)` | 完整语义树 JSON | 调试、测试断言、`find_node` 查找 |
 | `inspect(max_tokens=600, max_depth=6)` | `{est_tokens, truncated, tree}` | 按 token 预算给 AI 的上下文视图，交互节点优先 |
 | `diff_tree()` | 可直接当 `apply_patch` 负载的差量 | 对比上次快照，只传变化 |
-| `ax_tree()` | 无障碍树 JSON | 验证 UIA 投影 |
+| `ax_tree()` | 无障碍树 JSON | 验证无障碍投影 |
 
 脚本化操作：
 
@@ -1204,13 +1204,16 @@ app.tick_animations(0.016)                          # headless 确定性步进�
 - `cull=True`：视口外子树跳过布局与绘制，语义 / 无障碍 / 命中统一剪枝，并标记 `culled`（子树不展开）——大列表务必开启；
 - 裁剪在 Prim 级用 CPU 完成，GPU 始终是单 draw call。
 
-### 无障碍（AccessKit → Windows UIA）
+### 无障碍（AccessKit → UIA / AT-SPI / NSAccessibility）
+
+同一棵 `Node` 树通过 `accesskit_winit` 投影，适配器在编译期按平台选择：Windows 用 UIA，Linux 用基于 D-Bus 的 AT-SPI（`accesskit_unix` + `async-io` feature），macOS 用 NSAccessibility。窗口的移动、缩放、焦点事件都会转发给适配器，保证边界与焦点状态同步。
 
 角色映射：`text→Label`、`button→Button`、`input→TextInput / PasswordInput`、`checkbox→CheckBox`、`switch→Switch`、`radio→RadioButton`、`slider→Slider`、`progress→ProgressIndicator`、`scroll→ScrollView`、`alert→Alert`、`toolbar→Toolbar`、`breadcrumb→Navigation`、`tablist→TabList`、`tab→Tab` 等。
 
 - 文本输入支持 `character_lengths` 与选区动作；
 - `simulate_ax_action(action, id, value=None)` 可脚本化 `set_value` / `click` / `focus` / `replace_selected_text` / `scroll_*`；
-- AX 树增量推送，`ax_active()` 判断是否激活，`ax_update_stats()` 查看已发送数量与节点数。
+- AX 树增量推送，`ax_active()` 判断是否激活，`ax_update_stats()` 查看已发送数量与节点数；
+- Linux 上 AccessKit 默认休眠，直到运行期间 `org.a11y.Status.IsEnabled` 变为 `true`（由读屏器或 AT 客户端触发）；CI 通过 `tools/linux_atspi_smoke.sh` 在 Xvfb 下用真实窗口验证这一路径（详见 `CONTRIBUTING.md`）。
 
 ### 多窗口
 
@@ -1429,7 +1432,7 @@ CARGO_BUILD_JOBS=1 cargo rustc --release --lib --features python -- -C codegen-u
 1. Windows 非主线程建窗口：需 `EventLoopBuilderExtWindows::with_any_thread(true)`。
 2. cosmic-text `placement.top` 取负（`gy - p.top`）；图集 UV 精确映射且 shelf 留 2px padding，否则出现相邻字形 bleeding 横线。
 3. preedit 高亮：`glyph.start/end` 已是整段字节索引，不要重复加 `preedit_start`；selection 字节索引须对齐 UTF-8 边界。
-4. AccessKit 0.25：角色名是 `Role::Label`（无 `StaticText`），方法 `set_label`；焦点通过 `TreeUpdate.focus`；winit 0.30 用 `EventLoop::<AppEvent>::with_user_event()` + `create_proxy()`，Adapter 需 `accesskit_winit` 的 `rwh_06` feature。
+4. AccessKit 0.25：角色名是 `Role::Label`（无 `StaticText`），方法 `set_label`；焦点通过 `TreeUpdate.focus`；winit 0.30 用 `EventLoop::<AppEvent>::with_user_event()` + `create_proxy()`，Adapter 需 `accesskit_winit` 的 `rwh_06` feature，Linux 上还需 `accesskit_unix` + `async-io` feature 以启用 AT-SPI 适配器。
 5. 非滚动容器 `clip=None` 表示不裁剪（不能当作不可见剔除）；滚动条需在子项之后绘制避免被遮挡。
 
 ---

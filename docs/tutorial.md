@@ -12,7 +12,7 @@
 ![Hinoki demo](../screenshot.png)
 
 Hinoki is a native GUI framework prototype written in Rust: **a wgpu rendering core + a declarative node tree + Python bindings**.
-It follows the "**UI as data**" principle — an application maintains only one `Node` tree, and the framework projects that same tree into three forms readable by different consumers at once, so that on-screen rendering, assistive technology (AccessKit / UIA), and AI tooling all operate on the same source of truth.
+It follows the "**UI as data**" principle — an application maintains only one `Node` tree, and the framework projects that same tree into three forms readable by different consumers at once, so that on-screen rendering, assistive technology (AccessKit: UIA on Windows, AT-SPI on Linux, NSAccessibility on macOS), and AI tooling all operate on the same source of truth.
 
 ---
 
@@ -26,7 +26,7 @@ In one sentence: **you write a tree, and Hinoki draws it, reads it out, and lets
 |---|---|---|
 | GPU rendering | Same-source DisplayList (single-pass WGSL SDF uber-quad) | Pixels on screen |
 | Semantic tree | `dump_tree` / `inspect` / `diff_tree` | Programs and AI agents |
-| Accessibility tree | `ax_tree` / AccessKit → Windows UIA | Screen readers, keyboard assistive tech |
+| Accessibility tree | `ax_tree` / AccessKit → UIA (Windows), AT-SPI (Linux), NSAccessibility (macOS) | Screen readers, keyboard assistive tech |
 
 The framework offers two equivalent APIs:
 
@@ -977,7 +977,7 @@ Goal: expose the interface to AI agents — read the semantic tree, apply increm
 | `dump_tree(compact)` | Full semantic tree JSON | Debugging, test assertions, `find_node` lookups |
 | `inspect(max_tokens=600, max_depth=6)` | `{est_tokens, truncated, tree}` | Token-budgeted context view for AI; interactive nodes come first |
 | `diff_tree()` | A delta usable directly as an `apply_patch` payload | Compare against the last snapshot; send only what changed |
-| `ax_tree()` | Accessibility tree JSON | Verify the UIA projection |
+| `ax_tree()` | Accessibility tree JSON | Verify the accessibility projection |
 
 Scripted operations:
 
@@ -1205,13 +1205,16 @@ Animatable properties: `width`, `height`, `padding`, `padding_x`, `padding_y`, `
 - `cull=True`: subtrees outside the viewport skip layout and painting; semantic / accessibility / hit-testing all prune them uniformly and mark them `culled` (subtree not expanded) — turn this on for large lists;
 - Clipping is done on the CPU at the Prim level; the GPU always stays at a single draw call.
 
-### Accessibility (AccessKit → Windows UIA)
+### Accessibility (AccessKit → UIA / AT-SPI / NSAccessibility)
+
+The same `Node` tree is projected through `accesskit_winit`, which selects the platform adapter at compile time: UIA on Windows, AT-SPI over D-Bus on Linux (`accesskit_unix` + `async-io` features), and NSAccessibility on macOS. Window events (move, resize, focus) are forwarded to the adapter so its bounds and focus state stay current.
 
 Role mapping: `text→Label`, `button→Button`, `input→TextInput / PasswordInput`, `checkbox→CheckBox`, `switch→Switch`, `radio→RadioButton`, `slider→Slider`, `progress→ProgressIndicator`, `scroll→ScrollView`, `alert→Alert`, `toolbar→Toolbar`, `breadcrumb→Navigation`, `tablist→TabList`, `tab→Tab`, etc.
 
 - Text inputs support `character_lengths` and selection actions;
 - `simulate_ax_action(action, id, value=None)` can script `set_value` / `click` / `focus` / `replace_selected_text` / `scroll_*`;
-- The AX tree pushes incrementally; `ax_active()` tells whether it is active, and `ax_update_stats()` reports the number sent and node count.
+- The AX tree pushes incrementally; `ax_active()` tells whether it is active, and `ax_update_stats()` reports the number sent and node count;
+- On Linux, AccessKit stays dormant until `org.a11y.Status.IsEnabled` changes to `true` (a screen reader or AT client does this while the app is running); CI verifies this with a real window under Xvfb through `tools/linux_atspi_smoke.sh` (see `CONTRIBUTING.md`).
 
 ### Multiple Windows
 
@@ -1430,7 +1433,7 @@ See "Browser wasm" in Chapter 12: install the `wasm32-unknown-unknown` target an
 1. Creating a window from a non-main thread on Windows requires `EventLoopBuilderExtWindows::with_any_thread(true)`.
 2. cosmic-text `placement.top` is negative (`gy - p.top`); atlas UVs map precisely and shelves keep 2px padding, otherwise adjacent glyphs bleed as horizontal lines.
 3. preedit highlight: `glyph.start/end` are already whole-run byte indices; do not add `preedit_start` again; selection byte indices must align to UTF-8 boundaries.
-4. AccessKit 0.25: the role name is `Role::Label` (no `StaticText`), the method is `set_label`; focus goes through `TreeUpdate.focus`; winit 0.30 uses `EventLoop::<AppEvent>::with_user_event()` + `create_proxy()`, and the Adapter needs `accesskit_winit`'s `rwh_06` feature.
+4. AccessKit 0.25: the role name is `Role::Label` (no `StaticText`), the method is `set_label`; focus goes through `TreeUpdate.focus`; winit 0.30 uses `EventLoop::<AppEvent>::with_user_event()` + `create_proxy()`, and the Adapter needs `accesskit_winit`'s `rwh_06` feature, plus `accesskit_unix` + `async-io` on Linux for the AT-SPI adapter.
 5. For non-scrolling containers `clip=None` means no clipping (it must not be treated as invisible culling); scrollbars must be painted after children so they are not covered.
 
 ---

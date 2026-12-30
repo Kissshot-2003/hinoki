@@ -2,8 +2,8 @@
 //!
 //! `Node.id` -> stable numeric `accesskit::NodeId`; `Node.bounds` -> `Rect`;
 //! `TreeUpdate.focus` mirrors `AppState.focus`. Nothing here builds a second
-//! model: AI (`dump_tree`), screen readers (UIA) and rendering all read the
-//! same `Node` tree.
+//! model: AI (`dump_tree`), assistive technology (UIA, AT-SPI, NSAccessibility)
+//! and rendering all read the same `Node` tree.
 
 use std::collections::HashMap;
 
@@ -369,7 +369,7 @@ pub fn ax_tree_json(state: &AppState) -> serde_json::Value {
     Value::Array(out)
 }
 
-/// Drive the exact same `ActionRequest` path as a Windows UIA client, headlessly.
+/// Drive the exact same `ActionRequest` path as a screen reader / AT client, headlessly.
 pub fn simulate_action(
     state: &AppState,
     action: &str,

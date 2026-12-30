@@ -2,7 +2,8 @@
 //!
 //! Rust-native `wgpu` GUI core in which **UI is data**: one [`Node`] tree
 //! is projected to three consumers — the GPU display list, an AI-readable
-//! semantic tree and the AccessKit (UIA) accessibility tree.
+//! semantic tree and the AccessKit accessibility tree (UIA on Windows,
+//! AT-SPI on Linux, NSAccessibility on macOS).
 //!
 //! The crate builds as a pure-Rust library by default. The Python bindings
 //! (PyO3) are opt-in through the `python` feature:
