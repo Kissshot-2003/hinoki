@@ -8,13 +8,15 @@
 #     dbus-run-session -- bash tools/linux_atspi_smoke.sh
 #
 # Steps:
-#   1. start at-spi-bus-launcher + at-spi2-registryd on the session bus
-#   2. mark org.a11y.Status.IsEnabled = true (AccessKit's Unix adapter activates
-#      only when the AT-SPI bridge is enabled)
-#   3. run the pytest live-window smoke (worker-thread event loop)
-#   4. run the Rust window_smoke example with HINOKI_ATSPI_SMOKE=1: in addition
-#      to adapter/frames/patches it requires AccessKit to answer the AT-SPI
-#      InitialTreeRequested (ax_active becomes true) and stay active after a patch.
+#   1. start at-spi-bus-launcher + at-spi2-registryd on the session bus and
+#      make sure org.a11y.Status.IsEnabled starts as false
+#   2. run the pytest live-window smoke (worker-thread event loop)
+#   3. build + launch the Rust window_smoke example with HINOKI_ATSPI_SMOKE=1,
+#      then flip org.a11y.Status.IsEnabled to true while it is running:
+#      AccessKit's Unix adapter activates its adapters on that property change
+#      (setting it to true before the app starts is not observed). The example
+#      then requires ax_active() to become true within 15 s and to survive a
+#      patch.
 set -euo pipefail
 
 ATSPI_LAUNCHER="$(command -v at-spi-bus-launcher || true)"
@@ -30,15 +32,27 @@ if [ ! -x "$ATSPI_LAUNCHER" ] || [ ! -x "$ATSPI_REGISTRY" ]; then
   exit 1
 fi
 
+set_is_enabled() {
+  dbus-send --session --dest=org.a11y.Bus /org/a11y/bus \
+    org.freedesktop.DBus.Properties.Set \
+    string:org.a11y.Status string:IsEnabled variant:boolean:"$1" >/dev/null
+}
+
 "$ATSPI_LAUNCHER" --launch-immediately &
 sleep 1
 "$ATSPI_REGISTRY" &
 sleep 1
-dbus-send --session --dest=org.a11y.Bus /org/a11y/bus \
-  org.freedesktop.DBus.Properties.Set \
-  string:org.a11y.Status string:IsEnabled variant:boolean:true
-echo "[atspi] bridge started; org.a11y.Status.IsEnabled=true"
+set_is_enabled false
+echo "[atspi] bridge started (org.a11y.Status.IsEnabled=false)"
 
 python -m pytest tests_py/test_live_window.py -q -s -k live_window_smoke
 
-HINOKI_ATSPI_SMOKE=1 HINOKI_DEBUG=1 cargo run --release --locked --example window_smoke
+cargo build --release --locked --example window_smoke
+# Flip accessibility on a few seconds after launch, while the example waits for
+# the AT-SPI activation.
+(
+  sleep 4
+  set_is_enabled true
+  echo "[atspi] org.a11y.Status.IsEnabled=true"
+) &
+HINOKI_ATSPI_SMOKE=1 HINOKI_DEBUG=1 target/release/examples/window_smoke
