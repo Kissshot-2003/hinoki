@@ -73,7 +73,8 @@
 ### 无障碍扩展：Linux AT-SPI（P2）
 
 - **启用 Linux AT-SPI 适配器**：`accesskit_winit` 此前关闭默认特性、只开了 `rwh_06`，因此 Linux 上没有任何无障碍适配器。现在启用 `accesskit_unix` + `async-io` 特性（Windows UIA 与 macOS NSAccessibility 适配器原本已随目标平台编入）；`Cargo.lock` 新增 `accesskit_unix`、`accesskit_atspi_common`、`atspi`、`zbus` 等约 49 个依赖，均为既有许可证白名单内的宽松许可，MSRV 仍为 1.90（最高仍来自 `ordered-float 5.5.1`）。
-- **真实 AT-SPI 冒烟**：新增 `tools/linux_atspi_smoke.sh`，在 `xvfb-run` + `dbus-run-session` 中启动 `at-spi-bus-launcher` 与 `at-spi2-registryd`，运行 pytest live 窗口冒烟与 Rust `examples/window_smoke.rs`。注意 `accesskit_unix` 只在观察到 `org.a11y.Status.IsEnabled` **属性变化**时激活适配器，所以在应用**启动之后**才用 `dbus-send` 把 `IsEnabled` 从 `false` 切到 `true`（启动前置为 `true` 不会被感知，run #63 因此失败）。`window_smoke` 在设置 `HINOKI_ATSPI_SMOKE=1` 时额外断言：AccessKit 应答 AT-SPI 的 `InitialTreeRequested`（`ax_active()` 在 15 秒内变为 `true`）、打印 `ax_update_stats()`、施加补丁后仍保持激活。CI 的 `window-smoke (ubuntu-latest)` 安装 `at-spi2-core dbus dbus-x11` 并改用该脚本。
+- **窗口事件转发给 AccessKit**：`WindowUnit::handle_window_event` 在处理每个 winit 窗口事件前调用 `accesskit_winit::Adapter::process_event`，使移动/缩放/焦点事件同步到无障碍适配器（此前完全未调用，AT-SPI 窗口边界与焦点状态停留在默认值）。
+- **真实 AT-SPI 冒烟**：新增 `tools/linux_atspi_smoke.sh`，在 `xvfb-run` + `dbus-run-session` 中启动 `at-spi-bus-launcher` 与 `at-spi2-registryd`，运行 pytest live 窗口冒烟与 Rust `examples/window_smoke.rs`。注意 `accesskit_unix` 只在观察到 `org.a11y.Status.IsEnabled` **属性变化**时激活适配器，所以在应用**启动之后**才用 `dbus-send` 把 `IsEnabled` 从 `false` 切到 `true`（启动前置为 `true` 不会被感知，run #63 因此失败）。`window_smoke` 在设置 `HINOKI_ATSPI_SMOKE=1` 时额外断言：AccessKit 应答 AT-SPI 的 `InitialTreeRequested`（`ax_active()` 在 15 秒内变为 `true`）、打印 `ax_update_stats()`、施加补丁后仍保持激活。脚本用 `dbus-send --print-reply` 检查每次属性读写是否被接受，并用 `dbus-monitor` 捕获 `/org/a11y/bus` 的 `PropertiesChanged` 信号；失败时输出 `IsEnabled` 当前值、捕获到的信号、无障碍总线地址、相关进程与 service 文件。CI 的 `window-smoke (ubuntu-latest)` 安装 `at-spi2-core dbus dbus-x11` 并改用该脚本。
 
 ### 文档产品化（P2 起步）
 

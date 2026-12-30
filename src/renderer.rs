@@ -2639,6 +2639,10 @@ impl WindowUnit {
 
     fn handle_window_event(&mut self, _event_loop: &ActiveEventLoop, event: WindowEvent) {
         let Some(gpu) = self.gpu.as_mut() else { return };
+        // AccessKit must see every window event before the app handles it:
+        // move/resize/focus keep the AT bounds and focus state in sync (and on
+        // Windows/macOS feed the platform adapter's own bookkeeping).
+        gpu.ax.process_event(&gpu.window, &event);
         let mut need_sync = false;
         match event {
             WindowEvent::CloseRequested => {
