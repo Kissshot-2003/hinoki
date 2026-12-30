@@ -58,7 +58,7 @@ fn main() {
 
 完整交互应用见 [`examples/todo.rs`](https://github.com/Kissshot-2003/hinoki/blob/main/examples/todo.rs)（`cargo run --release --example todo`）；`examples/counter.rs`、`examples/native.rs`、`examples/window_smoke.rs` 分别覆盖最小应用、低层入口与真实窗口冒烟。
 
-**Python 绑定**（用 maturin 从源码构建；尚未发布到 PyPI）：
+**Python 绑定**（CI 会构建 sdist 与 wheel：Windows x64、Linux x86_64/aarch64 的 `manylinux_2_28`、macOS x86_64/arm64，随每个 GitHub Release 附上。尚未发布到 PyPI，因此目前需用 maturin 从源码构建）：
 
 ```bash
 python -m pip install maturin
@@ -92,26 +92,28 @@ Windows 上 `run.bat` 会构建扩展并运行 demo；`run.bat selftest` 运行 
 
 ## 质量与 CI
 
-每次推送到 `main` 与每个 PR 都会在 GitHub Actions 上运行 12 个 CI job：
+每次推送到 `main` 与每个 PR 都会在 GitHub Actions 上运行完整 CI：
 
 - **正确性**：`cargo fmt --check`、双 feature 的 `clippy -D warnings`、单元与集成测试、事务补丁与 JSON 往返的 proptest 属性测试、doctest、文档构建、MSRV 1.90 检查。
 - **SemVer**：`semver` job 用 `cargo-semver-checks` 对比 crates.io 最新正式版；对 Rust 公开 API 的破坏性改动必须伴随对应版本号提升（0.x 提次版本，1.0 起提主版本）。
 - **供应链**：`cargo-deny`（advisories / licenses / bans / sources）、Dependabot、actions 固定到提交 SHA、最小权限工作流、tag 触发 crates.io Trusted Publishing。
-- **Python**：pytest 套件（协议/AI 闭环、控件、文本/IME/RTL、布局/渲染像素、AccessKit、回归、截图基准、性能预算）、截图回归对比、Windows/Linux/macOS 的 maturin wheel 构建，以及 `apply_patch_json` 的 cargo-fuzz 目标。
+- **Python**：pytest 套件（协议/AI 闭环、控件、文本/IME/RTL、布局/渲染像素、AccessKit、回归、截图基准、性能预算）、截图回归对比、sdist 与 maturin wheel（Windows x64、Linux x86_64/aarch64 `manylinux_2_28`、macOS x86_64/arm64；宿主架构 wheel 从 `site-packages` 冒烟，交叉编译 wheel 做内容检查），以及 `apply_patch_json` 的 cargo-fuzz 目标。
 - **真实平台**：Linux（Xvfb + Mesa Vulkan 软件渲染）与 macOS（Metal）的真实 GPU 窗口冒烟；无头 Chromium（WebGPU on SwiftShader）里的 wasm 端到端测试，覆盖帧渲染、点击→补丁闭环、直接补丁与 AccessKit 投影。
 
 | 平台 | CI 已验证 | 说明 |
 |---|---|---|
 | Windows x64 | 测试、pytest、文档、wheel、截图、性能 | 主目标平台；UIA 无障碍检查在本地运行（`pytest -m live`） |
-| Linux x64 | 测试、真实窗口冒烟 + AT-SPI 桥（llvmpipe Vulkan）、wheel、wasm e2e | wheel 为原生 `linux_x86_64`（尚未接 manylinux）；AT-SPI 由 `tools/linux_atspi_smoke.sh` 验证 |
+| Linux x64 | 测试、真实窗口冒烟 + AT-SPI 桥（llvmpipe Vulkan）、`manylinux_2_28` wheel、wasm e2e | AT-SPI 由 `tools/linux_atspi_smoke.sh` 验证 |
+| Linux arm64 | `manylinux_2_28` wheel（交叉编译，做内容检查） | 未在 arm64 runner 上实际运行 |
 | macOS x64 | 测试、Metal 真实窗口冒烟、wheel | 请在 `main` 中用阻塞的 `App::run()`；AppKit 不支持非阻塞 `App::start()` |
+| macOS arm64 | `arm64` wheel（在 Intel runner 上交叉编译，做内容检查） | 未在 arm64 runner 上实际运行 |
 | wasm32 | 编译检查、wasm-bindgen 包、浏览器 e2e | 需要 WebGPU；用 `hinoki_load_font` 注册字体（内置拉丁字体，中文需自行注册 CJK 字体） |
 
 ## 项目状态
 
 Hinoki 仍处于 pre-1.0：次版本可能包含破坏性改动，补丁版本不会。稳定公共 API 是 crate 根与 `prelude` 导出的内容（`App`、`Node` 及其构造器、`PatchRequest`/`PatchOp`/`TextSpan`、`WindowConfig`/`WindowIcon`、`Error`、颜色助手，以及低层 `AppState`/`run_loop`/`default_tree` 入口）。
 
-尚未完成：富文本编辑、数据绑定层、虚拟化表格控件、PyPI 发布、macOS arm64 wheel，以及真实输入法的人工测试（已有合成 preedit/commit 覆盖逻辑）。
+尚未完成：富文本编辑、数据绑定层、虚拟化表格控件、PyPI 发布，以及真实输入法的人工测试（已有合成 preedit/commit 覆盖逻辑）。
 
 ## 许可证
 

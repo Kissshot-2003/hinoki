@@ -1,0 +1,185 @@
+name: Wheels
+
+# Reusable workflow: builds the distributeable Python artifacts for a git ref:
+#   - wheels for Windows x64, Linux x86_64 + aarch64 (manylinux_2_28) and
+#     macOS x86_64 + arm64 (cross-compiled on the Intel runner)
+#   - an sdist (on the Linux x86_64 entry)
+# Host-architecture wheels are installed outside the source tree and smoke
+# tested end to end; cross-compiled wheels are inspected (tags, extension,
+# Python helpers, metadata). Called by ci.yml (every push/PR) and release.yml
+# (GitHub Release assets) and dist.yml (manual re-upload for an existing tag).
+#
+# The PyPI distribution name cannot be `hinoki` (already taken on PyPI); the
+# importable module stays `hinoki` and the wheel/distribution name is still
+# `hinoki` until a publishing name is chosen - see CONTRIBUTING.md.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref (commit SHA, tag or branch) to check out and build"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: wheels-windows-x64
+            os: windows-latest
+            target: ""
+            manylinux: "off"
+            smoke: host
+          - name: wheels-linux-x86_64
+            os: ubuntu-latest
+            target: ""
+            manylinux: "2_28"
+            smoke: host
+            sdist: true
+          - name: wheels-linux-aarch64
+            os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            manylinux: "2_28"
+            smoke: inspect
+            wheel_tag: manylinux_2_28_aarch64
+          - name: wheels-macos-x86_64
+            os: macos-15-intel
+            target: ""
+            manylinux: "off"
+            smoke: host
+          - name: wheels-macos-arm64
+            os: macos-15-intel
+            target: aarch64-apple-darwin
+            manylinux: "off"
+            smoke: inspect
+            wheel_tag: "macosx_11_0_arm64"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: ${{ matrix.name }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Add cross-compilation target
+        if: matrix.target != ''
+        run: rustup target add ${{ matrix.target }}
+
+      - name: Build wheel with maturin
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          command: build
+          args: --release --locked --out dist
+          maturin-version: v1.17.3
+          manylinux: ${{ matrix.manylinux }}
+          target: ${{ matrix.target }}
+
+      - name: Build sdist
+        if: matrix.sdist == true
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          command: sdist
+          args: --out dist
+          maturin-version: v1.17.3
+
+      - name: Install the built wheel and smoke-test it outside the source tree
+        if: matrix.smoke == 'host'
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check --force-reinstall dist/*.whl
+          cd "$RUNNER_TEMP"
+          python - <<'PY'
+          import importlib.metadata, json, os, tempfile
+          import hinoki, hinoki_api, mcp_server
+          from hinoki_api import button, col, patch
+
+          version = importlib.metadata.version("hinoki")
+          assert hinoki.__version__ == version, (hinoki.__version__, version)
+          for mod in (hinoki, hinoki_api, mcp_server):
+              print(mod.__name__, "->", mod.__file__)
+              assert "site-packages" in mod.__file__, f"{mod.__name__} not imported from the wheel: {mod.__file__}"
+          eps = [ep for ep in importlib.metadata.entry_points(group="console_scripts") if ep.name == "hinoki-mcp"]
+          assert eps and eps[0].value == "mcp_server:main", eps
+
+          app = hinoki.App()
+          app.set_tree(col("root", padding=8, gap=4).child(button("ok", "OK")).to_json())
+          app.apply_patch(patch("t", {"op": "set_label", "id": "ok", "label": "Clicked"}))
+          assert "Clicked" in json.dumps(json.loads(app.dump_tree(False)), ensure_ascii=False)
+          out = os.path.join(tempfile.mkdtemp(), "wheel_smoke.png")
+          app.render_png(out, 160, 90)
+          assert os.path.getsize(out) > 1000
+          print("wheel smoke ok: hinoki", version)
+          PY
+
+      - name: Inspect cross-compiled wheel
+        if: matrix.smoke == 'inspect'
+        shell: bash
+        env:
+          EXPECT_WHEEL_TAG: ${{ matrix.wheel_tag }}
+        run: |
+          python - <<'PY'
+          import glob, os, re, zipfile
+
+          cargo = open("Cargo.toml", encoding="utf-8").read()
+          version = re.search(r'^version = "([^"]+)"', cargo, re.M).group(1)
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, wheels
+          name = os.path.basename(wheels[0])
+          expect = os.environ["EXPECT_WHEEL_TAG"]
+          assert name.startswith(f"hinoki-{version}-") and name.endswith(".whl"), name
+          assert expect in name, (name, expect)
+          with zipfile.ZipFile(wheels[0]) as z:
+              entries = z.namelist()
+              assert any(e.startswith("hinoki.") and e.endswith((".so", ".pyd")) for e in entries), entries
+              for need in ("hinoki_api.py", "mcp_server.py"):
+                  assert need in entries, (need, entries)
+              meta = next(e for e in entries if e.endswith(".dist-info/METADATA"))
+              text = z.read(meta).decode("utf-8")
+              assert "Name: hinoki" in text and f"Version: {version}" in text, text[:400]
+          print("cross wheel ok:", name)
+          PY
+
+      - name: Inspect sdist
+        if: matrix.sdist == true
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob, os, re, tarfile
+
+          cargo = open("Cargo.toml", encoding="utf-8").read()
+          version = re.search(r'^version = "([^"]+)"', cargo, re.M).group(1)
+          sdists = glob.glob("dist/*.tar.gz")
+          assert len(sdists) == 1, sdists
+          prefix = os.path.basename(sdists[0])[: -len(".tar.gz")] + "/"
+          assert prefix == f"hinoki-{version}/", (prefix, version)
+          with tarfile.open(sdists[0]) as t:
+              names = set(t.getnames())
+          for need in ("Cargo.toml", "Cargo.lock", "pyproject.toml", "src/lib.rs", "hinoki_api.py", "mcp_server.py"):
+              assert prefix + need in names, (need, sorted(names)[:20])
+          print("sdist ok:", os.path.basename(sdists[0]), len(names), "entries")
+          PY
+
+      - name: List built artifacts
+        shell: bash
+        run: ls -l dist
+
+      - name: Upload wheels and sdist
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error

@@ -1,0 +1,46 @@
+name: Distribution
+
+# Manual helper for an existing release tag: builds the sdist + wheels for
+# that tag with the reusable wheels.yml workflow and (re)uploads them to the
+# GitHub Release. New tags are handled automatically by release.yml; use this
+# to attach assets to an older release or replace a broken artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag (vX.Y.Z) whose GitHub Release gets the sdist + wheels"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    uses: ./.github/workflows/wheels.yml
+    with:
+      ref: refs/tags/${{ inputs.tag }}
+
+  attach:
+    name: Upload sdist and wheels to the GitHub Release
+    needs: wheels
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: wheels-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify the release exists and upload the artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          ls -l dist
+          gh release view "$TAG" --json tagName,publishedAt
+          gh release upload "$TAG" dist/* --clobber

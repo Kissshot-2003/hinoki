@@ -58,7 +58,7 @@ fn main() {
 
 A complete interactive app is in [`examples/todo.rs`](https://github.com/Kissshot-2003/hinoki/blob/main/examples/todo.rs) (`cargo run --release --example todo`); `examples/counter.rs`, `examples/native.rs` and `examples/window_smoke.rs` cover the minimal, low-level and real-window paths.
 
-**Python bindings** (built from source with maturin; not published to PyPI yet):
+**Python bindings** (CI builds an sdist and wheels for Windows x64, Linux x86_64/aarch64 on `manylinux_2_28`, and macOS x86_64/arm64; they are attached to each GitHub Release. Not published to PyPI yet, so until then build from source with maturin):
 
 ```bash
 python -m pip install maturin
@@ -92,26 +92,28 @@ On Windows, `run.bat` builds the extension and runs the demo; `run.bat selftest`
 
 ## Quality and CI
 
-Every push to `main` and every pull request runs 12 CI jobs on GitHub Actions:
+Every push to `main` and every pull request runs the CI suite on GitHub Actions:
 
 - **Correctness**: `cargo fmt --check`, `clippy -D warnings` for both feature sets, unit + integration tests, proptest properties for transactional patches and JSON round trips, doctests, docs build, MSRV 1.90 check.
 - **SemVer**: a `semver` job runs `cargo-semver-checks` against the latest crates.io release; a breaking change to the public Rust API must come with the matching version bump (minor while 0.x, major from 1.0).
 - **Supply chain**: `cargo-deny` (advisories, licenses, bans, sources), Dependabot, actions pinned to commit SHAs, least-privilege workflow permissions, crates.io Trusted Publishing on tags.
-- **Python**: pytest suite (protocol/AI loop, widgets, text/IME/RTL, layout/render pixels, AccessKit, regressions, screenshot baselines, performance budget), screenshot regression against committed baselines, maturin wheels on Windows/Linux/macOS, plus a cargo-fuzz target for `apply_patch_json`.
+- **Python**: pytest suite (protocol/AI loop, widgets, text/IME/RTL, layout/render pixels, AccessKit, regressions, screenshot baselines, performance budget), screenshot regression against committed baselines, an sdist plus maturin wheels for Windows x64, Linux x86_64/aarch64 (manylinux_2_28) and macOS x86_64/arm64 (host wheels smoke-tested from `site-packages`, cross-compiled wheels inspected), plus a cargo-fuzz target for `apply_patch_json`.
 - **Real platforms**: a real GPU window smoke test on Linux (Xvfb + Mesa Vulkan) and macOS (Metal); a browser end-to-end test of the `wasm` runtime in headless Chromium with WebGPU (SwiftShader) covering frame rendering, click→patch loop, direct patches and the AccessKit projection.
 
 | Platform | Verified in CI | Notes |
 |---|---|---|
 | Windows x64 | tests, pytest, docs, wheel, screenshots, perf | primary target; UIA accessibility checks run locally (`pytest -m live`) |
-| Linux x64 | tests, real-window smoke + AT-SPI bridge (llvmpipe Vulkan), wheel, wasm e2e | wheel is native `linux_x86_64` (not manylinux yet); AT-SPI verified via `tools/linux_atspi_smoke.sh` |
+| Linux x64 | tests, real-window smoke + AT-SPI bridge (llvmpipe Vulkan), `manylinux_2_28` wheel, wasm e2e | AT-SPI verified via `tools/linux_atspi_smoke.sh` |
+| Linux arm64 | `manylinux_2_28` wheel (cross-compiled, inspected) | not executed on an arm64 runner |
 | macOS x64 | tests, real Metal window smoke, wheel | use blocking `App::run()` from `main`; non-blocking `App::start()` is not supported by AppKit |
+| macOS arm64 | `arm64` wheel (cross-compiled on the Intel runner, inspected) | not executed on an arm64 runner |
 | wasm32 | compile check, wasm-bindgen bundle, browser e2e | needs WebGPU; register a font with `hinoki_load_font` (a Latin font is bundled, add a CJK font for Chinese text) |
 
 ## Status
 
 Hinoki is pre-1.0: minor releases may contain breaking changes, patch releases do not. The stable public API is what the crate root and `prelude` export (`App`, `Node` and its builders, `PatchRequest`/`PatchOp`/`TextSpan`, `WindowConfig`/`WindowIcon`, `Error`, color helpers, and the low-level `AppState`/`run_loop`/`default_tree` hooks).
 
-Not there yet: rich-text editing, a data-binding layer, virtualized table widgets, a PyPI release, macOS arm64 wheels, and real-device manual IME testing (synthetic preedit/commit is covered).
+Not there yet: rich-text editing, a data-binding layer, virtualized table widgets, a PyPI release, and real-device manual IME testing (synthetic preedit/commit is covered).
 
 ## License
 

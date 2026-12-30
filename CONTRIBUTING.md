@@ -18,7 +18,7 @@ Security issues must **not** be reported in public issues — see [SECURITY.md](
 | `docs/tutorial.md`, `docs/tutorial.zh-CN.md` | Full 15-chapter tutorial (English primary, Chinese); `README.md` is the concise project landing page |
 | `examples/` | `native`, `counter`, `todo` (pure Rust) and `device_probe` |
 | `web/` | `wasm32-unknown-unknown` sample page and build scripts |
-| `.github/workflows/` | `ci.yml` (gates) and `release.yml` (tag-driven release) |
+| `.github/workflows/` | `ci.yml` (gates), `wheels.yml` (reusable sdist + wheel build), `release.yml` (tag-driven release) and `dist.yml` (manual asset re-upload) |
 
 ## Prerequisites
 
@@ -119,11 +119,23 @@ python -m pip install --force-reinstall dist/hinoki-*.whl
 python -c "import hinoki, hinoki_api, mcp_server; print(hinoki.__version__)"
 ```
 
-CI's `wheel` job builds a wheel on Windows, Ubuntu and macOS (Intel), installs it
-outside the source tree and smoke-tests the installed package (metadata version
-matches `hinoki.__version__`, modules and console script resolve from
-`site-packages`, tree/patch/dump/`render_png` work); the wheels are uploaded as
-build artifacts. Publishing to PyPI is not configured yet.
+The reusable `.github/workflows/wheels.yml` workflow builds the sdist and wheels
+for Windows x64, Linux x86_64 + aarch64 (`manylinux_2_28`) and macOS x86_64 +
+arm64 (cross-compiled on `macos-15-intel`). Host-architecture wheels are installed
+outside the source tree and smoke-tested (metadata version matches
+`hinoki.__version__`, modules and console script resolve from `site-packages`,
+tree/patch/dump/`render_png` work); cross-compiled wheels are inspected (platform
+tag, `hinoki.abi3.so` extension, `hinoki_api.py`/`mcp_server.py`, `METADATA`) and
+the sdist is checked for the files needed to build from source. Each CI run
+uploads the artifacts as `wheels-<platform>`.
+
+Publishing to PyPI is not configured yet: the `hinoki` distribution name is
+already taken on PyPI (the import module stays `hinoki`). Candidate free names
+are `hinoki-rs`, `hinoki-gui`, `hinoki-native` and `pyhinoki`; once a name is
+chosen, set its `project.name` in `pyproject.toml` (and the metadata assertions in
+`wheels.yml`), then add a `publish-pypi` job to `release.yml` using PyPI Trusted
+Publishing (repository `Kissshot-2003/hinoki`, workflow `release.yml`,
+environment `pypi`).
 
 ## Continuous integration
 
@@ -141,9 +153,10 @@ Every push to `main` and every pull request runs `ci.yml`:
 - `supply-chain` — `cargo-deny` with [`deny.toml`](deny.toml).
 - `coverage` — `cargo llvm-cov` over the pure-Rust test suite with a line-coverage
   ratchet. Raise the threshold as coverage improves; never lower it to make a PR pass.
-- `wheel` — builds the Python wheel with maturin on Windows, Ubuntu and macOS
-  (Intel), smoke-tests the installed wheel outside the source tree and uploads it
-  as a build artifact.
+- `wheel` — calls the reusable `wheels.yml`: builds the sdist + wheels for
+  Windows x64, Linux x86_64/aarch64 (`manylinux_2_28`) and macOS x86_64/arm64,
+  smoke-tests host-architecture wheels outside the source tree and inspects the
+  cross-compiled wheels and the sdist; uploads `wheels-<platform>` artifacts.
 - `window-smoke` — real window through the GPU path on Ubuntu (Xvfb + Mesa software
   GL/Vulkan) and `macos-15-intel` (Metal), running the tolerant live smoke test.
 - `wasm-e2e` — builds the wasm bundle (`wasm32-unknown-unknown` + wasm-bindgen CLI
@@ -240,5 +253,12 @@ Releases are driven by a version tag; the `Release` workflow does the rest.
      Publishing** (OIDC, no long-lived crates.io token). One-time setup on
      crates.io → *Trusted Publishing*: repository `Kissshot-2003/hinoki`, workflow
      `release.yml`, environment `crates-io`;
-   - creates the GitHub Release with generated notes.
-5. Verify the crates.io page and the docs.rs build afterwards.
+   - builds the sdist and wheels with the reusable `wheels.yml` workflow;
+   - creates the GitHub Release with generated notes and attaches the sdist and
+     wheels as release assets.
+5. Verify the crates.io page, the docs.rs build and the GitHub Release assets
+   afterwards.
+6. To attach the sdist/wheels to an older release or replace a broken artifact,
+   run the **Distribution** workflow manually with the existing tag (`gh workflow
+   run dist.yml -f tag=vX.Y.Z`, or Actions → Distribution → Run workflow); it
+   rebuilds from that tag with `wheels.yml` and uploads with `--clobber`.

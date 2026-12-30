@@ -9,7 +9,14 @@
 
 ## Unreleased
 
-_暂无。_
+### 分发：manylinux / arm64 wheel、sdist 与发布附件
+
+- **可复用 wheel 工作流**：新增 `.github/workflows/wheels.yml`（`workflow_call`），构建 sdist 与 5 类 wheel：Windows x64、Linux x86_64/aarch64（`manylinux_2_28`，容器构建）、macOS x86_64/arm64（在 `macos-15-intel` 上交叉编译 arm64）。宿主架构 wheel 在源码树外安装并按原方式冒烟（`site-packages` 导入、元数据版本、`hinoki-mcp` 入口、建树/补丁/`render_png`）；交叉编译的 aarch64/arm64 wheel 校验平台 tag、`hinoki.abi3.so` 扩展、`hinoki_api.py`/`mcp_server.py` 与 `METADATA`；sdist 校验包含 `Cargo.toml`/`Cargo.lock`/`pyproject.toml`/`src/lib.rs` 等构建所需文件。
+- **CI**：`ci.yml` 的 `wheel` job 改为调用该可复用工作流（artifact 名 `wheels-<platform>`）；其余 job 不变。
+- **Release**：`release.yml` 在发布 crate 后调用 `wheels.yml` 构建 sdist + wheel，并在创建 GitHub Release 时作为附件上传（`actions/download-artifact` 固定到 v8.0.2 提交 SHA）；需要等校验、crate 发布和 wheel 构建全部成功才创建 Release。
+- **手动补传**：新增 `.github/workflows/dist.yml`（`workflow_dispatch`，输入已存在的 tag），基于该 tag 重建 sdist + wheel 并 `gh release upload --clobber` 到对应 GitHub Release，用于给旧 release（例如 `v0.3.0`）补传或替换附件。
+- **PyPI**：`hinoki` 名称已被 PyPI 上的其他项目占用，本轮未接入发布；import 模块名保持 `hinoki`，发行包名称待从空闲候选（`hinoki-rs` / `hinoki-gui` / `hinoki-native` / `pyhinoki`）中确定，并需在 PyPI 配置 Trusted Publisher（workflow `release.yml`、environment `pypi`）。
+- **文档**：README（中英）更新 Python 安装说明、平台验证矩阵与「尚未完成」清单；`CONTRIBUTING.md` 更新 wheel 构建说明、CI 列表、发布步骤与 `Distribution` 工作流用法；同时把 README 里写死的 CI job 数量改为不计数描述。
 
 ## 0.3.0 — 2026-12-30
 
