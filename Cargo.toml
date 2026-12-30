@@ -1,6 +1,6 @@
 [package]
 name = "hinoki"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2021"
 # Highest MSRV among the dependencies in Cargo.lock (ordered-float 5.5.1); CI verifies it.
 rust-version = "1.90"

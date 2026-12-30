@@ -7,7 +7,7 @@
 [![docs.rs](https://img.shields.io/docsrs/hinoki)](https://docs.rs/hinoki)
 [![license](https://img.shields.io/crates/l/hinoki.svg)](../LICENSE)
 
-> 当前版本 **0.2.3**（早期原型，pre-1.0，API 可能变动；此前的 0.1.0–0.1.2 已撤回，详见 [`CHANGELOG.md`](../CHANGELOG.md)）。
+> 当前版本 **0.3.0**（早期原型，pre-1.0，API 可能变动；此前的 0.1.0–0.1.2 已撤回，详见 [`CHANGELOG.md`](../CHANGELOG.md)）。
 
 ![Hinoki demo](../screenshot.png)
 
@@ -140,11 +140,11 @@ cargo run --release --example todo       # 完整待办应用
 
 ```toml
 [dependencies]
-hinoki = "0.2"                                        # 纯 Rust 库
-# hinoki = { version = "0.2", features = ["python"] }  # 构建 Python 扩展时
+hinoki = "0.3"                                        # 纯 Rust 库
+# hinoki = { version = "0.3", features = ["python"] }  # 构建 Python 扩展时
 ```
 
-（crates.io 上当前版本为 0.2.3，0.1.x 已撤回；本地开发也可用 `path = "../hinoki"` 依赖。）
+（crates.io 上当前版本为 0.3.0，0.1.x 已撤回；本地开发也可用 `path = "../hinoki"` 依赖。）
 
 ### 验证安装
 
@@ -745,7 +745,7 @@ root = (
 
 - 背景 / 前景：`bg` / `fg`；悬停覆盖：`hover_bg` / `hover_fg`（未设时按底色明暗自适应叠加 7%–10% 的黑 / 白）；
 - 字体：`font_size`（默认 14）；粗体等强调用 `spans=[span(0, len(label), bold=True)]`；
-- 圆角：`radius`；边框 / 卡片阴影不在 0.2.x 支持范围内，用底色差与圆角区分层次；
+- 圆角：`radius`；边框 / 卡片阴影不在 0.3.x 支持范围内，用底色差与圆角区分层次；
 - 图标：`icon="min"|"max"|"restore"|"close"` 以内置 SDF 笔画绘制，替代 Unicode 字形，不受字体回退影响。
 
 **注意**：`Theme` 只在**构建树**时解析。切换亮 / 暗主题需要重建树（或自行用 `patch` 更新 `bg`/`fg`）；框架没有全局运行时主题切换状态。

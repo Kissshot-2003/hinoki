@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a version tag (for example v0.2.4) is the only release trigger:
+# Pushing a version tag (for example v0.3.1) is the only release trigger:
 #   1. verify  - the tag matches Cargo.toml's version and CHANGELOG.md has a section for it
 #   2. publish - publish the crate to crates.io with Trusted Publishing (short-lived OIDC token)
 #   3. release - create the GitHub Release with generated notes

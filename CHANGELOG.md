@@ -5,8 +5,21 @@
 > Windows 硬件适配器默认优先与流式布局修复，于 2026-12-25 作为 **0.2.1** 发布到 crates.io（GitHub Release `v0.2.1`）。
 > 同日稍后发布 **0.2.2**：`README.md` 改为英文主版本（GitHub 与 crates.io 展示），中文原版保留为 `README.zh-CN.md`。
 > 2026-12-29 发布 **0.2.3**：crates.io 描述更新为纯 Rust 优先定位，并同步 CI 加固与陈旧分支清理（详见下方 0.2.3 条目）。
+> 2026-12-30 发布 **0.3.0**：1.0 前的一次次版本发布，包含两项破坏性变更（收敛公共 API 边界、以结构化 `Error` 取代 `Result<T, String>`），并落地 SemVer 门禁、proptest/fuzz、真实窗口与 Linux AT-SPI 冒烟、`cargo-deny` 与覆盖率门禁（详见下方 0.3.0 条目）。
 
 ## Unreleased
+
+_暂无。_
+
+## 0.3.0 — 2026-12-30
+
+本次发布是 1.0 前的一次**次版本**更新。升级前请先看以下要点：
+
+- **公共 API 收敛（破坏性）**：`access` / `app` / `build` / `display` / `model` / `renderer` 模块改为私有，稳定入口只保留 crate 根与 `prelude` 导出；`AppState` 字段不再是公开字段，改用 `AppState::set_tree(node)`。迁移对照见「公共 API 收敛」小节。
+- **统一错误类型（破坏性）**：`App` 的 17 个可失败方法由 `Result<T, String>` 改为 `Result<T, hinoki::Error>`；`Error` 为 `#[non_exhaustive]`，实现 `Display` / `std::error::Error`，`source()` 暴露底层 IO / JSON 错误。迁移见「统一错误类型」小节。
+- **MSRV 1.90**：`Cargo.toml` 声明 `rust-version = "1.90"`，CI `msrv` job 用 1.90 验证纯 Rust 与 `python` feature；edition 仍为 2021。
+- **SemVer 门禁**：CI 新增 `semver` job（`cargo-semver-checks`），以 crates.io 最新正式版为基线检查公开 Rust API；0.x 期间破坏性变更必须伴随次版本号提升，补丁版本只允许修复与新增。
+- **质量与平台**：pytest / 截图回归 / 性能预算进入 CI，proptest 属性测试与 cargo-fuzz 目标（并修复了补丁事务回滚缺陷），maturin wheel 三平台构建，Linux（Xvfb + Mesa）与 macOS（Metal）真实窗口冒烟，wasm 浏览器端到端测试，以及 Linux AT-SPI 无障碍适配器与真实桥接冒烟。
 
 ### 工程与发布基线
 
@@ -20,13 +33,13 @@
 - **仓库治理**：新增 `CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、Issue 表单（bug / feature）、PR 模板与 `CODEOWNERS`；`README.md` / `README.zh-CN.md` 增加 CI 状态徽章。
 - 仅仓库维护用的新文件（`CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`deny.toml`）已加入 `Cargo.toml` 的 `exclude`，不会进入 crates.io 包。
 
-### 公共 API 收敛（破坏性变更，随下一个次版本发布）
+### 公共 API 收敛（破坏性变更）
 
 - 内部模块（`access`、`app`、`build`、`display`、`model`、`renderer`）改为私有；稳定 API 仅通过 crate 根与 `prelude` 导出：`App`、`Node` 及其链式构造器、`PatchOp`、`PatchRequest`、`TextSpan`、`WindowConfig`、`hex_color`、`rgba`，以及低层宿主入口 `AppState`、`run_loop`、`default_tree`、`WindowIcon`。
 - `AppState` 的字段由 `pub` 收窄为 `pub(crate)`；需要用低层状态整树替换的宿主改用新增的 `AppState::set_tree(node)`（`examples/native.rs` 已同步）。
 - 迁移对照：`hinoki::model::{default_tree, layout}` 改为 `hinoki::default_tree`（`layout` 不再对外导出，`run_loop` 会自动布局）；`hinoki::renderer::{run_loop, AppState, WindowConfig, WindowIcon}` 改为从 crate 根导入；`hinoki::model::{Node, PatchRequest, PatchOp, TextSpan}` 改为从 crate 根或 `prelude` 导入；其余 `model` / `display` / `renderer` / `access` 内部辅助函数不再属于对外契约。
 
-### 统一错误类型（破坏性变更，随下一个次版本发布）
+### 统一错误类型（破坏性变更）
 
 - 新增公开类型 `hinoki::Error`（`#[non_exhaustive]`，实现 `Display` 与 `std::error::Error`，`source()` 暴露底层 IO / JSON 错误），取代此前各方法返回的 `Result<T, String>`。变体：`InvalidInput(String)`、`Patch(String)`、`Io { path: Option<PathBuf>, source: std::io::Error }`、`Json { context: &'static str, source: serde_json::Error }`、`Resource(String)`、`Window(String)`。
 - `App` 的 17 个可失败方法改为返回 `Result<T, Error>`：`apply_patch`、`apply_patch_json`、`simulate_ime`、`simulate_ax_action`、`set_selection`、`scroll_to`、`scroll_by`、`ensure_visible`、`render_png`、`load_font`、`animate`、`animate_with`、`set_window_size`、`set_window_icon`、`window_action`、`start_trace`、`replay`。`Error` 从 crate 根导出；错误消息仍由 `Display` 提供，`source()` 可接入 `anyhow` / `thiserror` 等错误链。
@@ -82,6 +95,12 @@
 - `README.md` / `README.zh-CN.md` 精简为项目门面：定位一句话、三投影表、能力概览、Rust 与 Python 的最小可运行示例、文档索引、质量与 CI 摘要、平台验证矩阵、项目状态与已知限制、许可证；文档与文件链接统一使用绝对 GitHub 地址，在 crates.io 页面上也能正常打开。
 - 原 1400+ 行的 15 章教程移至 `docs/tutorial.md`（英文主版本）与 `docs/tutorial.zh-CN.md`（中文），相对链接（`screenshot.png`、`CHANGELOG.md`、`LICENSE`）改为 `../` 前缀，顶部语言切换增加返回 README 的链接。
 - `CONTRIBUTING.md` 项目结构表补充 `docs/` 教程条目。
+
+### 发布与 SemVer 门禁
+
+- **版本与发布**：`Cargo.toml` / `Cargo.lock` 升至 `0.3.0`；CHANGELOG 定稿并打标签 `v0.3.0`，由 `release.yml` 经 crates.io Trusted Publishing 发布 crate 并创建 GitHub Release。
+- **SemVer 门禁**：CI 新增 `semver` job（ubuntu-latest），运行 `obi1kenobi/cargo-semver-checks-action`（v2.10，固定提交 SHA）并锁定 `cargo-semver-checks 0.52.0`，只检查默认特性（纯 Rust）的公开 API。基线为 crates.io 上不大于当前版本的最新正式版：0.3.0 发布前是 0.2.3（0.2 → 0.3 在 Cargo 规则下属于 major 级变更，本次两项破坏性改动因此通过），发布后是 0.3.0；之后版本号不变时破坏/删除公开项会直接失败。`semver` 已加入 `main` 分支保护的必需检查。
+- **版本引用同步**：`README.md` / `README.zh-CN.md` 当前版本说明、`SECURITY.md` 支持版本线（`0.3.x`）、Issue 模板占位符（`0.3.0`）、`docs/tutorial*.md` 版本提示与依赖示例（`hinoki = "0.3"`）、crate 文档示例同步到 0.3.0；`CONTRIBUTING.md` 补充 semver 门禁说明与本地命令。
 
 ## 0.2.3 — 2026-12-29
 

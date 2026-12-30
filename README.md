@@ -9,7 +9,7 @@
 
 **A Rust-native `wgpu` GUI core where UI is data.** One `Node` tree is projected to three consumers at once — the GPU renderer, an AI-readable semantic tree, and the AccessKit accessibility tree — so pixels, assistive technology and AI agents all operate on the same source of truth.
 
-> Latest release on crates.io: **0.2.3**. `main` also carries breaking changes queued for the next minor release (fenced public API, structured `Error` type); see [CHANGELOG.md](https://github.com/Kissshot-2003/hinoki/blob/main/CHANGELOG.md) before depending on git.
+> Latest release on crates.io: **0.3.0** — this minor release contains breaking changes (fenced public API, structured `Error` type); see [CHANGELOG.md](https://github.com/Kissshot-2003/hinoki/blob/main/CHANGELOG.md) for the upgrade notes.
 
 ![Hinoki demo](https://raw.githubusercontent.com/Kissshot-2003/hinoki/main/screenshot.png)
 
@@ -92,9 +92,10 @@ On Windows, `run.bat` builds the extension and runs the demo; `run.bat selftest`
 
 ## Quality and CI
 
-Every push to `main` and every pull request runs 11 CI jobs on GitHub Actions:
+Every push to `main` and every pull request runs 12 CI jobs on GitHub Actions:
 
 - **Correctness**: `cargo fmt --check`, `clippy -D warnings` for both feature sets, unit + integration tests, proptest properties for transactional patches and JSON round trips, doctests, docs build, MSRV 1.90 check.
+- **SemVer**: a `semver` job runs `cargo-semver-checks` against the latest crates.io release; a breaking change to the public Rust API must come with the matching version bump (minor while 0.x, major from 1.0).
 - **Supply chain**: `cargo-deny` (advisories, licenses, bans, sources), Dependabot, actions pinned to commit SHAs, least-privilege workflow permissions, crates.io Trusted Publishing on tags.
 - **Python**: pytest suite (protocol/AI loop, widgets, text/IME/RTL, layout/render pixels, AccessKit, regressions, screenshot baselines, performance budget), screenshot regression against committed baselines, maturin wheels on Windows/Linux/macOS, plus a cargo-fuzz target for `apply_patch_json`.
 - **Real platforms**: a real GPU window smoke test on Linux (Xvfb + Mesa Vulkan) and macOS (Metal); a browser end-to-end test of the `wasm` runtime in headless Chromium with WebGPU (SwiftShader) covering frame rendering, click→patch loop, direct patches and the AccessKit projection.

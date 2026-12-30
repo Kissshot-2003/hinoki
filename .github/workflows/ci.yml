@@ -215,6 +215,24 @@ jobs:
           command: check
           arguments: --all-features
 
+  semver:
+    # Public Rust API semver gate. cargo-semver-checks compares the crate
+    # (default features) against the latest non-prerelease version on
+    # crates.io that is <= the current version: before a release that is the
+    # previous release, after publishing it is the release itself. While the
+    # crate is 0.x a breaking change requires a minor bump (0.2.3 -> 0.3.0 is
+    # allowed to break); additions always pass. Pinned action SHA + tool version.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Public API semver check (cargo-semver-checks)
+        uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2.10
+        with:
+          version: "0.52.0"
+          feature-group: default-features
+
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 35

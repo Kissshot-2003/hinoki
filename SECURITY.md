@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest `0.2.x` release published on crates.io receives security fixes.
+Only the latest `0.3.x` release published on crates.io receives security fixes.
 Older releases (including all yanked `0.1.x` versions) are not supported.
 
 ## Reporting a vulnerability

@@ -7,7 +7,7 @@
 [![docs.rs](https://img.shields.io/docsrs/hinoki)](https://docs.rs/hinoki)
 [![license](https://img.shields.io/crates/l/hinoki.svg)](../LICENSE)
 
-> Current version **0.2.3** (early prototype, pre-1.0, API may change; the earlier 0.1.0–0.1.2 releases have been yanked — see [`CHANGELOG.md`](../CHANGELOG.md) for details).
+> Current version **0.3.0** (early prototype, pre-1.0, API may change; the earlier 0.1.0–0.1.2 releases have been yanked — see [`CHANGELOG.md`](../CHANGELOG.md) for details).
 
 ![Hinoki demo](../screenshot.png)
 
@@ -140,11 +140,11 @@ cargo run --release --example todo       # complete todo application
 
 ```toml
 [dependencies]
-hinoki = "0.2"                                        # pure Rust library
-# hinoki = { version = "0.2", features = ["python"] }  # when building the Python extension
+hinoki = "0.3"                                        # pure Rust library
+# hinoki = { version = "0.3", features = ["python"] }  # when building the Python extension
 ```
 
-(The current crates.io release is 0.2.3, with 0.1.x yanked. For local development a `path = "../hinoki"` dependency also works.)
+(The current crates.io release is 0.3.0, with 0.1.x yanked. For local development a `path = "../hinoki"` dependency also works.)
 
 ### Verify the Installation
 
@@ -746,7 +746,7 @@ root = (
 
 - Background / foreground: `bg` / `fg`; hover overrides: `hover_bg` / `hover_fg` (when unset, they adapt to the base color's lightness with a 7%–10% black / white overlay);
 - Font: `font_size` (default 14); emphasis such as bold uses `spans=[span(0, len(label), bold=True)]`;
-- Corner radius: `radius`; borders / card shadows are outside the 0.2.x scope — use background contrast and rounded corners to separate layers;
+- Corner radius: `radius`; borders / card shadows are outside the 0.3.x scope — use background contrast and rounded corners to separate layers;
 - Icons: `icon="min"|"max"|"restore"|"close"` are drawn as built-in SDF strokes instead of Unicode glyphs, so font fallback does not affect them.
 
 **Note**: `Theme` is resolved only when **building the tree**. Switching light / dark themes requires rebuilding the tree (or updating `bg`/`fg` with your own `patch` calls); the framework has no global runtime theme-switch state.

@@ -42,6 +42,7 @@ Security issues must **not** be reported in public issues — see [SECURITY.md](
 | Docs | `cargo doc --no-deps --no-default-features` |
 | wasm compile check | `rustup target add wasm32-unknown-unknown && cargo check --target wasm32-unknown-unknown --no-default-features` |
 | Supply chain (advisories / licenses / bans / sources) | `cargo install cargo-deny && cargo deny check` |
+| Public API semver (against the latest crates.io release) | `cargo install cargo-semver-checks --locked --version 0.52.0 && cargo semver-checks` (requires Rust 1.93+) |
 
 ### Python bindings
 
@@ -204,16 +205,26 @@ opens weekly grouped PRs for Cargo and Actions updates; let CI validate them.
   `run_loop` and `default_tree`. All other modules are private — keep new
   internals `pub(crate)`. Breaking changes to public items must be listed in
   `CHANGELOG.md`.
-- `cargo semver-checks` installed locally is a good sanity check before a release PR.
+- CI enforces this with the `semver` job (`cargo-semver-checks`, pinned version,
+  default features): it compares the crate against the latest non-prerelease
+  version on crates.io that is not newer than `Cargo.toml` (the previous release
+  before a release is published, the current release afterwards). A breaking
+  change without the required version bump fails the gate; additions always pass.
+  Run it locally with `cargo semver-checks` (see the table above).
 
 ## Releasing (maintainers)
 
 Releases are driven by a version tag; the `Release` workflow does the rest.
 
 1. Make sure `main` is green, then prepare the release PR:
-   - rename `## Unreleased` in `CHANGELOG.md` to `## x.y.z — YYYY-MM-DD`;
+   - rename `## Unreleased` in `CHANGELOG.md` to `## x.y.z — YYYY-MM-DD` (and
+     leave a fresh empty `## Unreleased` section above it);
    - bump `version` in `Cargo.toml` (and `Cargo.lock`, e.g. via `cargo check`);
-   - update the "current version" lines in `README.md` and `README.zh-CN.md`.
+   - update the "current version" lines in `README.md`, `README.zh-CN.md`,
+     `SECURITY.md`, `docs/tutorial*.md`, the issue-template placeholder and the
+     doc example in `src/lib.rs`;
+   - the `semver` job re-checks the public API against the previous release once
+     the new version is in `Cargo.toml` (breaking changes must match the bump).
 2. Merge the release PR and wait for CI on `main` to pass.
 3. Tag the release commit and push the tag:
 

@@ -9,7 +9,7 @@
 
 **以 Rust 为核心、`wgpu` 渲染的 GUI 内核，UI 即数据。** 同一棵 `Node` 树同时投影给三类消费者——GPU 渲染器、可被 AI 读取的语义树、AccessKit 无障碍树——像素、读屏软件与 AI agent 共用同一份事实来源。
 
-> crates.io 最新发布：**0.2.3**。`main` 上还包含排队等待下个次版本发布的破坏性改动（收敛公共 API、结构化 `Error` 类型）；从 git 依赖前请先看 [CHANGELOG.md](https://github.com/Kissshot-2003/hinoki/blob/main/CHANGELOG.md)。
+> crates.io 最新发布：**0.3.0**。本次次版本包含破坏性改动（收敛公共 API、结构化 `Error` 类型）；升级前请先阅读 [CHANGELOG.md](https://github.com/Kissshot-2003/hinoki/blob/main/CHANGELOG.md) 的升级说明。
 
 ![Hinoki 演示](https://raw.githubusercontent.com/Kissshot-2003/hinoki/main/screenshot.png)
 
@@ -92,9 +92,10 @@ Windows 上 `run.bat` 会构建扩展并运行 demo；`run.bat selftest` 运行 
 
 ## 质量与 CI
 
-每次推送到 `main` 与每个 PR 都会在 GitHub Actions 上运行 11 个 CI job：
+每次推送到 `main` 与每个 PR 都会在 GitHub Actions 上运行 12 个 CI job：
 
 - **正确性**：`cargo fmt --check`、双 feature 的 `clippy -D warnings`、单元与集成测试、事务补丁与 JSON 往返的 proptest 属性测试、doctest、文档构建、MSRV 1.90 检查。
+- **SemVer**：`semver` job 用 `cargo-semver-checks` 对比 crates.io 最新正式版；对 Rust 公开 API 的破坏性改动必须伴随对应版本号提升（0.x 提次版本，1.0 起提主版本）。
 - **供应链**：`cargo-deny`（advisories / licenses / bans / sources）、Dependabot、actions 固定到提交 SHA、最小权限工作流、tag 触发 crates.io Trusted Publishing。
 - **Python**：pytest 套件（协议/AI 闭环、控件、文本/IME/RTL、布局/渲染像素、AccessKit、回归、截图基准、性能预算）、截图回归对比、Windows/Linux/macOS 的 maturin wheel 构建，以及 `apply_patch_json` 的 cargo-fuzz 目标。
 - **真实平台**：Linux（Xvfb + Mesa Vulkan 软件渲染）与 macOS（Metal）的真实 GPU 窗口冒烟；无头 Chromium（WebGPU on SwiftShader）里的 wasm 端到端测试，覆盖帧渲染、点击→补丁闭环、直接补丁与 AccessKit 投影。
