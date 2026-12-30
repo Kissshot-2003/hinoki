@@ -1225,7 +1225,7 @@ cd web; .\build.ps1
 python web/serve.py        # http://127.0.0.1:8000/
 ```
 
-`wasm32-unknown-unknown` 目标导出 `hinoki_start / set_tree / apply_patch / dispatch / edit_key / events / dump_tree / ax_tree`，`Gpu::new` 为异步（`wasm-bindgen-futures::spawn_local`），剪贴板使用 `navigator.clipboard` 异步镜像。`web/app.js` 还暴露了一个小型 `window.hinokiTest` 自动化钩子（`dumpTree / axTree / events / applyPatch / setTree`）。
+`wasm32-unknown-unknown` 目标导出 `hinoki_start / set_tree / apply_patch / dispatch / edit_key / events / dump_tree / ax_tree`，`Gpu::new` 为异步（`wasm-bindgen-futures::spawn_local`），剪贴板使用 `navigator.clipboard` 异步镜像。`web/app.js` 还暴露了一个小型 `window.hinokiTest` 自动化钩子（`dumpTree / axTree / events / applyPatch / setTree`）。浏览器没有系统字体目录：页面在启动前加载 `web/fonts/Roboto-Regular.ttf`（Apache-2.0）并通过 `hinoki_load_font` 导出注册（需要中文等 CJK 字形时用同样方式注册 CJK 字体）。
 
 CI 会构建 wasm 包（`cargo build --target wasm32-unknown-unknown` + `wasm-bindgen --target web`），并由 `web/e2e.py` 在 headless Chromium（WebGPU on SwiftShader）中驱动示例页：校验画布确实渲染出像素、鼠标点击 “+1” 按钮经动画帧轮询产生 `set_label` 补丁、直接 `applyPatch` 更新语义树，以及 AccessKit 投影包含预期节点。
 

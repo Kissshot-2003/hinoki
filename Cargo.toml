@@ -33,6 +33,7 @@ exclude = [
     "/deny.toml",
     "/fuzz",
     "/web/e2e.py",
+    "/web/fonts",
 ]
 
 [lib]

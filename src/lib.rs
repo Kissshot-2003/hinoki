@@ -115,6 +115,16 @@ mod web {
             .clone()
     }
 
+    /// Register a TTF/OTF font for every FontSystem created afterwards. Call
+    /// before `hinoki_start`. Browsers have no system font directory, so the
+    /// wasm runtime needs at least one font to shape text (without one,
+    /// cosmic-text panics with "no default font found").
+    #[wasm_bindgen]
+    pub fn hinoki_load_font(bytes: &[u8]) {
+        let st = state();
+        st.fonts.lock().unwrap().push(Arc::new(bytes.to_vec()));
+    }
+
     /// Start (or update) the canvas app. With no tree the built-in demo tree is used.
     #[wasm_bindgen]
     pub fn hinoki_start(tree_json: Option<String>) -> Result<(), JsValue> {

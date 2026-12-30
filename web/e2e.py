@@ -32,6 +32,7 @@ LOG_PATH = os.path.join(ROOT, "e2e-log.txt")
 
 CHROMIUM_ARGS = [
     "--enable-unsafe-webgpu",
+    "--use-webgpu-adapter=swiftshader",
     "--enable-features=Vulkan",
     "--use-angle=vulkan",
     "--use-vulkan=swiftshader",
@@ -99,7 +100,11 @@ def main():
                         const out = { hasGpu: !!navigator.gpu, ua: navigator.userAgent };
                         if (!navigator.gpu) return out;
                         try {
-                            const a = await navigator.gpu.requestAdapter();
+                            let a = null;
+                            for (let i = 0; i < 10 && !a; i++) {
+                                a = await navigator.gpu.requestAdapter();
+                                if (!a) await new Promise((r) => setTimeout(r, 300));
+                            }
                             out.adapter = a ? JSON.stringify(a.info || {}) : null;
                         } catch (e) { out.error = String(e); }
                         return out;

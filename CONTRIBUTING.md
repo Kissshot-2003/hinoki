@@ -70,7 +70,11 @@ python -m pytest tests_py -q                                    # full suite, in
   the blocking `App::run()` from `main` there. The `window-smoke` macOS leg
   therefore runs `cargo run --release --locked --example window_smoke`, which
   drives `App::run()` on the main thread while a helper thread applies patches
-  and calls `stop()` once frames and redraws are observed.
+  and calls `stop()` once frames and redraws are observed. The hosted macOS
+  runner usually keeps the window occluded, so AppKit may not deliver another
+  frame after the first; there the post-patch redraw wait is best-effort (the
+  adapter, first frame, primitive count, patches and clean exit are still
+  asserted), while Linux requires the redraws.
 - `tests_py/test_screenshots.py` renders the canonical screenshots into
   `HINOKI_SHOT_DIR` (default: pytest temp dir) and compares them with the committed
   baselines in the repository root (`screenshot.png`, `ime_preedit.png`,
@@ -147,8 +151,15 @@ python web/e2e.py
 
 On failure the script writes `web/e2e-screenshot.png` and `web/e2e-log.txt` (CI
 uploads both). The browser demo needs WebGPU; headless Chromium uses SwiftShader
-with `--enable-unsafe-webgpu --enable-features=Vulkan --use-angle=vulkan
---use-vulkan=swiftshader --disable-vulkan-surface --enable-unsafe-swiftshader`.
+with `--enable-unsafe-webgpu --use-webgpu-adapter=swiftshader
+--enable-features=Vulkan --use-angle=vulkan --use-vulkan=swiftshader
+--disable-vulkan-surface --enable-unsafe-swiftshader`.
+
+Browsers have no system font directory, so `web/app.js` fetches
+`web/fonts/Roboto-Regular.ttf` and registers it through the `hinoki_load_font`
+wasm export before calling `hinoki_start` (without any font cosmic-text panics
+with "no default font found"). The bundled Roboto covers Latin text; register a
+CJK font the same way to render Chinese/Japanese/Korean glyphs.
 
 All GitHub Actions are pinned to commit SHAs. Dependabot (`.github/dependabot.yml`)
 opens weekly grouped PRs for Cargo and Actions updates; let CI validate them.

@@ -2,8 +2,8 @@
 // Build first:  ./web/build.ps1   (cargo build --target wasm32-unknown-unknown + wasm-bindgen)
 // Serve:        python web/serve.py   then open http://127.0.0.1:8000/
 import init, {
-  hinoki_start, hinoki_set_tree, hinoki_apply_patch, hinoki_events, hinoki_dump_tree,
-  hinoki_ax_tree,
+  hinoki_start, hinoki_set_tree, hinoki_load_font, hinoki_apply_patch, hinoki_events,
+  hinoki_dump_tree, hinoki_ax_tree,
 } from "./pkg/hinoki.js";
 
 const status = (msg) => { document.getElementById("status").textContent = msg; };
@@ -62,6 +62,16 @@ async function pump() {
 async function main() {
   try {
     await init();
+    // Browsers have no system font directory: register a bundled Latin font
+    // before starting so cosmic-text can shape text. Register a CJK font the
+    // same way (hinoki_load_font) to render Chinese/Japanese/Korean glyphs.
+    try {
+      const resp = await fetch("./fonts/Roboto-Regular.ttf");
+      if (resp.ok) hinoki_load_font(new Uint8Array(await resp.arrayBuffer()));
+      else console.warn("font fetch failed:", resp.status);
+    } catch (err) {
+      console.warn("font fetch failed:", err);
+    }
     await hinoki_start(JSON.stringify(tree));
     if (!started) { started = true; requestAnimationFrame(pump); }
     // Small automation hooks for the browser end-to-end test (web/e2e.py).
