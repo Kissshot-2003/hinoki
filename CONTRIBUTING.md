@@ -15,6 +15,7 @@ Security issues must **not** be reported in public issues — see [SECURITY.md](
 | `tests/rust_api.rs` | Integration tests that only use the public Rust API |
 | `hinoki_api.py`, `mcp_server.py`, `demo*.py` | Python-side builder, MCP stdio server and demos |
 | `tests_py/`, `tools/screenshot_diff.py`, `pytest.ini` | pytest suite (incl. screenshot baselines and performance budget) and screenshot-diff CLI |
+| `docs/tutorial.md`, `docs/tutorial.zh-CN.md` | Full 15-chapter tutorial (English primary, Chinese); `README.md` is the concise project landing page |
 | `examples/` | `native`, `counter`, `todo` (pure Rust) and `device_probe` |
 | `web/` | `wasm32-unknown-unknown` sample page and build scripts |
 | `.github/workflows/` | `ci.yml` (gates) and `release.yml` (tag-driven release) |

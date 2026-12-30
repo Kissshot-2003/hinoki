@@ -70,6 +70,12 @@
 - **真实窗口冒烟 CI 实现**：Linux leg 用 maturin 构建并安装 wheel（macOS 上 `cargo build --features python` 因 PyO3 扩展模块需要 `-undefined dynamic_lookup` 会链接失败，maturin 会传该参数），再在 Xvfb + Mesa 软件渲染下跑 pytest live smoke（run #54 已通过，断言补丁后重绘）；macOS leg 运行 `cargo run --release --locked --example window_smoke`（主线程 `App::run()`，辅助线程施加两次补丁并 `stop()`）。macOS 托管 runner 上窗口通常不可见/被遮挡，AppKit 首帧后可能不再派发 `RedrawRequested`，因此 macOS 上补丁后的重绘等待为 best-effort（仍断言 GPU 适配器、首帧、图元数量、补丁成功与干净退出），Linux 仍严格要求补丁后重绘。
 - 文档：`README.md` / `README.zh-CN.md` 的功能列表、平台说明、浏览器 wasm 章节、路线图与测试矩阵更新（wasm 从「编译级验证」改为「构建 + headless Chromium 端到端」）；`CONTRIBUTING.md` 增加 `window-smoke` / `wasm-e2e` job 说明、macOS 主线程说明与「Browser (wasm) end-to-end」本地运行步骤；`.gitignore` 忽略 e2e 产物；`Cargo.toml` 排除 `/web/e2e.py`。`Cargo.toml` 的 `exclude` 更新（排除 `tests_py/`、`tools/`、`pytest.ini`，移除已删除的 `selftest.py`）；`README.md` / `README.zh-CN.md` 的安装验证、项目结构、测试矩阵与 `CONTRIBUTING.md` 的 Python 测试说明同步更新。
 
+### 文档产品化（P2 起步）
+
+- `README.md` / `README.zh-CN.md` 精简为项目门面：定位一句话、三投影表、能力概览、Rust 与 Python 的最小可运行示例、文档索引、质量与 CI 摘要、平台验证矩阵、项目状态与已知限制、许可证；文档与文件链接统一使用绝对 GitHub 地址，在 crates.io 页面上也能正常打开。
+- 原 1400+ 行的 15 章教程移至 `docs/tutorial.md`（英文主版本）与 `docs/tutorial.zh-CN.md`（中文），相对链接（`screenshot.png`、`CHANGELOG.md`、`LICENSE`）改为 `../` 前缀，顶部语言切换增加返回 README 的链接。
+- `CONTRIBUTING.md` 项目结构表补充 `docs/` 教程条目。
+
 ## 0.2.3 — 2026-12-29
 
 ### 元数据与发布
