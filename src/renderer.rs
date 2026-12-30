@@ -3235,6 +3235,14 @@ fn window_attributes(cfg: &WindowConfig) -> winit::window::WindowAttributes {
     if cfg.topmost {
         attrs = attrs.with_window_level(WindowLevel::AlwaysOnTop);
     }
+    #[cfg(target_arch = "wasm32")]
+    {
+        use winit::platform::web::WindowAttributesExtWebSys;
+        // On the web there is no OS window: winit creates a canvas, and it is
+        // only inserted into the page when `with_append(true)` is set (default
+        // is false, which leaves the canvas detached and invisible).
+        attrs = attrs.with_append(true);
+    }
     attrs
 }
 
