@@ -1805,7 +1805,7 @@ fn sdf_cov(i: VO) -> f32 {
   if (kind < 2.5) {
     let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
     let uv = mix(i.uv.xy, i.uv.zw, t);
-    return textureSample(atlas_tex, atlas_samp, uv).r;
+    return textureSampleLevel(atlas_tex, atlas_samp, uv, 0.0).r;
   }
   return 0.0;
 }
@@ -1832,7 +1832,7 @@ struct FragOut {
     let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
     if (kind > 2.5 && kind < 3.5) {
       // Color glyph (emoji): texture alpha modulates the prim alpha.
-      let tc = textureSample(color_tex, color_samp, mix(i.uv.xy, i.uv.zw, t));
+      let tc = textureSampleLevel(color_tex, color_samp, mix(i.uv.xy, i.uv.zw, t), 0.0);
       let ca = tc.a * i.color.a;
       out.color = vec4<f32>(tc.rgb * ca, ca);
       out.alpha = vec4<f32>(ca, ca, ca, ca);
@@ -1844,14 +1844,14 @@ struct FragOut {
   }
   if (kind < 5.5) {
     // Subpixel glyph: RGB coverage from the RGBA atlas.
-    let cov = textureSample(color_tex, color_samp, atlas_uv(i)).rgb;
+    let cov = textureSampleLevel(color_tex, color_samp, atlas_uv(i), 0.0).rgb;
     let a = max(cov.r, max(cov.g, cov.b)) * i.color.a;
     out.color = vec4<f32>(i.color.rgb * cov * i.color.a, a);
     out.alpha = vec4<f32>(cov * i.color.a, a);
     return out;
   }
   // Image: RGBA atlas, prim alpha modulates.
-  let tc = textureSample(color_tex, color_samp, atlas_uv(i));
+  let tc = textureSampleLevel(color_tex, color_samp, atlas_uv(i), 0.0);
   let ca = tc.a * i.color.a;
   out.color = vec4<f32>(tc.rgb * ca, ca);
   out.alpha = vec4<f32>(ca, ca, ca, ca);
@@ -1867,17 +1867,17 @@ const FS_SINGLE: &str = r#"
   if (kind < 4.5) {
     let t = clamp((i.local - i.rect.xy) / max(i.rect.zw, vec2<f32>(0.001)), vec2<f32>(0.0), vec2<f32>(1.0));
     if (kind > 2.5 && kind < 3.5) {
-      let tc = textureSample(color_tex, color_samp, mix(i.uv.xy, i.uv.zw, t));
+      let tc = textureSampleLevel(color_tex, color_samp, mix(i.uv.xy, i.uv.zw, t), 0.0);
       return vec4<f32>(tc.rgb, tc.a * i.color.a);
     }
     return vec4<f32>(i.color.rgb, sdf_cov(i) * i.color.a);
   }
   if (kind < 5.5) {
-    let cov = textureSample(color_tex, color_samp, atlas_uv(i)).rgb;
+    let cov = textureSampleLevel(color_tex, color_samp, atlas_uv(i), 0.0).rgb;
     let a = (cov.r + cov.g + cov.b) / 3.0 * i.color.a;
     return vec4<f32>(i.color.rgb, a);
   }
-  let tc = textureSample(color_tex, color_samp, atlas_uv(i));
+  let tc = textureSampleLevel(color_tex, color_samp, atlas_uv(i), 0.0);
   return vec4<f32>(tc.rgb, tc.a * i.color.a);
 }
 "#;
