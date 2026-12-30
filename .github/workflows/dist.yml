@@ -42,5 +42,6 @@ jobs:
         run: |
           set -euo pipefail
           ls -l dist
-          gh release view "$TAG" --json tagName,publishedAt
-          gh release upload "$TAG" dist/* --clobber
+          # No checkout in this job: gh needs an explicit --repo instead of a git remote.
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,publishedAt
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" dist/* --clobber
