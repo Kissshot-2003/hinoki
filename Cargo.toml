@@ -60,7 +60,10 @@ serde_json = "1.0.157"
 bytemuck = { version = "1.25.2", features = ["derive"] }
 png = "0.18.1"
 accesskit = { version = "0.25.2", features = ["serde"] }
-accesskit_winit = { version = "0.34.2", default-features = false, features = ["rwh_06"] }
+# accesskit_winit: Windows UIA and macOS NSAccessibility adapters are built in;
+# Linux/BSD AT-SPI needs the optional `accesskit_unix` adapter plus an async
+# runtime for its D-Bus (zbus) connection. `async-io` is the lighter choice.
+accesskit_winit = { version = "0.34.2", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"] }
 unicode-segmentation = "1.14.0"
 # std::time::Instant/SystemTime panic on wasm32-unknown-unknown; web-time is a
 # drop-in replacement (Performance.now()/Date.now()) that re-exports std::time

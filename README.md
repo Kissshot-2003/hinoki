@@ -19,7 +19,7 @@
 |---|---|---|
 | GPU rendering | Same-source `DisplayList` (single-pass WGSL SDF uber-quad on `wgpu`) | Pixels on screen |
 | Semantic tree | `dump_tree` / `inspect` / `diff_tree` / transactional `apply_patch` | Programs and AI agents |
-| Accessibility tree | `ax_tree` + AccessKit actions (Windows UIA today) | Screen readers, keyboard AT |
+| Accessibility tree | `ax_tree` + AccessKit actions (adapters for Windows UIA, Linux AT-SPI and macOS NSAccessibility) | Screen readers, keyboard AT |
 
 - **Rendering**: `wgpu`/`winit`, frameless windows, SDF rounded rects/lines/icons, subpixel-antialiased text (dual-source blending with a single-source fallback), colour emoji, images, sparklines, clip + cull.
 - **Layout**: row/column flex, wrapping, grid, min/max width, axis padding, scroll containers, node-level virtualization (`cull`), overlay/modal/menu layers.
@@ -102,7 +102,7 @@ Every push to `main` and every pull request runs 11 CI jobs on GitHub Actions:
 | Platform | Verified in CI | Notes |
 |---|---|---|
 | Windows x64 | tests, pytest, docs, wheel, screenshots, perf | primary target; UIA accessibility checks run locally (`pytest -m live`) |
-| Linux x64 | tests, real-window smoke (llvmpipe Vulkan), wheel, wasm e2e | wheel is native `linux_x86_64` (not manylinux yet) |
+| Linux x64 | tests, real-window smoke + AT-SPI bridge (llvmpipe Vulkan), wheel, wasm e2e | wheel is native `linux_x86_64` (not manylinux yet); AT-SPI verified via `tools/linux_atspi_smoke.sh` |
 | macOS x64 | tests, real Metal window smoke, wheel | use blocking `App::run()` from `main`; non-blocking `App::start()` is not supported by AppKit |
 | wasm32 | compile check, wasm-bindgen bundle, browser e2e | needs WebGPU; register a font with `hinoki_load_font` (a Latin font is bundled, add a CJK font for Chinese text) |
 

@@ -86,6 +86,28 @@ fn drive(app: &App) -> Result<(), String> {
     }
 
     println!("[window-smoke] adapter: {adapter} | prims: {prims} | draws: {first} -> {second} -> {third}");
+
+    // Optional Linux AT-SPI check: with HINOKI_ATSPI_SMOKE=1 the caller must
+    // have started a D-Bus session with the AT-SPI bridge enabled
+    // (tools/linux_atspi_smoke.sh). AccessKit's Unix adapter activates when the
+    // bridge comes up; our event loop answers InitialTreeRequested by pushing
+    // the full tree, which flips `ax_active`.
+    if std::env::var_os("HINOKI_ATSPI_SMOKE").is_some() {
+        if !wait_for(Instant::now() + Duration::from_secs(15), || app.ax_active()) {
+            return Err("AT-SPI accessibility did not activate (ax_active stayed false)".into());
+        }
+        // A patch while AT-SPI is active must keep the tree active and pushed.
+        app.apply_patch(&patch_label("atspi-1", "title", "atspi ok"))
+            .map_err(|e| format!("patch with AT-SPI active failed: {e}"))?;
+        std::thread::sleep(Duration::from_millis(300));
+        if !app.ax_active() {
+            return Err("AT-SPI accessibility deactivated after a patch".into());
+        }
+        println!(
+            "[window-smoke] AT-SPI active: ax_stats={}",
+            app.ax_update_stats()
+        );
+    }
     Ok(())
 }
 

@@ -19,7 +19,7 @@
 |---|---|---|
 | GPU 渲染 | 同源 `DisplayList`（`wgpu` 上单 pass WGSL SDF uber-quad） | 屏幕像素 |
 | 语义树 | `dump_tree` / `inspect` / `diff_tree` / 事务化 `apply_patch` | 程序与 AI agent |
-| 无障碍树 | `ax_tree` 与 AccessKit 动作（目前为 Windows UIA） | 读屏软件、键盘辅助技术 |
+| 无障碍树 | `ax_tree` 与 AccessKit 动作（适配器：Windows UIA、Linux AT-SPI、macOS NSAccessibility） | 读屏软件、键盘辅助技术 |
 
 - **渲染**：`wgpu`/`winit`、无边框窗口、SDF 圆角矩形/线段/矢量图标、亚像素抗锯齿文字（dual-source blending，带单源回退）、彩色 emoji、图片、sparkline、裁剪与剔除。
 - **布局**：行/列 flex、自动换行、网格、最小/最大宽度、轴向 padding、滚动容器、节点级虚拟化（`cull`）、overlay / modal / menu 弹层。
@@ -102,7 +102,7 @@ Windows 上 `run.bat` 会构建扩展并运行 demo；`run.bat selftest` 运行 
 | 平台 | CI 已验证 | 说明 |
 |---|---|---|
 | Windows x64 | 测试、pytest、文档、wheel、截图、性能 | 主目标平台；UIA 无障碍检查在本地运行（`pytest -m live`） |
-| Linux x64 | 测试、真实窗口冒烟（llvmpipe Vulkan）、wheel、wasm e2e | wheel 为原生 `linux_x86_64`（尚未接 manylinux） |
+| Linux x64 | 测试、真实窗口冒烟 + AT-SPI 桥（llvmpipe Vulkan）、wheel、wasm e2e | wheel 为原生 `linux_x86_64`（尚未接 manylinux）；AT-SPI 由 `tools/linux_atspi_smoke.sh` 验证 |
 | macOS x64 | 测试、Metal 真实窗口冒烟、wheel | 请在 `main` 中用阻塞的 `App::run()`；AppKit 不支持非阻塞 `App::start()` |
 | wasm32 | 编译检查、wasm-bindgen 包、浏览器 e2e | 需要 WebGPU；用 `hinoki_load_font` 注册字体（内置拉丁字体，中文需自行注册 CJK 字体） |
 

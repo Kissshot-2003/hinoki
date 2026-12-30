@@ -64,8 +64,16 @@ python -m pytest tests_py -q                                    # full suite, in
   (GPU adapter reported, first frame drawn, redraw after two patches, clean stop,
   tolerant of extra frames). CI's `window-smoke` job runs it under Xvfb + Mesa
   software rendering on Linux (`LIBGL_ALWAYS_SOFTWARE=1`, after installing the
-  maturin-built wheel); locally on Linux:
-  `xvfb-run -a python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s`.
+  maturin-built wheel). The Linux leg runs `tools/linux_atspi_smoke.sh` inside
+  `dbus-run-session`: it starts `at-spi-bus-launcher` + `at-spi2-registryd`,
+  sets `org.a11y.Status.IsEnabled=true`, runs the pytest smoke and then
+  `HINOKI_ATSPI_SMOKE=1 cargo run --release --example window_smoke`, which also
+  requires AccessKit's Linux AT-SPI adapter (`accesskit_unix` + `async-io`
+  features of `accesskit_winit`) to answer `InitialTreeRequested`
+  (`ax_active()` becomes true and survives a patch). Locally on Linux:
+  `xvfb-run -a python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s`,
+  and with the accessibility bridge:
+  `xvfb-run -a dbus-run-session -- bash tools/linux_atspi_smoke.sh`.
 - **macOS note**: AppKit only allows the winit event loop on the process main
   thread, so `App::start()` (worker-thread loop) is not supported on macOS. Use
   the blocking `App::run()` from `main` there. The `window-smoke` macOS leg

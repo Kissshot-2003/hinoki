@@ -70,6 +70,11 @@
 - **真实窗口冒烟 CI 实现**：Linux leg 用 maturin 构建并安装 wheel（macOS 上 `cargo build --features python` 因 PyO3 扩展模块需要 `-undefined dynamic_lookup` 会链接失败，maturin 会传该参数），再在 Xvfb + Mesa 软件渲染下跑 pytest live smoke（run #54 已通过，断言补丁后重绘）；macOS leg 运行 `cargo run --release --locked --example window_smoke`（主线程 `App::run()`，辅助线程施加两次补丁并 `stop()`）。macOS 托管 runner 上窗口通常不可见/被遮挡，AppKit 首帧后可能不再派发 `RedrawRequested`，因此 macOS 上补丁后的重绘等待为 best-effort（仍断言 GPU 适配器、首帧、图元数量、补丁成功与干净退出），Linux 仍严格要求补丁后重绘。
 - 文档：`README.md` / `README.zh-CN.md` 的功能列表、平台说明、浏览器 wasm 章节、路线图与测试矩阵更新（wasm 从「编译级验证」改为「构建 + headless Chromium 端到端」）；`CONTRIBUTING.md` 增加 `window-smoke` / `wasm-e2e` job 说明、macOS 主线程说明与「Browser (wasm) end-to-end」本地运行步骤；`.gitignore` 忽略 e2e 产物；`Cargo.toml` 排除 `/web/e2e.py`。`Cargo.toml` 的 `exclude` 更新（排除 `tests_py/`、`tools/`、`pytest.ini`，移除已删除的 `selftest.py`）；`README.md` / `README.zh-CN.md` 的安装验证、项目结构、测试矩阵与 `CONTRIBUTING.md` 的 Python 测试说明同步更新。
 
+### 无障碍扩展：Linux AT-SPI（P2）
+
+- **启用 Linux AT-SPI 适配器**：`accesskit_winit` 此前关闭默认特性、只开了 `rwh_06`，因此 Linux 上没有任何无障碍适配器。现在启用 `accesskit_unix` + `async-io` 特性（Windows UIA 与 macOS NSAccessibility 适配器原本已随目标平台编入）；`Cargo.lock` 新增 `accesskit_unix`、`accesskit_atspi_common`、`atspi`、`zbus` 等约 49 个依赖，均为既有许可证白名单内的宽松许可，MSRV 仍为 1.90（最高仍来自 `ordered-float 5.5.1`）。
+- **真实 AT-SPI 冒烟**：新增 `tools/linux_atspi_smoke.sh`，在 `xvfb-run` + `dbus-run-session` 中启动 `at-spi-bus-launcher` 与 `at-spi2-registryd`，用 `dbus-send` 将 `org.a11y.Status.IsEnabled` 置为 `true`，随后运行 pytest live 窗口冒烟与 Rust `examples/window_smoke.rs`。`window_smoke` 在设置 `HINOKI_ATSPI_SMOKE=1` 时额外断言：AccessKit 应答 AT-SPI 的 `InitialTreeRequested`（`ax_active()` 在 15 秒内变为 `true`）、打印 `ax_update_stats()`、施加补丁后仍保持激活。CI 的 `window-smoke (ubuntu-latest)` 安装 `at-spi2-core dbus dbus-x11` 并改用该脚本。
+
 ### 文档产品化（P2 起步）
 
 - `README.md` / `README.zh-CN.md` 精简为项目门面：定位一句话、三投影表、能力概览、Rust 与 Python 的最小可运行示例、文档索引、质量与 CI 摘要、平台验证矩阵、项目状态与已知限制、许可证；文档与文件链接统一使用绝对 GitHub 地址，在 crates.io 页面上也能正常打开。
