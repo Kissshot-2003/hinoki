@@ -103,10 +103,17 @@ fn drive(app: &App) -> Result<(), String> {
         if !app.ax_active() {
             return Err("AT-SPI accessibility deactivated after a patch".into());
         }
-        println!(
-            "[window-smoke] AT-SPI active: ax_stats={}",
-            app.ax_update_stats()
-        );
+        let stats = app.ax_update_stats();
+        let nodes = stats["nodes"].as_u64().unwrap_or(0);
+        let total = stats["sent_total"].as_u64().unwrap_or(0);
+        // Activation pushes the full tree (>= 3 nodes for this example); the
+        // patch above must have added at least one incremental update on top.
+        if nodes < 3 || total <= nodes {
+            return Err(format!(
+                "AT-SPI activated but the tree was not pushed as expected (stats: {stats})"
+            ));
+        }
+        println!("[window-smoke] AT-SPI active: ax_stats={stats}");
     }
     Ok(())
 }

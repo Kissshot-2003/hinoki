@@ -66,11 +66,18 @@ python -m pytest tests_py -q                                    # full suite, in
   software rendering on Linux (`LIBGL_ALWAYS_SOFTWARE=1`, after installing the
   maturin-built wheel). The Linux leg runs `tools/linux_atspi_smoke.sh` inside
   `dbus-run-session`: it starts `at-spi-bus-launcher` + `at-spi2-registryd`,
-  sets `org.a11y.Status.IsEnabled=true`, runs the pytest smoke and then
-  `HINOKI_ATSPI_SMOKE=1 cargo run --release --example window_smoke`, which also
-  requires AccessKit's Linux AT-SPI adapter (`accesskit_unix` + `async-io`
-  features of `accesskit_winit`) to answer `InitialTreeRequested`
-  (`ax_active()` becomes true and survives a patch). Locally on Linux:
+  forces `org.a11y.Status.IsEnabled=false` (verified by reading it back), runs
+  the pytest smoke and then
+  `HINOKI_ATSPI_SMOKE=1 cargo run --release --example window_smoke`, flipping
+  `IsEnabled` through a `false -> true` transition five seconds after launch
+  (AccessKit only reacts to property changes observed while it is listening).
+  The example requires AccessKit's Linux AT-SPI adapter (`accesskit_unix` +
+  `async-io` features of `accesskit_winit`) to answer `InitialTreeRequested`
+  (`ax_active()` becomes true, the tree is pushed: `ax_update_stats()` shows
+  `nodes >= 3` and `sent_total > nodes`, and activation survives a patch). On
+  failure the script dumps the current property value, the `dbus-monitor`
+  capture of `/org/a11y/bus`, the accessibility bus address and the running
+  AT-SPI processes. Locally on Linux:
   `xvfb-run -a python -m pytest tests_py/test_live_window.py -q -k live_window_smoke -s`,
   and with the accessibility bridge:
   `xvfb-run -a dbus-run-session -- bash tools/linux_atspi_smoke.sh`.
