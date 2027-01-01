@@ -268,7 +268,10 @@ Releases are driven by a version tag; the `Release` workflow does the rest.
      PyPI: project `hinoki-gui`, owner `Kissshot-2003`, repository `hinoki`,
      workflow `release.yml`, environment `pypi`);
    - creates the GitHub Release with generated notes and attaches the sdist and
-     wheels as release assets.
+     wheels as release assets. This job waits for `verify`, `publish-crate` and
+     `wheels` only, not for `publish-pypi`: a PyPI publisher failure is reported
+     by its own job and does not block the GitHub Release or its assets, and the
+     PyPI upload can be retried later with a manual dispatch (step 7).
 5. Verify the crates.io page, the PyPI page, the docs.rs build and the GitHub
    Release assets afterwards.
 6. To attach the sdist/wheels to an older release or replace a broken artifact,

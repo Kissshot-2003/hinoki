@@ -8,6 +8,10 @@ name: Release
 #   4. pypi     - publish the sdist + wheels to PyPI as `hinoki-gui` with Trusted Publishing
 #   5. release  - create the GitHub Release with generated notes and attach the sdist + wheels
 #
+# The GitHub Release waits for the crate publish and the wheel build, but not for
+# PyPI: a PyPI publisher failure shows up as a failed job without blocking the
+# release or its assets. PyPI can then be retried with a manual dispatch.
+#
 # Manual PyPI-only publish (for an existing tag's version, e.g. the first PyPI
 # upload or a retry after fixing the PyPI publisher): run the workflow by hand
 # with `tag` (and optionally `ref` to build from another commit of the same
@@ -172,7 +176,7 @@ jobs:
   github-release:
     name: Create GitHub Release
     if: github.event_name == 'push'
-    needs: [publish-crate, publish-pypi, wheels]
+    needs: [publish-crate, wheels]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
